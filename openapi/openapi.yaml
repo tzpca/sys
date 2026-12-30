@@ -801,6 +801,274 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /documents:
+    get:
+      operationId: listDocuments
+      summary: Search and filter vault documents
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/DocumentCategory"
+        - name: targetType
+          in: query
+          schema:
+            $ref: "#/components/schemas/DocumentTargetType"
+        - name: targetId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Document list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Document"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createDocument
+      summary: Upload a document as JSON with base64 content
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentUpload"
+      responses:
+        "201":
+          description: Stored document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentUploadResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /documents/{id}:
+    get:
+      operationId: getDocument
+      summary: Get document metadata, attachments, and review items
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Document detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /documents/{id}/content:
+    get:
+      operationId: getDocumentContent
+      summary: Preview or download document bytes
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: download
+          in: query
+          schema:
+            type: string
+            enum: ["1"]
+      responses:
+        "200":
+          description: Document bytes
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /documents/{id}/links:
+    post:
+      operationId: createDocumentLink
+      summary: Attach a document to a registry record
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentLinkInput"
+      responses:
+        "200":
+          description: Existing identical link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentLink"
+        "201":
+          description: Created link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /documents/{id}/links/{linkId}:
+    delete:
+      operationId: deleteDocumentLink
+      summary: Detach a document link
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Link removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /documents/{id}/scan:
+    post:
+      operationId: scanDocument
+      summary: Run OCR and create a pending review queue item
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentScanInput"
+      responses:
+        "201":
+          description: Pending review item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewQueueItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /review-queue:
+    get:
+      operationId: listReviewQueue
+      summary: List intake review queue items
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, confirmed, rejected, all]
+            default: pending
+      responses:
+        "200":
+          description: Review queue items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReviewQueueListItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /review-queue/{id}:
+    get:
+      operationId: getReviewQueueItem
+      summary: Get one review queue item
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Review queue item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewQueueListItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /review-queue/{id}/confirm:
+    post:
+      operationId: confirmReviewQueueItem
+      summary: Confirm a pending review item and apply the chosen action
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewConfirmInput"
+      responses:
+        "200":
+          description: Confirmed item and applied record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewConfirmResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /review-queue/{id}/reject:
+    post:
+      operationId: rejectReviewQueueItem
+      summary: Reject a pending review item without changing financial records
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Rejected item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewQueueListItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 components:
   securitySchemes:
     bearerAuth:
@@ -834,6 +1102,18 @@ components:
             $ref: "#/components/schemas/Error"
     Conflict:
       description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: Request body or decoded file exceeds the size cap
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnsupportedMediaType:
+      description: MIME type is not allowed
       content:
         application/json:
           schema:
@@ -1879,5 +2159,188 @@ components:
                 type: array
                 items:
                   type: object
+    DocumentCategory:
+      type: string
+      enum: [cheque, lease, receipt, invoice, coi, other]
+    DocumentTargetType:
+      type: string
+      enum: [entity, property, space, lease, payment, expense]
+    ReviewAction:
+      type: string
+      enum: [post_payment, create_expense, update_lease_coi]
+    ReviewStatus:
+      type: string
+      enum: [pending, confirmed, rejected]
+    DocumentLink:
+      type: object
+      required: [id, documentId, targetType, targetId, createdAt]
+      properties:
+        id:
+          type: string
+        documentId:
+          type: string
+        targetType:
+          $ref: "#/components/schemas/DocumentTargetType"
+        targetId:
+          type: string
+        createdAt:
+          type: string
+    DocumentLinkInput:
+      type: object
+      required: [targetType, targetId]
+      properties:
+        targetType:
+          $ref: "#/components/schemas/DocumentTargetType"
+        targetId:
+          type: string
+    Document:
+      type: object
+      required: [id, title, originalFilename, mimeType, sizeBytes, category, notes, createdAt, attachments]
+      properties:
+        id:
+          type: string
+        title:
+          type: [string, "null"]
+        originalFilename:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+        category:
+          $ref: "#/components/schemas/DocumentCategory"
+        notes:
+          type: [string, "null"]
+        createdAt:
+          type: string
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentLink"
+    DocumentUpload:
+      type: object
+      required: [fileName, mimeType, contentBase64, category]
+      properties:
+        fileName:
+          type: string
+        mimeType:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, application/pdf, text/plain]
+        contentBase64:
+          type: string
+        category:
+          $ref: "#/components/schemas/DocumentCategory"
+        title:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentLinkInput"
+        autoScan:
+          type: boolean
+    DocumentUploadResult:
+      allOf:
+        - $ref: "#/components/schemas/Document"
+        - type: object
+          properties:
+            reviewItem:
+              $ref: "#/components/schemas/ReviewQueueItem"
+    DocumentDetail:
+      allOf:
+        - $ref: "#/components/schemas/Document"
+        - type: object
+          required: [reviewItems]
+          properties:
+            reviewItems:
+              type: array
+              items:
+                $ref: "#/components/schemas/ReviewQueueItem"
+    DocumentScanInput:
+      type: object
+      properties:
+        targetAction:
+          $ref: "#/components/schemas/ReviewAction"
+    ReviewQueueItem:
+      type: object
+      required:
+        - id
+        - documentId
+        - providerName
+        - status
+        - suggestedAction
+        - rawText
+        - extractedFields
+        - reviewedFields
+        - confidence
+        - appliedRecordType
+        - appliedRecordId
+        - createdAt
+        - reviewedAt
+      properties:
+        id:
+          type: string
+        documentId:
+          type: string
+        providerName:
+          type: string
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+        suggestedAction:
+          $ref: "#/components/schemas/ReviewAction"
+        rawText:
+          type: [string, "null"]
+        extractedFields:
+          type: object
+        reviewedFields:
+          type: [object, "null"]
+        confidence:
+          type: [number, "null"]
+        appliedRecordType:
+          type: [string, "null"]
+          enum: [payment, expense, lease, null]
+        appliedRecordId:
+          type: [string, "null"]
+        createdAt:
+          type: string
+        reviewedAt:
+          type: [string, "null"]
+    ReviewQueueListItem:
+      allOf:
+        - $ref: "#/components/schemas/ReviewQueueItem"
+        - type: object
+          required: [document]
+          properties:
+            document:
+              type: object
+              required: [id, title, originalFilename, mimeType, category]
+              properties:
+                id:
+                  type: string
+                title:
+                  type: [string, "null"]
+                originalFilename:
+                  type: string
+                mimeType:
+                  type: string
+                category:
+                  $ref: "#/components/schemas/DocumentCategory"
+    ReviewConfirmInput:
+      type: object
+      required: [action, fields]
+      properties:
+        action:
+          $ref: "#/components/schemas/ReviewAction"
+        fields:
+          type: object
+    ReviewConfirmResult:
+      type: object
+      required: [item, appliedRecord]
+      properties:
+        item:
+          $ref: "#/components/schemas/ReviewQueueListItem"
+        appliedRecord:
+          type: object
 security:
   - bearerAuth: []

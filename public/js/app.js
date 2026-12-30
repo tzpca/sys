@@ -9,6 +9,7 @@ import {
   renderTenants,
 } from "./views.js";
 import { renderMap } from "./map/view.js";
+import { appendAgreementDocuments, refreshNavBadge, renderDocuments } from "./documents/view.js";
 
 const THEME_KEY = "sys.theme";
 
@@ -37,6 +38,7 @@ async function render() {
   }
   clear(main);
   const route = currentRoute();
+  await refreshNavBadge();
   try {
     if (route === "/dashboard" || route === "/") {
       await renderDashboard(main);
@@ -44,6 +46,8 @@ async function render() {
       await renderHierarchy(main);
     } else if (route === "/map") {
       await renderMap(main);
+    } else if (route === "/documents") {
+      await renderDocuments(main);
     } else if (route === "/tenants") {
       await renderTenants(main);
     } else if (route === "/payments") {
@@ -53,7 +57,9 @@ async function render() {
     } else if (route === "/reminders") {
       await renderReminders(main);
     } else if (route.startsWith("/agreements/")) {
-      await renderAgreement(main, decodeURIComponent(route.slice("/agreements/".length)));
+      const agreementId = decodeURIComponent(route.slice("/agreements/".length));
+      await renderAgreement(main, agreementId);
+      await appendAgreementDocuments(main, agreementId);
     } else {
       location.hash = "#/dashboard";
     }

@@ -28,6 +28,11 @@ Actions CI for this repository.
 | `tests/unit/phase2-ac3-optional-geometry.test.ts` | Unit | Verbal spaces and legacy `geometryGeoJson` keep working; attaching geometry later preserves space id, leases, payments, expenses, and P&L | `@Code` |
 | `tests/unit/phase2-ac4-split-geometry.test.ts` | Unit | Cut-line and explicit polygon splits retire the parent, keep child areas within 1%, preserve history, and keep the verbal split body | `@Code` |
 | `tests/unit/phase2-ac5-map-features.test.ts` | Unit | Map features filter by entity, property, type, and retired flag, report occupancy and agreements, list unmapped spaces, and map config defaults to offline | `@Code` |
+| `tests/unit/phase4-ac1-openapi-migration.test.ts` | Unit | Phase 4 OpenAPI documents vault, scan, and review endpoints, and migration `003` preserves Phase 1+2 rows and is idempotent | `@Code` |
+| `tests/unit/phase4-ac2-storage-vault.test.ts` | Unit | Local storage uses opaque keys with no path traversal; vault upload validates category, MIME, and size; search, preview, download, and all six attachment types work; a mock adapter swaps in through DI | `@Code` |
+| `tests/unit/phase4-ac3-ocr.test.ts` | Unit | Local heuristic OCR extracts integer-cent cheque, receipt/invoice, and lease/COI fields from text, PDF, and PNG metadata; a custom adapter swaps in through DI | `@Code` |
+| `tests/unit/phase4-ac4-zero-autopost.test.ts` | Unit | Upload, scan, and reject create or resolve review items without changing payments, expenses, leases, COIs, or dashboard totals | `@Code` |
+| `tests/unit/phase4-ac5-confirm-idempotent.test.ts` | Unit | Confirm posts a linked payment, creates a linked expense that updates dashboard P&L, updates lease/COI metadata, and returns 409 on duplicate confirm or confirm-after-reject | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for console/page errors, `/api/v1` request checks, labels, overflow, and client-source scanning | `@Test` |
 | `tests/e2e/map-helpers.ts` | E2E | Shared Playwright helpers for opening `#/map`, drawing, attaching, editing, splitting, and stubbing basemap tiles | `@Test` |
 | `tests/e2e/ac11-mvp-flow.spec.ts` | E2E | Full MVP UI flow from entity through split, lease, partial and NSF payments, and expense, then dashboard KPIs, filters, and reminders | `@Test` |
@@ -44,6 +49,7 @@ Actions CI for this repository.
 
 - AC-14 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check on physical mobile devices and in Safari/Firefox.
 - Phase 2 AC-10 (`manual-only: requires real hardware/browsers and live public tile servers outside Linux Chromium CI`): visual inspection of live Street/Satellite tile imagery and touch polygon editing on physical mobile devices and in Safari/Firefox.
+- Phase 4 AC-10 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual inspection of document preview and review form ergonomics on physical mobile devices and in Safari/Firefox.
 
 ## How to run
 

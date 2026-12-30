@@ -112,9 +112,9 @@ test.describe("AC-13 theme, layout, keyboard, labels, and client source", () => 
     await page.locator("main").waitFor();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
-    for (const name of ["Dashboard", "Hierarchy", "Map", "Tenants", "Payments", "Expenses", "Reminders"]) {
+    for (const name of ["Dashboard", "Hierarchy", "Map", "Documents", "Tenants", "Payments", "Expenses", "Reminders"]) {
       await page.keyboard.press("Tab");
-      await expect(page.getByRole("link", { name })).toBeFocused();
+      await expect(page.getByRole("link", { name: name === "Documents" ? /Documents/ : name })).toBeFocused();
     }
     await page.keyboard.press("Tab");
     await expect(page.getByLabel("Theme")).toBeFocused();

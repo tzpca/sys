@@ -2,14 +2,21 @@ import { migrate } from "./db/migrate.js";
 import { openDatabase, resolveDbPath } from "./db/database.js";
 import { Services } from "./services.js";
 
-function seed(): void {
+async function seed(): Promise<void> {
   const db = openDatabase(resolveDbPath());
   migrate(db);
   const services = new Services(db);
-  if (services.listEntities().length > 0) {
+  try {
+    if (services.listEntities().length === 0) {
+      seedRegistry(services);
+    }
+    await seedDocuments(services);
+  } finally {
     db.close();
-    return;
   }
+}
+
+function seedRegistry(services: Services): void {
 
   const entity = services.createEntity({ name: "North Holdings" });
   const residential = services.createProperty({
@@ -264,8 +271,44 @@ function seed(): void {
     vendorContact: "service@example.com",
     allocations: [],
   });
+}
 
-  db.close();
+async function seedDocuments(services: Services): Promise<void> {
+  if (services.repo.countDocuments() > 0) {
+    return;
+  }
+  const chequeText = [
+    "Payer: Example Logistics Inc",
+    "Date: 2026-02-03",
+    "Amount: 1250.00",
+    "Cheque No: CHQ-3001",
+    "Memo: February rent",
+  ].join("\n");
+  const receiptText = [
+    "Vendor: Example Power",
+    "Date: 2026-02-12",
+    "Total: 180.00",
+    "Tax: 23.40",
+    "Category: utilities",
+  ].join("\n");
+  await services.createDocument({
+    fileName: "sample-cheque.txt",
+    mimeType: "text/plain",
+    contentBase64: Buffer.from(chequeText, "utf8").toString("base64"),
+    category: "cheque",
+    title: "Sample cheque",
+    notes: "Synthetic seed cheque for the review queue",
+    autoScan: true,
+  });
+  await services.createDocument({
+    fileName: "sample-receipt.txt",
+    mimeType: "text/plain",
+    contentBase64: Buffer.from(receiptText, "utf8").toString("base64"),
+    category: "receipt",
+    title: "Sample receipt",
+    notes: "Synthetic seed receipt for the review queue",
+    autoScan: true,
+  });
 }
 
 function rect(west: number, south: number, east: number, north: number) {
@@ -283,4 +326,7 @@ function rect(west: number, south: number, east: number, north: number) {
   };
 }
 
-seed();
+seed().catch((error) => {
+  console.error(error instanceof Error ? error.message : "Failed to seed");
+  process.exit(1);
+});

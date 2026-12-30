@@ -9,6 +9,7 @@ export const APP_VIEWS = [
   "#/payments",
   "#/expenses",
   "#/reminders",
+  "#/documents",
 ] as const;
 
 export type PageMonitor = {

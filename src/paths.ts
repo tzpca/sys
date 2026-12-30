@@ -32,3 +32,7 @@ export function publicDir(): string {
 export function defaultDbPath(): string {
   return join(projectRoot(), "data", "sys.db");
 }
+
+export function defaultStorageDir(): string {
+  return join(projectRoot(), "data", "documents");
+}

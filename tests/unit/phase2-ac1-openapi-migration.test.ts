@@ -80,7 +80,7 @@ describe("Phase 2 AC-1 OpenAPI and spatial migration", () => {
       .run("space-keep", "prop-keep", null, "Main floor", "Open warehouse floor", "commercial", "active", "2025-01-01", null, 1, null, null);
 
     const ran = migrate(phase1);
-    assert.deepEqual(ran, ["002_spatial_geometry.sql"]);
+    assert.deepEqual(ran, ["002_spatial_geometry.sql", "003_document_vault_ocr.sql"]);
     const property = phase1.prepare("SELECT * FROM properties WHERE id = ?").get("prop-keep") as Record<string, unknown>;
     assert.equal(property.name, "Harbor Warehouse");
     assert.equal(property.latitude, null);
