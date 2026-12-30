@@ -1,31 +1,31 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
-import type { DatabaseSync } from "node:sqlite";
 import { buildApp } from "../../src/app.js";
-import { openDatabase } from "../../src/db/database.js";
 import { migrate } from "../../src/db/migrate.js";
-import type { OcrAdapter } from "../../src/ocr/adapter.js";
-import { LocalFilesystemStorageAdapter } from "../../src/storage/local.js";
-import type { StorageAdapter } from "../../src/storage/adapter.js";
+import { openSqlite } from "../../src/db/sqlite.js";
+import type { DbAdapter } from "../../src/db/adapter.js";
+
+export const ADMIN_PASSWORD = "DemoPass12ok";
 
 export interface TestApp {
   app: FastifyInstance;
-  db: DatabaseSync;
-  storageDir: string;
+  db: DbAdapter;
 }
 
-export async function createTestApp(
-  options: { apiToken?: string | null; dbPath?: string; storage?: StorageAdapter; ocr?: OcrAdapter; storageDir?: string } = {},
-): Promise<TestApp> {
-  const db = openDatabase(options.dbPath ?? ":memory:");
-  migrate(db);
-  const storageDir = options.storageDir ?? mkdtempSync(join(tmpdir(), "sys-docs-"));
-  const storage = options.storage ?? new LocalFilesystemStorageAdapter(storageDir);
-  const app = await buildApp({ db, apiToken: options.apiToken ?? null, logger: false, storage, ocr: options.ocr });
+export async function createTestApp(): Promise<TestApp> {
+  const db = openSqlite(":memory:");
+  await migrate(db);
+  const app = await buildApp({ db, logger: false });
   await app.ready();
-  return { app, db, storageDir };
+  return { app, db };
+}
+
+export function cookieFrom(headers: Record<string, unknown>): string {
+  const raw = headers["set-cookie"];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string") {
+    throw new Error("Missing session cookie");
+  }
+  return value.split(";")[0];
 }
 
 export async function json(
@@ -55,35 +55,75 @@ export async function json(
   return { status: response.statusCode, body: parsed, headers: response.headers as Record<string, unknown> };
 }
 
-export function tempDbPath(): string {
-  return join(mkdtempSync(join(tmpdir(), "sys-unit-")), "sys.db");
+export async function bootstrapAdmin(app: FastifyInstance) {
+  const result = await json(app, "POST", "/api/v1/auth/bootstrap", {
+    fullName: "Admin User",
+    email: "admin.user@example.com",
+    password: ADMIN_PASSWORD,
+  });
+  return { cookie: cookieFrom(result.headers), user: result.body.user, result };
 }
 
-export async function seedMinimal(app: FastifyInstance) {
-  const entity = (await json(app, "POST", "/api/v1/entities", { name: "North Holdings" })).body;
-  const property = (
-    await json(app, "POST", "/api/v1/properties", {
-      entityId: entity.id,
-      name: "Harbor Warehouse",
-      propertyType: "commercial",
-    })
+export async function createUser(
+  app: FastifyInstance,
+  adminCookie: string,
+  input: { email: string; fullName: string; role: string; password?: string },
+) {
+  return json(
+    app,
+    "POST",
+    "/api/v1/admin/users",
+    { password: ADMIN_PASSWORD, ...input },
+    { cookie: adminCookie },
+  );
+}
+
+export async function login(app: FastifyInstance, email: string, password = ADMIN_PASSWORD) {
+  const result = await json(app, "POST", "/api/v1/auth/login", { email, password });
+  return { cookie: cookieFrom(result.headers), user: result.body.user, result };
+}
+
+export async function seedPortfolio(app: FastifyInstance, cookie: string) {
+  const entityA = (await json(app, "POST", "/api/v1/entities", { legalName: "North Sample Holdings" }, { cookie })).body;
+  const entityB = (await json(app, "POST", "/api/v1/entities", { legalName: "South Sample Holdings" }, { cookie })).body;
+  const assetA = (
+    await json(
+      app,
+      "POST",
+      "/api/v1/assets",
+      { holdingEntityId: entityA.id, name: "Harbor Sample Campus", assetClass: "mixed", address: "Sample Campus North" },
+      { cookie },
+    )
   ).body;
   const space = (
-    await json(app, "POST", "/api/v1/spaces", {
-      propertyId: property.id,
-      name: "Main floor",
-      description: "Open warehouse floor",
-      effectiveFrom: "2025-01-01",
-      isExclusive: true,
-    })
+    await json(
+      app,
+      "POST",
+      "/api/v1/spaces",
+      {
+        assetId: assetA.id,
+        code: "STE-100",
+        name: "Sample Suite",
+        spaceType: "commercial",
+        effectiveFrom: "2026-01-01",
+        isExclusive: true,
+      },
+      { cookie },
+    )
   ).body;
-  const tenant = (
-    await json(app, "POST", "/api/v1/tenants", {
-      tenantType: "corporation",
-      name: "Example Logistics Inc",
-      contacts: [{ name: "Riley Contact", email: "riley.contact@example.com", phone: "555-0103", role: "manager" }],
-      guarantors: [{ name: "Sam Guarantor", email: "sam.guarantor@example.com", phone: "555-0102" }],
-    })
+  const party = (
+    await json(
+      app,
+      "POST",
+      "/api/v1/parties",
+      {
+        kind: "organization",
+        displayName: "Example Occupant Co",
+        email: "occupant.demo@example.com",
+        roles: [{ role: "occupant", holdingEntityId: entityA.id }],
+      },
+      { cookie },
+    )
   ).body;
-  return { entity, property, space, tenant };
+  return { entityA, entityB, assetA, space, party };
 }

@@ -18,14 +18,15 @@ wins.
 Requires Node.js 22.
 
 - Install: `npm ci`
-- Build: `npm run build` (compiles TypeScript and copies Leaflet into `public/vendor/leaflet/`)
-- Start (migrations, then API + UI): `npm start` — binds `127.0.0.1:3000` by default; Map view at `#/map`; Documents vault at `#/documents`
-- Seed synthetic demo data: `npm run seed`
+- Build: `npm run build` (generates API types, compiles TypeScript, and builds the `web/` Vite SPA into `dist/web/`)
+- Start (migrations, then API + UI): `npm start` — binds `127.0.0.1:3000` by default
+- First administrator: First-Admin Setup screen, or `npm run bootstrap-admin` with `SYS_BOOTSTRAP_EMAIL` and `SYS_BOOTSTRAP_PASSWORD`
+- Seed synthetic demo data: `npm run seed` (demo users only when `SYS_SEED_DEMO_PASSWORD` is set)
 - Unit tests: `npm test`
 - End-to-end tests: `npm run test:e2e`
 - Local preview: `http://127.0.0.1:3000/` after `npm start`
 
-Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH`, optional `SYS_API_TOKEN`, optional `SYS_STREET_TILE_URL`, `SYS_SATELLITE_TILE_URL`, `SYS_DEFAULT_BASEMAP` (`street` \| `satellite` \| `offline`, default `offline`), `SYS_STORAGE_DIR` (default `data/documents`), `SYS_STORAGE_DRIVER` (default `local`), and `SYS_OCR_DRIVER` (default `local`).
+Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH` (default `data/sys-v2.sqlite`), `SYS_DB_DRIVER` (`sqlite` \| `postgres`), optional `SYS_PG_URL`, and optional `SYS_COOKIE_SECURE`.
 
 ## Layout
 
@@ -37,6 +38,9 @@ Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH`, optional `SYS_API_
 | `specs/` | Reusable spec template and active, unmerged work |
 | `tests/README.md` | Catalog of permanent automated tests |
 | `.github/workflows/ci.yml` | Build, test, and privacy checks |
+| `src/` | Fastify API, domain modules, and persistence |
+| `web/` | React + TypeScript + Vite SPA |
+| `openapi/openapi.yaml` | OpenAPI 3.1 contract |
 
 ## Rules for this project
 

@@ -25,14 +25,10 @@ export function openApiYamlPath(): string {
   return join(projectRoot(), "openapi", "openapi.yaml");
 }
 
-export function publicDir(): string {
-  return join(projectRoot(), "public");
+export function webDistDir(): string {
+  return join(projectRoot(), "dist", "web");
 }
 
 export function defaultDbPath(): string {
-  return join(projectRoot(), "data", "sys.db");
-}
-
-export function defaultStorageDir(): string {
-  return join(projectRoot(), "data", "documents");
+  return join(projectRoot(), "data", "sys-v2.sqlite");
 }

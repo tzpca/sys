@@ -1,0 +1,139 @@
+import type { FastifyInstance } from "fastify";
+import type { DbAdapter } from "../../db/adapter.js";
+import { parseJsonColumn } from "../../db/adapter.js";
+import { forbidden, unauthorized } from "../../errors.js";
+import { pageResult, parsePage } from "../../http.js";
+import { entityFilterSql } from "../../scope.js";
+import { requireCapability } from "../auth/rbac.js";
+import type { AuthUser } from "../auth/types.js";
+
+function actor(request: { user: AuthUser | null }): AuthUser {
+  if (!request.user) {
+    throw unauthorized();
+  }
+  return request.user;
+}
+
+export async function listAudit(db: DbAdapter, user: AuthUser, query: Record<string, unknown>) {
+  requireCapability(user.role, "inspect_audit");
+  const page = parsePage(query);
+  const clauses: string[] = [];
+  const params: Array<string | number> = [];
+  if (user.role === "operator_manager") {
+    const filter = entityFilterSql(user, "holding_entity_id");
+    clauses.push(`(${filter.sql} OR (holding_entity_id IS NULL AND actor_user_id = ?))`);
+    params.push(...filter.params, user.id);
+  } else if (user.role === "accountant_bookkeeper") {
+    clauses.push("category IN ('financial', 'leasing')");
+  } else if (user.role !== "owner_admin") {
+    throw forbidden();
+  }
+  if (typeof query.targetType === "string") {
+    clauses.push("target_type = ?");
+    params.push(query.targetType);
+  }
+  if (typeof query.targetId === "string") {
+    clauses.push("target_id = ?");
+    params.push(query.targetId);
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+  const totalRow = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM audit_events ${where}`, params);
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT * FROM audit_events ${where} ORDER BY occurred_at DESC LIMIT ? OFFSET ?`,
+    [...params, page.limit, page.offset],
+  );
+  return pageResult(
+    rows.map((row) => ({
+      id: row.id,
+      actorUserId: row.actor_user_id,
+      actorRole: row.actor_role,
+      action: row.action,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      holdingEntityId: row.holding_entity_id,
+      category: row.category,
+      before: parseJsonColumn(row.before_json),
+      after: parseJsonColumn(row.after_json),
+      correlationId: row.correlation_id,
+      occurredAt: row.occurred_at,
+    })),
+    Number(totalRow?.n ?? 0),
+    page,
+  );
+}
+
+export async function activityFor(
+  db: DbAdapter,
+  user: AuthUser,
+  targetType: string,
+  targetId: string,
+  agreementId?: string,
+) {
+  requireCapability(user.role, "view");
+  const audits = await db.all<Record<string, unknown>>(
+    `SELECT * FROM audit_events WHERE target_type = ? AND target_id = ? ORDER BY occurred_at`,
+    [targetType, targetId],
+  );
+  const events = agreementId
+    ? await db.all<Record<string, unknown>>(
+        "SELECT * FROM agreement_events WHERE agreement_id = ? ORDER BY occurred_at",
+        [agreementId],
+      )
+    : [];
+  const items = [
+    ...audits.map((row) => ({
+      id: row.id,
+      source: "audit",
+      summary: String(row.action),
+      occurredAt: row.occurred_at,
+      actorRole: row.actor_role,
+    })),
+    ...events.map((row) => ({
+      id: row.id,
+      source: "agreement",
+      summary: String(row.summary),
+      occurredAt: row.occurred_at,
+      actorRole: null,
+    })),
+  ].sort((a, b) => String(a.occurredAt).localeCompare(String(b.occurredAt)));
+  return { items };
+}
+
+export async function registerAuditRoutes(app: FastifyInstance, db: DbAdapter): Promise<void> {
+  app.get("/api/v1/audit", async (request) => {
+    return listAudit(db, actor(request), request.query as Record<string, unknown>);
+  });
+
+  app.get("/api/v1/activity", async (request) => {
+    const query = request.query as Record<string, unknown>;
+    return activityFor(
+      db,
+      actor(request),
+      String(query.targetType ?? ""),
+      String(query.targetId ?? ""),
+      typeof query.agreementId === "string" ? query.agreementId : undefined,
+    );
+  });
+
+  app.get("/api/v1/rent-roll", async (request) => {
+    const { deriveRentRoll } = await import("../rent-roll/service.js");
+    const query = request.query as Record<string, unknown>;
+    return deriveRentRoll(db, actor(request), parsePage(query), {
+      entityId: typeof query.entityId === "string" ? query.entityId : undefined,
+      assetId: typeof query.assetId === "string" ? query.assetId : undefined,
+      spaceType: typeof query.spaceType === "string" ? query.spaceType : undefined,
+      occupancy: typeof query.occupancy === "string" ? query.occupancy : undefined,
+    });
+  });
+
+  app.get("/api/v1/overview", async (request) => {
+    const { deriveOverview } = await import("../rent-roll/service.js");
+    return deriveOverview(db, actor(request));
+  });
+
+  app.get("/api/v1/search", async (request) => {
+    const { searchRecords } = await import("../search/service.js");
+    const query = request.query as Record<string, unknown>;
+    return searchRecords(db, actor(request), typeof query.q === "string" ? query.q : "");
+  });
+}

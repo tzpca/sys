@@ -1,14 +1,12 @@
 import { migrate } from "./db/migrate.js";
-import { openDatabase, resolveDbPath } from "./db/database.js";
+import { openDatabase } from "./db/open.js";
 import { buildApp, resolveBindHost, resolveBindPort } from "./app.js";
 
 async function main(): Promise<void> {
-  const db = openDatabase(resolveDbPath());
-  migrate(db);
-  const app = await buildApp({ db, apiToken: process.env.SYS_API_TOKEN ?? null, logger: true });
-  const host = resolveBindHost();
-  const port = resolveBindPort();
-  await app.listen({ host, port });
+  const db = openDatabase();
+  await migrate(db);
+  const app = await buildApp({ db, logger: true });
+  await app.listen({ host: resolveBindHost(), port: resolveBindPort() });
 }
 
 main().catch((error) => {

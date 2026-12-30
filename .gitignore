@@ -1,6 +1,5 @@
 # Dependencies and build output
 node_modules/
-public/vendor/
 dist/
 dist-test/
 build/
