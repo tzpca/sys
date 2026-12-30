@@ -19,8 +19,9 @@ npm run build
 npm start
 ```
 
+`npm run build` compiles TypeScript and copies Leaflet into `public/vendor/leaflet/`.
 The server binds to `127.0.0.1` on port `3000` by default. Open
-`http://127.0.0.1:3000/`. Optional environment variables:
+`http://127.0.0.1:3000/` and use the Map tab at `#/map`. Optional environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -28,6 +29,9 @@ The server binds to `127.0.0.1` on port `3000` by default. Open
 | `SYS_PORT` | `3000` | Bind port |
 | `SYS_DB_PATH` | `data/sys.db` | SQLite database path (`:memory:` in unit tests) |
 | `SYS_API_TOKEN` | unset | When set, `/api/v1/*` except `/api/v1/health` requires `Authorization: Bearer <token>` |
+| `SYS_STREET_TILE_URL` | unset | Optional Street basemap tile URL template |
+| `SYS_SATELLITE_TILE_URL` | unset | Optional Satellite basemap tile URL template |
+| `SYS_DEFAULT_BASEMAP` | `offline` | Initial basemap: `street`, `satellite`, or `offline` |
 
 Load synthetic demo data:
 

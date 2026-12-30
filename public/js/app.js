@@ -8,6 +8,7 @@ import {
   renderReminders,
   renderTenants,
 } from "./views.js";
+import { renderMap } from "./map/view.js";
 
 const THEME_KEY = "sys.theme";
 
@@ -41,6 +42,8 @@ async function render() {
       await renderDashboard(main);
     } else if (route === "/hierarchy") {
       await renderHierarchy(main);
+    } else if (route === "/map") {
+      await renderMap(main);
     } else if (route === "/tenants") {
       await renderTenants(main);
     } else if (route === "/payments") {

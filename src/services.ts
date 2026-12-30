@@ -4,6 +4,16 @@ import { Repository } from "./db/repository.js";
 import { buildDashboard } from "./domain/dashboard.js";
 import { optionalDate, requireDate, todayUtc } from "./domain/dates.js";
 import { badRequest, conflict, notFound } from "./domain/errors.js";
+import {
+  areaFromSqMeters,
+  computeArea,
+  geometryCentroid,
+  isMappedGeometry,
+  parseAreaGeometry,
+  splitGeometry,
+  tryComputeArea,
+  type AreaResult,
+} from "./domain/geometry.js";
 import { buildHierarchy } from "./domain/hierarchy.js";
 import { newId } from "./domain/ids.js";
 import { assertNoExclusiveOverlap, leaseCoversSplitDate } from "./domain/leases.js";
@@ -86,7 +96,7 @@ export class Services {
     if (entityId && !this.repo.getEntity(entityId)) {
       throw notFound("Entity not found");
     }
-    return this.repo.listProperties(entityId);
+    return this.repo.listProperties(entityId).map((property) => presentProperty(property));
   }
 
   getProperty(id: string): Property {
@@ -94,7 +104,7 @@ export class Services {
     if (!property) {
       throw notFound("Property not found");
     }
-    return property;
+    return presentProperty(property);
   }
 
   createProperty(body: unknown): Property {
@@ -108,9 +118,15 @@ export class Services {
       entityId,
       name: requireString(input.name, "name"),
       propertyType: requireEnum(input.propertyType, "propertyType", PROPERTY_TYPES),
+      latitude: null,
+      longitude: null,
+      geometryGeoJson: null,
+      areaSqMeters: null,
+      areaSqFt: null,
+      areaAcres: null,
     };
     this.repo.insertProperty(property);
-    return property;
+    return presentProperty(property);
   }
 
   patchProperty(id: string, body: unknown): Property {
@@ -128,14 +144,14 @@ export class Services {
         input.propertyType === undefined ? current.propertyType : requireEnum(input.propertyType, "propertyType", PROPERTY_TYPES),
     };
     this.repo.updateProperty(property);
-    return property;
+    return presentProperty(property);
   }
 
   listSpaces(propertyId: string | undefined, includeRetired: boolean): Space[] {
     if (propertyId && !this.repo.getProperty(propertyId)) {
       throw notFound("Property not found");
     }
-    return this.repo.listSpaces(propertyId, includeRetired);
+    return this.repo.listSpaces(propertyId, includeRetired).map((space) => presentSpace(space));
   }
 
   getSpace(id: string): Space {
@@ -143,7 +159,7 @@ export class Services {
     if (!space) {
       throw notFound("Space not found");
     }
-    return space;
+    return presentSpace(space);
   }
 
   createSpace(body: unknown): Space {
@@ -176,9 +192,10 @@ export class Services {
       isExclusive: optionalBoolean(input.isExclusive, "isExclusive", true),
       geometryGeoJson: optionalJsonValue(input.geometryGeoJson, "geometryGeoJson"),
       blueprintOverlayJson: optionalJsonValue(input.blueprintOverlayJson, "blueprintOverlayJson"),
+      ...legacyAreaFields(optionalJsonValue(input.geometryGeoJson, "geometryGeoJson")),
     };
     this.repo.insertSpace(space);
-    return space;
+    return presentSpace(space);
   }
 
   patchSpace(id: string, body: unknown): Space {
@@ -218,9 +235,12 @@ export class Services {
         input.blueprintOverlayJson === undefined
           ? current.blueprintOverlayJson
           : optionalJsonValue(input.blueprintOverlayJson, "blueprintOverlayJson"),
+      ...(input.geometryGeoJson === undefined
+        ? { areaSqMeters: current.areaSqMeters, areaSqFt: current.areaSqFt, areaAcres: current.areaAcres }
+        : legacyAreaFields(optionalJsonValue(input.geometryGeoJson, "geometryGeoJson"))),
     };
     this.repo.updateSpace(space);
-    return space;
+    return presentSpace(space);
   }
 
   splitSpace(id: string, body: unknown): { parent: Space; children: Space[] } {
@@ -237,8 +257,17 @@ export class Services {
         description: optionalText(row.description, `children[${index}].description`),
         spaceType: optionalEnum(row.spaceType, `children[${index}].spaceType`, PROPERTY_TYPES, space.spaceType),
         isExclusive: optionalBoolean(row.isExclusive, `children[${index}].isExclusive`, space.isExclusive),
+        geometryGeoJson: row.geometryGeoJson === undefined ? undefined : optionalJsonValue(row.geometryGeoJson, `children[${index}].geometryGeoJson`),
       };
     });
+    const hasCutLine = input.cutLine !== undefined && input.cutLine !== null;
+    const childHasGeometry = childrenInput.some((child) => child.geometryGeoJson !== undefined);
+    if (hasCutLine && childHasGeometry) {
+      throw badRequest("Provide either cutLine or child geometryGeoJson, not both");
+    }
+    if (hasCutLine && childrenInput.length !== 2) {
+      throw badRequest("cutLine splits require exactly two children");
+    }
     if (space.status === "retired") {
       throw conflict("This space is already retired and cannot be split");
     }
@@ -246,10 +275,30 @@ export class Services {
     if (overlapping) {
       throw conflict("This space has an active lease and cannot be split");
     }
+    let childGeometries: Array<unknown | null> = childrenInput.map((child) =>
+      child.geometryGeoJson === undefined ? null : child.geometryGeoJson,
+    );
+    if (hasCutLine) {
+      if (!isMappedGeometry(space.geometryGeoJson)) {
+        throw badRequest("cutLine requires a mapped space with valid polygon geometry");
+      }
+      const preview = splitGeometry(space.geometryGeoJson, input.cutLine);
+      childGeometries = preview.polygons;
+    } else {
+      childGeometries = childrenInput.map((child) => {
+        if (child.geometryGeoJson === undefined || child.geometryGeoJson === null) {
+          return null;
+        }
+        parseAreaGeometry(child.geometryGeoJson);
+        computeArea(child.geometryGeoJson);
+        return child.geometryGeoJson;
+      });
+    }
     return withTransaction(this.db, () => {
       const parent: Space = { ...space, status: "retired", effectiveTo: effectiveDate };
       this.repo.updateSpace(parent);
-      const children = childrenInput.map((child) => {
+      const children = childrenInput.map((child, index) => {
+        const geometry = childGeometries[index] ?? null;
         const created: Space = {
           id: newId(),
           propertyId: space.propertyId,
@@ -261,13 +310,14 @@ export class Services {
           effectiveFrom: effectiveDate,
           effectiveTo: null,
           isExclusive: child.isExclusive,
-          geometryGeoJson: null,
+          geometryGeoJson: geometry,
           blueprintOverlayJson: null,
+          ...legacyAreaFields(geometry),
         };
         this.repo.insertSpace(created);
-        return created;
+        return presentSpace(created);
       });
-      return { parent, children };
+      return { parent: presentSpace(parent), children };
     });
   }
 
@@ -386,6 +436,205 @@ export class Services {
     const expense = this.parseExpense(id, body, current);
     this.repo.updateExpense(expense);
     return expense;
+  }
+
+  putPropertyGeometry(id: string, body: unknown): Property {
+    const current = this.repo.getProperty(id);
+    if (!current) {
+      throw notFound("Property not found");
+    }
+    const input = requireObject(body);
+    const latitude = input.latitude === undefined ? current.latitude : optionalCoordinate(input.latitude, "latitude", -90, 90);
+    const longitude =
+      input.longitude === undefined ? current.longitude : optionalCoordinate(input.longitude, "longitude", -180, 180);
+    let geometryGeoJson = current.geometryGeoJson;
+    let areaSqMeters = current.areaSqMeters;
+    if (input.geometryGeoJson !== undefined) {
+      if (input.geometryGeoJson === null) {
+        geometryGeoJson = null;
+        areaSqMeters = null;
+      } else {
+        const parsed = parseAreaGeometry(input.geometryGeoJson);
+        const area = computeArea(parsed);
+        geometryGeoJson = parsed;
+        areaSqMeters = area.areaSqMeters;
+      }
+    }
+    const property: Property = {
+      ...current,
+      latitude,
+      longitude,
+      geometryGeoJson,
+      areaSqMeters,
+      areaSqFt: null,
+      areaAcres: null,
+    };
+    this.repo.updateProperty(property);
+    return presentProperty(property);
+  }
+
+  putSpaceGeometry(id: string, body: unknown): Space {
+    const current = this.repo.getSpace(id);
+    if (!current) {
+      throw notFound("Space not found");
+    }
+    const input = requireObject(body);
+    if (!("geometryGeoJson" in input)) {
+      throw badRequest("geometryGeoJson is required");
+    }
+    let geometryGeoJson: unknown | null = null;
+    let areaSqMeters: number | null = null;
+    if (input.geometryGeoJson !== null) {
+      const parsed = parseAreaGeometry(input.geometryGeoJson);
+      const area = computeArea(parsed);
+      geometryGeoJson = parsed;
+      areaSqMeters = area.areaSqMeters;
+    }
+    const space: Space = {
+      ...current,
+      geometryGeoJson,
+      areaSqMeters,
+      areaSqFt: null,
+      areaAcres: null,
+    };
+    this.repo.updateSpace(space);
+    return presentSpace(space);
+  }
+
+  geometryArea(body: unknown): AreaResult {
+    const input = requireObject(body);
+    return computeArea(input.geometryGeoJson);
+  }
+
+  geometrySplitPreview(body: unknown) {
+    const input = requireObject(body);
+    return splitGeometry(input.geometryGeoJson, input.cutLine);
+  }
+
+  mapConfig(env: NodeJS.ProcessEnv = process.env) {
+    const streetTileUrl = optionalEnv(env.SYS_STREET_TILE_URL);
+    const satelliteTileUrl = optionalEnv(env.SYS_SATELLITE_TILE_URL);
+    const requested = (env.SYS_DEFAULT_BASEMAP ?? "offline").trim().toLowerCase();
+    let defaultBasemap: "street" | "satellite" | "offline" = "offline";
+    if (requested === "street" && streetTileUrl) {
+      defaultBasemap = "street";
+    } else if (requested === "satellite" && satelliteTileUrl) {
+      defaultBasemap = "satellite";
+    } else if (requested === "offline" || requested === "") {
+      defaultBasemap = "offline";
+    }
+    const points: Array<{ latitude: number; longitude: number }> = [];
+    for (const property of this.repo.listProperties()) {
+      if (property.latitude !== null && property.longitude !== null) {
+        points.push({ latitude: property.latitude, longitude: property.longitude });
+        continue;
+      }
+      const centroid = geometryCentroid(property.geometryGeoJson);
+      if (centroid) {
+        points.push(centroid);
+      }
+    }
+    const defaultCenter: [number, number] = points.length
+      ? [
+          points.reduce((sum, point) => sum + point.latitude, 0) / points.length,
+          points.reduce((sum, point) => sum + point.longitude, 0) / points.length,
+        ]
+      : [0, 0];
+    return {
+      streetTileUrl,
+      satelliteTileUrl,
+      defaultCenter,
+      defaultZoom: points.length ? 16 : 2,
+      defaultBasemap,
+    };
+  }
+
+  mapFeatures(query: { entityId?: string; propertyId?: string; spaceType?: string; includeRetired: boolean }) {
+    if (query.entityId && !this.repo.getEntity(query.entityId)) {
+      throw notFound("Entity not found");
+    }
+    if (query.propertyId && !this.repo.getProperty(query.propertyId)) {
+      throw notFound("Property not found");
+    }
+    if (query.spaceType) {
+      requireEnum(query.spaceType, "spaceType", PROPERTY_TYPES);
+    }
+    const properties = this.repo.listProperties(query.entityId).filter((property) => {
+      if (query.propertyId && property.id !== query.propertyId) {
+        return false;
+      }
+      if (query.spaceType && property.propertyType !== query.spaceType) {
+        return false;
+      }
+      return property.geometryGeoJson !== null || (property.latitude !== null && property.longitude !== null);
+    });
+    const spaces = this.repo.listSpaces(query.propertyId, query.includeRetired).filter((space) => {
+      const property = this.repo.getProperty(space.propertyId);
+      if (!property) {
+        return false;
+      }
+      if (query.entityId && property.entityId !== query.entityId) {
+        return false;
+      }
+      if (query.spaceType && space.spaceType !== query.spaceType) {
+        return false;
+      }
+      return true;
+    });
+    const leases = this.repo.allLeases();
+    const tenants = new Map(this.repo.listTenants().map((tenant) => [tenant.id, tenant]));
+    const features: unknown[] = [];
+    for (const property of properties) {
+      const geometry = isMappedGeometry(property.geometryGeoJson)
+        ? parseAreaGeometry(property.geometryGeoJson)
+        : property.longitude !== null && property.latitude !== null
+          ? { type: "Point", coordinates: [property.longitude, property.latitude] }
+          : null;
+      if (!geometry) {
+        continue;
+      }
+      const area = isMappedGeometry(property.geometryGeoJson)
+        ? tryComputeArea(property.geometryGeoJson) ?? areaOrNull(property.areaSqMeters)
+        : areaOrNull(property.areaSqMeters);
+      features.push({
+        type: "Feature",
+        geometry,
+        properties: {
+          featureType: "property",
+          id: property.id,
+          propertyId: property.id,
+          entityId: property.entityId,
+          name: property.name,
+          spaceType: property.propertyType,
+          status: "active",
+          occupancyStatus: "vacant",
+          statusLabel: "VACANT",
+          areaSqMeters: area?.areaSqMeters ?? null,
+          areaSqFt: area?.areaSqFt ?? null,
+          areaAcres: area?.areaAcres ?? null,
+          description: "",
+          agreements: [],
+        },
+      });
+    }
+    const unmappedSpaces: unknown[] = [];
+    for (const space of spaces) {
+      const property = this.repo.getProperty(space.propertyId);
+      if (!property) {
+        continue;
+      }
+      const metadata = spaceMapMetadata(space, property, leases, tenants);
+      if (isMappedGeometry(space.geometryGeoJson)) {
+        features.push({
+          type: "Feature",
+          geometry: parseAreaGeometry(space.geometryGeoJson),
+          properties: metadata,
+        });
+      } else {
+        unmappedSpaces.push(metadata);
+      }
+    }
+    return { type: "FeatureCollection", features, unmappedSpaces };
   }
 
   hierarchy() {
@@ -610,6 +859,90 @@ export class Services {
       throw badRequest("scopeId must refer to an existing space");
     }
   }
+}
+
+function presentProperty(property: Property): Property {
+  return { ...property, ...derivedArea(property.areaSqMeters) };
+}
+
+function presentSpace(space: Space): Space {
+  return { ...space, ...derivedArea(space.areaSqMeters) };
+}
+
+function derivedArea(areaSqMeters: number | null): { areaSqMeters: number | null; areaSqFt: number | null; areaAcres: number | null } {
+  if (areaSqMeters === null) {
+    return { areaSqMeters: null, areaSqFt: null, areaAcres: null };
+  }
+  const area = areaFromSqMeters(areaSqMeters);
+  return { areaSqMeters, areaSqFt: area.areaSqFt, areaAcres: area.areaAcres };
+}
+
+function legacyAreaFields(geometry: unknown | null): { areaSqMeters: number | null; areaSqFt: number | null; areaAcres: number | null } {
+  const area = tryComputeArea(geometry);
+  if (!area) {
+    return { areaSqMeters: null, areaSqFt: null, areaAcres: null };
+  }
+  return { areaSqMeters: area.areaSqMeters, areaSqFt: area.areaSqFt, areaAcres: area.areaAcres };
+}
+
+function areaOrNull(areaSqMeters: number | null): AreaResult | null {
+  return areaSqMeters === null ? null : areaFromSqMeters(areaSqMeters);
+}
+
+function optionalCoordinate(value: unknown, field: string, min: number, max: number): number | null {
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    throw badRequest(`${field} must be a number between ${min} and ${max}`);
+  }
+  return value;
+}
+
+function optionalEnv(value: string | undefined): string | null {
+  if (!value || value.trim() === "") {
+    return null;
+  }
+  return value.trim();
+}
+
+function spaceMapMetadata(
+  space: Space,
+  property: Property,
+  leases: ReturnType<Repository["allLeases"]>,
+  tenants: Map<string, { id: string; name: string }>,
+) {
+  const related = leases.filter((lease) => lease.spaceIds.includes(space.id));
+  const agreements = related.map((lease) => ({
+    id: lease.id,
+    tenantId: lease.tenantId,
+    tenantName: tenants.get(lease.tenantId)?.name ?? "Unknown tenant",
+    status: lease.status,
+    startDate: lease.startDate,
+    endDate: lease.endDate,
+  }));
+  const occupancyStatus = space.status === "retired" ? "retired" : related.some((lease) => lease.status === "active") ? "occupied" : "vacant";
+  const area = isMappedGeometry(space.geometryGeoJson)
+    ? tryComputeArea(space.geometryGeoJson) ?? areaOrNull(space.areaSqMeters)
+    : null;
+  return {
+    featureType: "space" as const,
+    id: space.id,
+    propertyId: space.propertyId,
+    entityId: property.entityId,
+    name: space.name,
+    spaceType: space.spaceType,
+    status: space.status,
+    occupancyStatus,
+    statusLabel: occupancyStatus.toUpperCase(),
+    areaSqMeters: area?.areaSqMeters ?? null,
+    areaSqFt: area?.areaSqFt ?? null,
+    areaAcres: area?.areaAcres ?? null,
+    description: space.description,
+    agreements,
+    effectiveFrom: space.effectiveFrom,
+    effectiveTo: space.effectiveTo,
+  };
 }
 
 function parseContacts(value: unknown): TenantContact[] {

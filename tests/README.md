@@ -23,6 +23,11 @@ Actions CI for this repository.
 | `tests/unit/ac8-dashboard.test.ts` | Unit | Dashboard KPIs are exact integers, NOI and net cash flow match the spec formulas, and filters work | `@Code` |
 | `tests/unit/ac9-reminders.test.ts` | Unit | Reminders return lease expiration, notice windows, overdue rent, and COI expiry inside the window and exclude items outside it | `@Code` |
 | `tests/unit/ac10-auth-bind.test.ts` | Unit | Optional bearer auth gates `/api/v1/*` except health, and the default bind host is `127.0.0.1` | `@Code` |
+| `tests/unit/phase2-ac1-openapi-migration.test.ts` | Unit | Phase 2 OpenAPI documents map and geometry endpoints, and migration `002` preserves Phase 1 rows and is idempotent | `@Code` |
+| `tests/unit/phase2-ac2-geometry-area.test.ts` | Unit | Geometry area is within 1% of spherical reference rectangles; invalid GeoJSON is 400; null clears geometry; unknown ids are 404 | `@Code` |
+| `tests/unit/phase2-ac3-optional-geometry.test.ts` | Unit | Verbal spaces and legacy `geometryGeoJson` keep working; attaching geometry later preserves space id, leases, payments, expenses, and P&L | `@Code` |
+| `tests/unit/phase2-ac4-split-geometry.test.ts` | Unit | Cut-line and explicit polygon splits retire the parent, keep child areas within 1%, preserve history, and keep the verbal split body | `@Code` |
+| `tests/unit/phase2-ac5-map-features.test.ts` | Unit | Map features filter by entity, property, type, and retired flag, report occupancy and agreements, list unmapped spaces, and map config defaults to offline | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for console/page errors, `/api/v1` request checks, labels, overflow, and client-source scanning | `@Test` |
 | `tests/e2e/ac11-mvp-flow.spec.ts` | E2E | Full MVP UI flow from entity through split, lease, partial and NSF payments, and expense, then dashboard KPIs, filters, and reminders | `@Test` |
 | `tests/e2e/ac12-hierarchy-agreement.spec.ts` | E2E | Hierarchy tree shows active and retired spaces; space and lease rows open agreement detail that survives reload | `@Test` |
@@ -33,6 +38,7 @@ Actions CI for this repository.
 ## Manual-only or intentionally not automated
 
 - AC-14 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check on physical mobile devices and in Safari/Firefox.
+- Phase 2 AC-10 (`manual-only: requires real hardware/browsers and live public tile servers outside Linux Chromium CI`): visual inspection of live Street/Satellite tile imagery and touch polygon editing on physical mobile devices and in Safari/Firefox.
 
 ## How to run
 

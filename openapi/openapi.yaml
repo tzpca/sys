@@ -264,6 +264,138 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /map/config:
+    get:
+      operationId: getMapConfig
+      summary: Map basemap configuration
+      responses:
+        "200":
+          description: Tile URLs and default map view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MapConfig"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /map/features:
+    get:
+      operationId: getMapFeatures
+      summary: Mapped properties and spaces as GeoJSON
+      parameters:
+        - name: entityId
+          in: query
+          schema:
+            type: string
+        - name: propertyId
+          in: query
+          schema:
+            type: string
+        - name: spaceType
+          in: query
+          schema:
+            $ref: "#/components/schemas/SpaceType"
+        - name: includeRetired
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Mapped properties and spaces with unmappedSpaces
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MapFeatures"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /properties/{id}/geometry:
+    put:
+      operationId: putPropertyGeometry
+      summary: Set optional property coordinates and geometry
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PropertyGeometryInput"
+      responses:
+        "200":
+          $ref: "#/components/responses/Property"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /spaces/{id}/geometry:
+    put:
+      operationId: putSpaceGeometry
+      summary: Attach, replace, or clear space geometry
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceGeometryInput"
+      responses:
+        "200":
+          $ref: "#/components/responses/Space"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /geometry/area:
+    post:
+      operationId: computeGeometryArea
+      summary: Compute geodesic area for a polygon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeometryAreaInput"
+      responses:
+        "200":
+          description: Area in square metres, square feet, and acres
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AreaResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /geometry/split-preview:
+    post:
+      operationId: previewGeometrySplit
+      summary: Preview a cut-line polygon split without saving
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitPreviewInput"
+      responses:
+        "200":
+          description: Two child polygons and their areas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SplitPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /hierarchy:
     get:
       operationId: getHierarchy
@@ -876,6 +1008,18 @@ components:
           type: string
         propertyType:
           $ref: "#/components/schemas/SpaceType"
+        latitude:
+          type: [number, "null"]
+        longitude:
+          type: [number, "null"]
+        geometryGeoJson:
+          type: ["object", "null"]
+        areaSqMeters:
+          type: [number, "null"]
+        areaSqFt:
+          type: [number, "null"]
+        areaAcres:
+          type: [number, "null"]
     PropertyInput:
       type: object
       required: [entityId, name, propertyType]
@@ -936,6 +1080,12 @@ components:
           type: ["object", "array", "null"]
         blueprintOverlayJson:
           type: ["object", "array", "null"]
+        areaSqMeters:
+          type: [number, "null"]
+        areaSqFt:
+          type: [number, "null"]
+        areaAcres:
+          type: [number, "null"]
     SpaceInput:
       type: object
       required: [propertyId, name]
@@ -1001,6 +1151,186 @@ components:
                 $ref: "#/components/schemas/SpaceType"
               isExclusive:
                 type: boolean
+              geometryGeoJson:
+                type: ["object", "null"]
+        cutLine:
+          $ref: "#/components/schemas/LineString"
+    PropertyGeometryInput:
+      type: object
+      properties:
+        latitude:
+          type: [number, "null"]
+        longitude:
+          type: [number, "null"]
+        geometryGeoJson:
+          oneOf:
+            - $ref: "#/components/schemas/AreaGeometry"
+            - type: "null"
+    SpaceGeometryInput:
+      type: object
+      required: [geometryGeoJson]
+      properties:
+        geometryGeoJson:
+          oneOf:
+            - $ref: "#/components/schemas/AreaGeometry"
+            - type: "null"
+    GeometryAreaInput:
+      type: object
+      required: [geometryGeoJson]
+      properties:
+        geometryGeoJson:
+          $ref: "#/components/schemas/AreaGeometry"
+    SplitPreviewInput:
+      type: object
+      required: [geometryGeoJson, cutLine]
+      properties:
+        geometryGeoJson:
+          $ref: "#/components/schemas/AreaGeometry"
+        cutLine:
+          $ref: "#/components/schemas/LineString"
+    AreaGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [Polygon, MultiPolygon]
+        coordinates:
+          type: array
+    LineString:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: LineString
+        coordinates:
+          type: array
+    AreaResult:
+      type: object
+      required: [areaSqMeters, areaSqFt, areaAcres]
+      properties:
+        areaSqMeters:
+          type: number
+        areaSqFt:
+          type: number
+        areaAcres:
+          type: number
+    SplitPreview:
+      type: object
+      required: [polygons, areas]
+      properties:
+        polygons:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/AreaGeometry"
+        areas:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/AreaResult"
+    MapConfig:
+      type: object
+      required: [streetTileUrl, satelliteTileUrl, defaultCenter, defaultZoom, defaultBasemap]
+      properties:
+        streetTileUrl:
+          type: [string, "null"]
+        satelliteTileUrl:
+          type: [string, "null"]
+        defaultCenter:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: number
+        defaultZoom:
+          type: number
+        defaultBasemap:
+          type: string
+          enum: [street, satellite, offline]
+    MapAgreement:
+      type: object
+      required: [id, tenantId, tenantName, status, startDate, endDate]
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        tenantName:
+          type: string
+        status:
+          $ref: "#/components/schemas/LeaseStatus"
+        startDate:
+          $ref: "#/components/schemas/IsoDate"
+        endDate:
+          type: [string, "null"]
+    MapFeatureProperties:
+      type: object
+      required:
+        - featureType
+        - id
+        - propertyId
+        - entityId
+        - name
+        - spaceType
+        - status
+        - occupancyStatus
+        - statusLabel
+        - areaSqMeters
+        - areaSqFt
+        - areaAcres
+        - description
+        - agreements
+      properties:
+        featureType:
+          type: string
+          enum: [property, space]
+        id:
+          type: string
+        propertyId:
+          type: string
+        entityId:
+          type: string
+        name:
+          type: string
+        spaceType:
+          $ref: "#/components/schemas/SpaceType"
+        status:
+          type: string
+        occupancyStatus:
+          type: string
+          enum: [occupied, vacant, retired]
+        statusLabel:
+          type: string
+        areaSqMeters:
+          type: [number, "null"]
+        areaSqFt:
+          type: [number, "null"]
+        areaAcres:
+          type: [number, "null"]
+        description:
+          type: string
+        agreements:
+          type: array
+          items:
+            $ref: "#/components/schemas/MapAgreement"
+    MapFeatures:
+      type: object
+      required: [type, features, unmappedSpaces]
+      properties:
+        type:
+          type: string
+        features:
+          type: array
+          items:
+            type: object
+        unmappedSpaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/MapFeatureProperties"
     Tenant:
       type: object
       required: [id, tenantType, name, contacts, guarantors]

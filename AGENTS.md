@@ -18,14 +18,14 @@ wins.
 Requires Node.js 22.
 
 - Install: `npm ci`
-- Build: `npm run build`
-- Start (migrations, then API + UI): `npm start` — binds `127.0.0.1:3000` by default
+- Build: `npm run build` (compiles TypeScript and copies Leaflet into `public/vendor/leaflet/`)
+- Start (migrations, then API + UI): `npm start` — binds `127.0.0.1:3000` by default; Map view at `#/map`
 - Seed synthetic demo data: `npm run seed`
 - Unit tests: `npm test`
 - End-to-end tests: `npm run test:e2e`
 - Local preview: `http://127.0.0.1:3000/` after `npm start`
 
-Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH`, optional `SYS_API_TOKEN`.
+Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH`, optional `SYS_API_TOKEN`, optional `SYS_STREET_TILE_URL`, `SYS_SATELLITE_TILE_URL`, and `SYS_DEFAULT_BASEMAP` (`street` \| `satellite` \| `offline`, default `offline`).
 
 ## Layout
 

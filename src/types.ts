@@ -23,6 +23,12 @@ export interface Property {
   entityId: string;
   name: string;
   propertyType: PropertyType;
+  latitude: number | null;
+  longitude: number | null;
+  geometryGeoJson: unknown | null;
+  areaSqMeters: number | null;
+  areaSqFt: number | null;
+  areaAcres: number | null;
 }
 
 export interface Space {
@@ -38,6 +44,9 @@ export interface Space {
   isExclusive: boolean;
   geometryGeoJson: unknown | null;
   blueprintOverlayJson: unknown | null;
+  areaSqMeters: number | null;
+  areaSqFt: number | null;
+  areaAcres: number | null;
 }
 
 export interface TenantContact {

@@ -41,6 +41,15 @@ function strOrNull(row: Row, key: string): string | null {
   return value === null || value === undefined ? null : String(value);
 }
 
+function numOrNull(row: Row, key: string): number | null {
+  const value = row[key];
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export class Repository {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -75,14 +84,41 @@ export class Repository {
 
   insertProperty(property: Property): void {
     this.db
-      .prepare("INSERT INTO properties (id, entity_id, name, property_type) VALUES (?, ?, ?, ?)")
-      .run(property.id, property.entityId, property.name, property.propertyType);
+      .prepare(
+        `INSERT INTO properties (
+          id, entity_id, name, property_type, latitude, longitude, geometry_geojson, area_sq_meters
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        property.id,
+        property.entityId,
+        property.name,
+        property.propertyType,
+        property.latitude,
+        property.longitude,
+        stringifyJsonColumn(property.geometryGeoJson),
+        property.areaSqMeters,
+      );
   }
 
   updateProperty(property: Property): void {
     this.db
-      .prepare("UPDATE properties SET entity_id = ?, name = ?, property_type = ? WHERE id = ?")
-      .run(property.entityId, property.name, property.propertyType, property.id);
+      .prepare(
+        `UPDATE properties SET
+          entity_id = ?, name = ?, property_type = ?, latitude = ?, longitude = ?,
+          geometry_geojson = ?, area_sq_meters = ?
+        WHERE id = ?`,
+      )
+      .run(
+        property.entityId,
+        property.name,
+        property.propertyType,
+        property.latitude,
+        property.longitude,
+        stringifyJsonColumn(property.geometryGeoJson),
+        property.areaSqMeters,
+        property.id,
+      );
   }
 
   listSpaces(propertyId: string | undefined, includeRetired: boolean): Space[] {
@@ -112,8 +148,9 @@ export class Repository {
       .prepare(
         `INSERT INTO spaces (
           id, property_id, parent_space_id, name, description, space_type, status,
-          effective_from, effective_to, is_exclusive, geometry_geojson, blueprint_overlay_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          effective_from, effective_to, is_exclusive, geometry_geojson, blueprint_overlay_json,
+          area_sq_meters
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         space.id,
@@ -128,6 +165,7 @@ export class Repository {
         space.isExclusive ? 1 : 0,
         stringifyJsonColumn(space.geometryGeoJson),
         stringifyJsonColumn(space.blueprintOverlayJson),
+        space.areaSqMeters,
       );
   }
 
@@ -136,7 +174,8 @@ export class Repository {
       .prepare(
         `UPDATE spaces SET
           property_id = ?, parent_space_id = ?, name = ?, description = ?, space_type = ?, status = ?,
-          effective_from = ?, effective_to = ?, is_exclusive = ?, geometry_geojson = ?, blueprint_overlay_json = ?
+          effective_from = ?, effective_to = ?, is_exclusive = ?, geometry_geojson = ?, blueprint_overlay_json = ?,
+          area_sq_meters = ?
         WHERE id = ?`,
       )
       .run(
@@ -151,6 +190,7 @@ export class Repository {
         space.isExclusive ? 1 : 0,
         stringifyJsonColumn(space.geometryGeoJson),
         stringifyJsonColumn(space.blueprintOverlayJson),
+        space.areaSqMeters,
         space.id,
       );
   }
@@ -642,6 +682,12 @@ export class Repository {
       entityId: str(row, "entity_id"),
       name: str(row, "name"),
       propertyType: str(row, "property_type") as PropertyType,
+      latitude: numOrNull(row, "latitude"),
+      longitude: numOrNull(row, "longitude"),
+      geometryGeoJson: parseJsonColumn(row.geometry_geojson),
+      areaSqMeters: numOrNull(row, "area_sq_meters"),
+      areaSqFt: null,
+      areaAcres: null,
     };
   }
 
@@ -659,6 +705,9 @@ export class Repository {
       isExclusive: asBool(row.is_exclusive),
       geometryGeoJson: parseJsonColumn(row.geometry_geojson),
       blueprintOverlayJson: parseJsonColumn(row.blueprint_overlay_json),
+      areaSqMeters: numOrNull(row, "area_sq_meters"),
+      areaSqFt: null,
+      areaAcres: null,
     };
   }
 

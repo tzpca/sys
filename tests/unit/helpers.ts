@@ -28,7 +28,7 @@ export async function json(
   headers: Record<string, string> = {},
 ): Promise<{ status: number; body: any; headers: Record<string, unknown> }> {
   const response = await app.inject({
-    method: method as "GET" | "POST" | "PATCH",
+    method: method as "GET" | "POST" | "PATCH" | "PUT",
     url,
     payload: body === undefined ? undefined : (body as Record<string, unknown>),
     headers: {
