@@ -13,15 +13,29 @@ Actions CI for this repository.
 | --- | --- | --- | --- |
 | `.github/workflows/ci.yml` | CI | Tracked files contain no detected secrets or personal information | `@Code` |
 | `.github/workflows/ci.yml` | CI | Commit authors and committers use GitHub noreply email addresses | `@Code` |
+| `tests/unit/ac1-openapi-health.test.ts` | Unit | OpenAPI 3.1 contract is valid, documents every `/api/v1` endpoint, is served as JSON, and health returns `{ "status": "ok" }` | `@Code` |
+| `tests/unit/ac2-money-migrations.test.ts` | Unit | Money is integer cents plus currency, floats are rejected, and migrations are idempotent with foreign keys on | `@Code` |
+| `tests/unit/ac3-registry.test.ts` | Unit | Entities, all five property types, spaces, and tenants can be created, read, and updated; invalid input is 400 and unknown ids are 404 | `@Code` |
+| `tests/unit/ac4-leases.test.ts` | Unit | Multi-space leases store terms, escalations, notices, CAM/NNN, and COIs; overlapping exclusive leases return 409 | `@Code` |
+| `tests/unit/ac5-split-hierarchy.test.ts` | Unit | Splitting retires the parent, creates named children, returns 409 when retired or exclusively leased, and preserves historical records | `@Code` |
+| `tests/unit/ac6-payments-deposits.test.ts` | Unit | Payments cover expected vs received statuses and methods including NSF with zero received; deposits support held/returned/applied; no billing endpoints exist | `@Code` |
+| `tests/unit/ac7-expenses.test.ts` | Unit | Expenses support entity/property/space scope, categories, classifications, vendor fields, and allocations; allocations over 10000 bps return 400 | `@Code` |
+| `tests/unit/ac8-dashboard.test.ts` | Unit | Dashboard KPIs are exact integers, NOI and net cash flow match the spec formulas, and filters work | `@Code` |
+| `tests/unit/ac9-reminders.test.ts` | Unit | Reminders return lease expiration, notice windows, overdue rent, and COI expiry inside the window and exclude items outside it | `@Code` |
+| `tests/unit/ac10-auth-bind.test.ts` | Unit | Optional bearer auth gates `/api/v1/*` except health, and the default bind host is `127.0.0.1` | `@Code` |
+| `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for console/page errors, `/api/v1` request checks, labels, overflow, and client-source scanning | `@Test` |
+| `tests/e2e/ac11-mvp-flow.spec.ts` | E2E | Full MVP UI flow from entity through split, lease, partial and NSF payments, and expense, then dashboard KPIs, filters, and reminders | `@Test` |
+| `tests/e2e/ac12-hierarchy-agreement.spec.ts` | E2E | Hierarchy tree shows active and retired spaces; space and lease rows open agreement detail that survives reload | `@Test` |
+| `tests/e2e/ac13-theme-a11y-layout.spec.ts` | E2E | Theme switch updates CSS variables without API calls and persists; views fit 1280×800 and 390×844; keyboard, labels, text status, and safe DOM APIs | `@Test` |
 
-No application unit or end-to-end tests exist yet.
+`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`.
 
 ## Manual-only or intentionally not automated
 
-- None identified yet.
+- AC-14 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check on physical mobile devices and in Safari/Firefox.
 
 ## How to run
 
-- Unit tests: `npm test` (after the application and its test scripts are added)
-- End-to-end tests: `npm run test:e2e` (after the application and its test scripts are added)
+- Unit tests: `npm test`
+- End-to-end tests: `npm run test:e2e`
 - CI workflow: `.github/workflows/ci.yml`

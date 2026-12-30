@@ -15,8 +15,17 @@ wins.
 
 ## Setup and commands
 
-No application code exists yet. Once the stack is chosen, record the install,
-build, unit test, end-to-end test, and local preview commands here.
+Requires Node.js 22.
+
+- Install: `npm ci`
+- Build: `npm run build`
+- Start (migrations, then API + UI): `npm start` — binds `127.0.0.1:3000` by default
+- Seed synthetic demo data: `npm run seed`
+- Unit tests: `npm test`
+- End-to-end tests: `npm run test:e2e`
+- Local preview: `http://127.0.0.1:3000/` after `npm start`
+
+Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH`, optional `SYS_API_TOKEN`.
 
 ## Layout
 
