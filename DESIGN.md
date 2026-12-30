@@ -31,10 +31,11 @@ hard-to-reverse decisions change.
 
 ## Architecture & Module Boundaries
 
-Separate the user interface, rental domain logic, and persistence layer. All
-changes to stored rental data go through the domain logic, which enforces
-validation and consistency. The storage implementation must not leak into the
-user interface.
+Separate the user interface, the versioned REST API, rental domain logic, and
+persistence layer. All changes to stored rental data go through the REST API
+and domain logic, which enforce validation and consistency. The client uses
+only the REST API; the storage implementation must not leak into the user
+interface.
 
 ## Hard Constraints & Invariants
 
@@ -49,9 +50,9 @@ user interface.
 - **Data integrity:** Every rental must refer to an existing rentable space.
   An exclusive rentable space must not have overlapping active rentals.
   Monetary and historical records must survive schema migrations.
-- **Stack and dependencies:** The stack has not been chosen. `@Code Planner`
-  selects it in the first implementation spec. Do not send rental data to
-  third-party services without the Owner's approval.
+- **Stack and dependencies:** Node.js 22 + TypeScript, as chosen in D-001.
+  Do not send rental data to third-party services without the Owner's
+  approval.
 
 ## Testing & CI
 
@@ -62,6 +63,13 @@ user interface.
 
 ## Active Decisions
 
-None yet. Record hard-to-reverse architectural choices here with an ID, date,
-decision, rejected alternatives, and status. When a decision is reversed, mark
-it as superseded and move it to an archived-decisions section.
+| ID | Date | Decision | Alternatives rejected | Status |
+| --- | --- | --- | --- | --- |
+| D-001 | 2026-12-30 | **Stack:** single-runtime TypeScript backend on Node.js 22 (matches CI). Fastify v5 REST API under `/api/v1/*` with an OpenAPI 3.1 contract (`openapi/openapi.yaml`, served at `GET /api/v1/openapi.json`). SQLite via Node 22 built-in `node:sqlite` (`DatabaseSync`, WAL mode, `PRAGMA foreign_keys = ON`, forward-only SQL migrations in `src/db/migrations/`, path from `SYS_DB_PATH`, `:memory:` in unit tests), behind a `src/db/` repository boundary so PostgreSQL can be swapped in later if hosting requires it. | Python/Django (extra runtime in Node CI); `better-sqlite3` (`node-gyp` native build fragility); Prisma (heavy ORM coupling) | Active |
+| D-002 | 2026-12-30 | **Money:** all amounts stored and exchanged as integer minor units (`*Cents`, e.g. `amountCents`, `monthlyRentCents`, `depositCents`) plus an explicit ISO-4217 `currency` (default `"CAD"`). Never binary floating-point. | Decimal/float amounts (rounding and precision risk) | Active |
+| D-003 | 2026-12-30 | **Decoupled UI and swappable theme layer:** vanilla ES-module client in `public/` using pure DOM APIs (no `innerHTML`, `insertAdjacentHTML`, `document.write`), consuming `/api/v1/*` over HTTP only (no direct DB or domain access). Look-and-feel lives only in CSS custom-property themes (`public/themes/default.css`, `public/themes/high-contrast.css`) with a runtime switcher persisted in `localStorage`. Agreement deep links use the hash route `#/agreements/:id`, so Phase 2 (map) and Phase 3 (blueprint) views click through to the same agreement screen. | Frontend framework or CSS framework (extra dependencies, harder theme swap); path-based routes (need server rewrites on static hosting) | Active |
+| D-004 | 2026-12-30 | **Historical space versioning:** spaces form a tree (`parentSpaceId`) with `status` (`active \| retired`), `effectiveFrom`, `effectiveTo`, `isExclusive`, and reserved nullable `geometryGeoJson` (Phase 2) and `blueprintOverlayJson` (Phase 3). Re-splitting (`POST /api/v1/spaces/:id/split`) retires the parent at `effectiveTo` and creates named child spaces; past leases, payments, expenses, and P&L stay tied to the historical space IDs. Splitting a space with an overlapping active exclusive lease returns `409 Conflict`. | In-place mutation or deletion of split spaces (corrupts history) | Active |
+| D-005 | 2026-12-30 | **Hosting-agnostic security baseline:** optional `SYS_API_TOKEN` bearer-auth middleware on `/api/v1/*` (except `/api/v1/health`); default bind host `127.0.0.1` (`SYS_HOST`, `SYS_PORT` configurable) so local dev and CI never expose rental data publicly. Strictly tracking-only: no automated billing, invoicing, or payment collection. | Hosting-specific auth or platform services (hosting undecided) | Active |
+
+When a decision is reversed, mark it as superseded and move it to an
+archived-decisions section.
