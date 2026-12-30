@@ -1,53 +1,67 @@
-import { readFileSync, existsSync, statSync } from "node:fs";
-import { extname, join, normalize, relative } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
-import type { DatabaseSync } from "node:sqlite";
-import { ApiError, errorBody } from "./domain/errors.js";
-import type { OcrAdapter } from "./ocr/adapter.js";
-import { publicDir } from "./paths.js";
-import { registerApiRoutes } from "./routes/api.js";
-import { Services, type ServiceAdapters } from "./services.js";
-import type { StorageAdapter } from "./storage/adapter.js";
+import cookie from "@fastify/cookie";
+import fastifyStatic from "@fastify/static";
+import { parse as parseYaml } from "yaml";
+import type { DbAdapter } from "./db/adapter.js";
+import { ApiError, errorBody } from "./errors.js";
+import { correlationIdFrom, PUBLIC_ROUTES, readCookie, routeKey } from "./http.js";
+import { registerAdminRoutes } from "./modules/admin/routes.js";
+import { registerAgreementRoutes } from "./modules/agreements/routes.js";
+import { registerAssetRoutes } from "./modules/assets/routes.js";
+import { registerAuditRoutes } from "./modules/audit/routes.js";
+import { registerAuthRoutes } from "./modules/auth/routes.js";
+import { userFromSession } from "./modules/auth/service.js";
+import { SESSION_COOKIE } from "./modules/auth/types.js";
+import { registerPartyRoutes } from "./modules/parties/routes.js";
+import { assertCanAccessData } from "./scope.js";
+import { openApiYamlPath, webDistDir } from "./paths.js";
 
-const MIME: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".ico": "image/x-icon",
-  ".txt": "text/plain; charset=utf-8",
-};
+export { resolveBindHost, resolveBindPort } from "./config.js";
 
 export interface AppOptions {
-  db: DatabaseSync;
-  apiToken?: string | null;
+  db: DbAdapter;
   logger?: boolean;
-  storage?: StorageAdapter;
-  ocr?: OcrAdapter;
+}
+
+function loadOpenApi(): unknown {
+  return parseYaml(readFileSync(openApiYamlPath(), "utf8"));
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
-  const adapters: ServiceAdapters = { storage: options.storage, ocr: options.ocr };
-  const services = new Services(options.db, adapters);
-  const token = options.apiToken ?? process.env.SYS_API_TOKEN ?? "";
+  await app.register(cookie);
+
+  app.decorateRequest("correlationId", "");
+  app.decorateRequest("user", null);
 
   app.addHook("onRequest", async (request, reply) => {
-    if (!token) {
-      return;
-    }
+    const correlationId = correlationIdFrom(request);
+    request.correlationId = correlationId;
+    reply.header("X-Correlation-Id", correlationId);
     const path = request.url.split("?")[0];
     if (!path.startsWith("/api/v1/")) {
       return;
     }
-    if (request.method === "GET" && path === "/api/v1/health") {
+    const key = routeKey(request.method, path);
+    const token = readCookie(request, SESSION_COOKIE);
+    request.user = await userFromSession(options.db, token);
+    if (PUBLIC_ROUTES.has(key)) {
       return;
     }
-    const header = request.headers.authorization;
-    if (header !== `Bearer ${token}`) {
-      return reply.code(401).send(errorBody("unauthorized", "Missing or invalid bearer token"));
+    if (!request.user) {
+      return reply.code(401).send(errorBody("unauthorized", "Authentication required"));
+    }
+    if (path !== "/api/v1/auth/me" && path !== "/api/v1/auth/logout") {
+      try {
+        assertCanAccessData(request.user.role);
+      } catch (error) {
+        if (error instanceof ApiError) {
+          return reply.code(error.statusCode).send(errorBody(error.code, error.message));
+        }
+        throw error;
+      }
     }
   });
 
@@ -60,73 +74,44 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (status === 400) {
       return reply.code(400).send(errorBody("invalid_input", err.message || "Invalid input"));
     }
-    if (status === 413 || err.code === "FST_ERR_CTP_BODY_TOO_LARGE") {
-      return reply.code(413).send(errorBody("payload_too_large", "Request body is too large"));
+    if (status >= 500) {
+      requestLog(error);
+      return reply.code(500).send(errorBody("internal_error", "Internal server error"));
     }
-    if (status === 415) {
-      return reply.code(415).send(errorBody("unsupported_media_type", err.message || "Unsupported media type"));
-    }
-    requestLog(error);
-    return reply.code(500).send(errorBody("internal_error", "Internal server error"));
+    return reply.code(status).send(errorBody(status === 400 ? "invalid_input" : "internal_error", err.message || "Error"));
   });
 
-  await registerApiRoutes(app, services);
+  app.get("/api/v1/health", async () => ({ status: "ok" }));
+  app.get("/api/v1/openapi.json", async () => loadOpenApi());
 
-  app.get("/*", async (request, reply) => {
-    const urlPath = request.url.split("?")[0];
-    if (urlPath.startsWith("/api/")) {
+  await registerAuthRoutes(app, options.db);
+  await registerAdminRoutes(app, options.db);
+  await registerAssetRoutes(app, options.db);
+  await registerPartyRoutes(app, options.db);
+  await registerAgreementRoutes(app, options.db);
+  await registerAuditRoutes(app, options.db);
+
+  const webRoot = webDistDir();
+  if (existsSync(webRoot)) {
+    await app.register(fastifyStatic, { root: webRoot, wildcard: false });
+  }
+
+  app.setNotFoundHandler(async (request, reply) => {
+    const path = request.url.split("?")[0];
+    if (path.startsWith("/api/")) {
       return reply.code(404).send(errorBody("not_found", "Not found"));
     }
-    const filePath = resolvePublicFile(urlPath === "/" ? "/index.html" : urlPath);
-    if (!filePath) {
-      const indexPath = resolvePublicFile("/index.html");
-      if (!indexPath) {
-        return reply.code(404).send("Not found");
-      }
-      return reply.type("text/html; charset=utf-8").send(readFileSync(indexPath));
+    const index = join(webRoot, "index.html");
+    if (existsSync(index)) {
+      return reply.type("text/html").send(readFileSync(index, "utf8"));
     }
-    const type = MIME[extname(filePath)] ?? "application/octet-stream";
-    return reply.type(type).send(readFileSync(filePath));
+    return reply.code(404).send("UI bundle is missing. Run npm run build.");
   });
 
   return app;
 }
 
-function resolvePublicFile(urlPath: string): string | null {
-  const root = publicDir();
-  const decoded = decodeURIComponent(urlPath);
-  const resolved = normalize(join(root, decoded));
-  const rel = relative(root, resolved);
-  if (rel.startsWith("..") || rel.includes("..")) {
-    return null;
-  }
-  if (!existsSync(resolved) || !statSync(resolved).isFile()) {
-    return null;
-  }
-  return resolved;
-}
-
 function requestLog(error: unknown): void {
-  const message = error instanceof Error ? error.message : "unknown error";
+  const message = error instanceof Error ? error.message : "Internal server error";
   console.error(message);
-}
-
-export function resolveBindHost(env: NodeJS.ProcessEnv = process.env): string {
-  const host = env.SYS_HOST;
-  if (host && host.trim() !== "") {
-    return host.trim();
-  }
-  return "127.0.0.1";
-}
-
-export function resolveBindPort(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = env.SYS_PORT;
-  if (!raw) {
-    return 3000;
-  }
-  const port = Number(raw);
-  if (!Number.isInteger(port) || port <= 0) {
-    return 3000;
-  }
-  return port;
 }

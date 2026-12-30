@@ -45,7 +45,7 @@ async function waitForHealth(port) {
   throw new Error("Server did not become healthy");
 }
 
-const dbPath = join(mkdtempSync(join(tmpdir(), "sys-e2e-")), "sys.db");
+const dbPath = join(mkdtempSync(join(tmpdir(), "sys-e2e-")), "sys-v2.sqlite");
 const port = await freePort();
 const env = {
   SYS_DB_PATH: dbPath,
@@ -53,7 +53,7 @@ const env = {
   SYS_PORT: String(port),
 };
 
-await run(process.execPath, ["dist/src/seed.js"], env);
+await run(process.execPath, ["dist/src/scripts/seed.js"], env);
 
 const server = spawn(process.execPath, ["dist/src/server.js"], {
   stdio: "inherit",
