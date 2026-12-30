@@ -65,5 +65,8 @@ export function permittedActions(role: Role): string[] {
   if (hasCapability(role, "manage_admin")) {
     actions.push("New Holding Entity");
   }
+  if (role === "owner_admin" || role === "operator_manager" || role === "accountant_bookkeeper") {
+    actions.push("Log Payment", "Post Charge", "Record Expense");
+  }
   return actions;
 }

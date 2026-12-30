@@ -35,7 +35,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       <div className="tabs">
-        {["Profile", "Roles & Agreements", "Activity"].map((item) => (
+        {["Profile", "Roles & Agreements", "Financials", "Activity"].map((item) => (
           <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>
         ))}
       </div>
@@ -55,6 +55,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
           ))}</ul>
         </div>
       ) : null}
+      {tab === "Financials" ? <p><Link to="/ledger">Open Ledger</Link> for statements, payments, and vendor bills.</p> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditPartyDrawer open={editOpen} party={data} onClose={() => setEditOpen(false)} onSaved={reload} />
     </section>

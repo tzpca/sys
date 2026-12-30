@@ -49,7 +49,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       <div className="tabs">
-        {["Terms & Clauses", "Covered Spaces", "Parties", "Amendments", "Activity"].map((item) => (
+        {["Terms & Clauses", "Covered Spaces", "Parties", "Amendments", "Receivables", "Deposits", "Activity"].map((item) => (
           <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>
         ))}
       </div>
@@ -78,6 +78,8 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
           <li key={item.id}>v{item.versionNumber} {item.changeType} · {formatMoney(item.baseRentCents, item.currency)} · {item.effectiveDate}</li>
         ))}</ol>
       ) : null}
+      {tab === "Receivables" ? <p><Link to="/ledger">Open Ledger receivables</Link> for charges, payments, and the tenant statement.</p> : null}
+      {tab === "Deposits" ? <p>Deposit required {formatMoney(version?.depositCents, version?.currency)}. Settlement is recorded from the Ledger and does not move money automatically.</p> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <AmendDrawer open={amendOpen} agreement={data} onClose={() => { setAmendOpen(false); reload(); }} />
       <EndDrawer open={endOpen} agreement={data} onClose={() => { setEndOpen(false); reload(); }} />

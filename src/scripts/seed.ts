@@ -174,6 +174,94 @@ async function main(): Promise<void> {
     [newId(), agreementId, actorId, now],
   );
 
+  if (actorId) {
+    const { ensureBook } = await import("../modules/ledger/books.js");
+    const { postCharge } = await import("../modules/ledger/charges.js");
+    const { postPayment } = await import("../modules/ledger/payments.js");
+    const { postExpense } = await import("../modules/ledger/expenses.js");
+    const { receiveDeposit } = await import("../modules/ledger/deposits.js");
+    const { createBankAccount, commitImport } = await import("../modules/ledger/banking.js");
+    const actor = {
+      id: actorId,
+      email: "admin.demo@example.com",
+      fullName: "Demo Admin",
+      role: "owner_admin" as const,
+      isActive: true,
+      mfaEnabled: false,
+      scopes: { holdingEntityIds: [], directHoldingEntityIds: [], portfolioIds: [] },
+    };
+    await db.transaction(async (tx) => {
+      await ensureBook(tx, actor, entityA, "CAD", "seed", "2026-01-01");
+    });
+    const seedKey = async (id: string) => {
+      await db.run(
+        `INSERT INTO idempotency_keys (id, actor_user_id, route, key, request_hash, response_status, response_json, created_at)
+         VALUES (?, ?, ?, ?, ?, 200, '{}', ?)`,
+        [id, actorId, "seed", id, id, now],
+      );
+    };
+    await seedKey("seed-charge");
+    await seedKey("seed-pay");
+    await seedKey("seed-exp");
+    await seedKey("seed-dep");
+    const charge = await db.transaction(async (tx) =>
+      postCharge(tx, actor, {
+        agreementId,
+        chargeType: "rent",
+        serviceStart: "2026-01-01",
+        serviceEnd: "2026-01-31",
+        dueDate: "2026-01-01",
+      }, "seed", "seed-charge"),
+    );
+    await db.transaction(async (tx) =>
+      postPayment(tx, actor, {
+        partyId: occupant,
+        agreementId,
+        amountCents: 100000,
+        paymentDate: "2026-01-10",
+        method: "cheque",
+        reference: "CHK-DEMO",
+        allocations: [{ chargeId: String(charge.id), amountCents: 100000 }],
+      }, "seed", "seed-pay"),
+    );
+    const repairs = await db.get<{ id: string }>(
+      `SELECT a.id FROM ledger_accounts a JOIN ledger_books b ON b.id = a.book_id
+       WHERE b.holding_entity_id = ? AND a.code = '5000'`,
+      [entityA],
+    );
+    if (repairs) {
+      await db.transaction(async (tx) =>
+        postExpense(tx, actor, {
+          holdingEntityId: entityA,
+          vendorPartyId: vendor,
+          accountId: repairs.id,
+          amountCents: 25000,
+          expenseDate: "2026-01-12",
+          paidNow: true,
+        }, "seed", "seed-exp"),
+      );
+    }
+    await db.transaction(async (tx) =>
+      receiveDeposit(tx, actor, { agreementId, amountCents: 250000, receiptDate: "2026-01-02", partyId: occupant }, "seed", "seed-dep"),
+    );
+    const cash = await db.get<{ id: string }>(
+      `SELECT a.id FROM ledger_accounts a JOIN ledger_books b ON b.id = a.book_id
+       WHERE b.holding_entity_id = ? AND a.system_key = 'cash_operating'`,
+      [entityA],
+    );
+    if (cash) {
+      const bank = await db.transaction(async (tx) =>
+        createBankAccount(tx, actor, { holdingEntityId: entityA, name: "Sample Operating Bank", ledgerAccountId: cash.id, last4: "0000" }, "seed"),
+      );
+      await db.transaction(async (tx) =>
+        commitImport(tx, actor, String(bank.id), {
+          csvText: "date,description,amount,reference\n2026-01-10,Sample cheque deposit,1000.00,CHK-DEMO",
+          mapping: { date: "date", description: "description", amount: "amount", reference: "reference" },
+        }, "seed"),
+      );
+    }
+  }
+
   await db.close();
   console.log("Synthetic demo data loaded");
 }

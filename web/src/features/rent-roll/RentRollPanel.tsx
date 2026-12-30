@@ -25,6 +25,11 @@ interface Row {
   currency: string;
   depositCents: number | null;
   escalationType: string | null;
+  chargedCents?: number;
+  paidCents?: number;
+  outstandingCents?: number;
+  overdueCents?: number;
+  depositHeldCents?: number;
 }
 
 export function RentRollPanel() {
@@ -93,6 +98,11 @@ export function RentRollPanel() {
           { key: "rent", label: "Current rent" },
           { key: "escalation", label: "Escalation" },
           { key: "deposit", label: "Deposit" },
+          { key: "charged", label: "Charged" },
+          { key: "paid", label: "Paid" },
+          { key: "outstanding", label: "Outstanding" },
+          { key: "overdue", label: "Overdue" },
+          { key: "held", label: "Deposit held" },
         ]}
         rows={rows.map((row) => ({
           entity: <Link to={`/entities/${row.holdingEntityId}`}>{row.holdingEntityName}</Link>,
@@ -107,6 +117,11 @@ export function RentRollPanel() {
           rent: formatMoney(row.baseRentCents, row.currency),
           escalation: row.escalationType ?? "—",
           deposit: formatMoney(row.depositCents, row.currency),
+          charged: row.agreementId ? <Link to={`/agreements/${row.agreementId}`}>{formatMoney(row.chargedCents ?? 0, row.currency)}</Link> : "—",
+          paid: formatMoney(row.paidCents ?? 0, row.currency),
+          outstanding: formatMoney(row.outstandingCents ?? 0, row.currency),
+          overdue: formatMoney(row.overdueCents ?? 0, row.currency),
+          held: formatMoney(row.depositHeldCents ?? 0, row.currency),
         }))}
       />
     </div>

@@ -14,6 +14,7 @@ import { registerAuditRoutes } from "./modules/audit/routes.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { userFromSession } from "./modules/auth/service.js";
 import { SESSION_COOKIE } from "./modules/auth/types.js";
+import { registerLedgerRoutes } from "./modules/ledger/routes.js";
 import { registerPartyRoutes } from "./modules/parties/routes.js";
 import { assertCanAccessData } from "./scope.js";
 import { openApiYamlPath, webDistDir } from "./paths.js";
@@ -89,6 +90,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await registerAssetRoutes(app, options.db);
   await registerPartyRoutes(app, options.db);
   await registerAgreementRoutes(app, options.db);
+  await registerLedgerRoutes(app, options.db);
   await registerAuditRoutes(app, options.db);
 
   const webRoot = webDistDir();

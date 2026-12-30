@@ -1,7 +1,19 @@
-/** Phase 2 extension slot: double-entry journal ledger, payments, and expenses. */
+import type { DbAdapter } from "../db/adapter.js";
+import type { AuthUser } from "../modules/auth/types.js";
+import { postJournalEntry, type PostJournalInput, type PostedEntry } from "../modules/ledger/posting.js";
+
+/** Phase 2 posting-engine interface. Future tax, CAM, sync, and billing adapters post only through this engine. */
 export interface LedgerExtension {
   readonly phase: 2;
-  postJournalEntry(input: unknown): Promise<unknown>;
+  postJournalEntry(
+    db: DbAdapter,
+    actor: AuthUser,
+    input: PostJournalInput,
+    correlationId: string,
+  ): Promise<PostedEntry>;
 }
 
-export const ledgerExtension: LedgerExtension | null = null;
+export const ledgerExtension: LedgerExtension = {
+  phase: 2,
+  postJournalEntry,
+};

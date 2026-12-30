@@ -91,6 +91,42 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string) {
       status: row.status,
       href: `/agreements/${row.id}`,
     })),
+    payments: await searchPayments(db, actor, query, like),
+    journalEntries: await searchEntries(db, actor, query, like),
     actions: permittedActions(actor.role),
   };
+}
+
+async function searchPayments(db: DbAdapter, actor: AuthUser, query: string, like: string) {
+  if (!query) return [];
+  const filter = entityFilterSql(actor, "holding_entity_id");
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT id, reference, amount_cents FROM payments
+     WHERE ${filter.sql} AND LOWER(COALESCE(reference, '')) LIKE ?
+     ORDER BY payment_date DESC LIMIT 20`,
+    [...filter.params, like],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    reference: row.reference,
+    amountCents: Number(row.amount_cents),
+    href: `/ledger/payments/${row.id}`,
+  }));
+}
+
+async function searchEntries(db: DbAdapter, actor: AuthUser, query: string, like: string) {
+  if (!query) return [];
+  const filter = entityFilterSql(actor, "holding_entity_id");
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT id, entry_number, reference FROM journal_entries
+     WHERE ${filter.sql} AND (LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(entry_number) LIKE ?)
+     ORDER BY posting_date DESC LIMIT 20`,
+    [...filter.params, like, like],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    entryNumber: row.entry_number,
+    reference: row.reference,
+    href: `/ledger/entries/${row.id}`,
+  }));
 }

@@ -29,6 +29,10 @@ export function notFound(message = "Not found"): ApiError {
   return new ApiError(404, "not_found", message);
 }
 
-export function conflict(message: string): ApiError {
-  return new ApiError(409, "conflict", message);
+export function conflict(message: string, code = "conflict"): ApiError {
+  return new ApiError(409, code, message);
+}
+
+export function apiError(statusCode: number, code: string, message: string): ApiError {
+  return new ApiError(statusCode, code, message);
 }

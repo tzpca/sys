@@ -1,8 +1,9 @@
 # Project Sys
 
 A self-hostable portfolio and rental management system for Holding Entities,
-Assets, recursive Spaces, canonical Parties, versioned Agreements, and a live
-Rent Roll.
+Assets, recursive Spaces, canonical Parties, versioned Agreements, a live
+Rent Roll, and a ledger-first double-entry journal with receivables, deposits,
+bank reconciliation, and financial reports.
 
 ## Setup
 

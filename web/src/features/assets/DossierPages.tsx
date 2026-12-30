@@ -50,10 +50,11 @@ export function EntityDossier({ user }: { user: AuthUser }) {
           <button type="button" onClick={() => setEditOpen(true)}>Edit Holding Entity</button>
         </ActionsMenu>
       ) : null} />
-      <Tabs tabs={["Overview", "Assets", "Ownership", "Activity"]} current={tab} onChange={setTab} />
+      <Tabs tabs={["Overview", "Assets", "Ownership", "Ledger", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? <p>{data.notes ?? "No notes."}</p> : null}
       {tab === "Assets" ? <ul>{data.assets?.map((asset: any) => <li key={asset.id}><Link to={`/assets/${asset.id}`}>{asset.name}</Link></li>)}</ul> : null}
       {tab === "Ownership" ? <pre>{JSON.stringify(data.ownershipSplits, null, 2)}</pre> : null}
+      {tab === "Ledger" ? <p><Link to="/ledger">Open Ledger</Link> for accounts, periods, and journal entries for this Holding Entity.</p> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditEntityDrawer open={editOpen} entity={data} onClose={() => setEditOpen(false)} onSaved={reload} />
     </section>
@@ -93,10 +94,11 @@ export function AssetDossier({ user }: { user: AuthUser }) {
           <button type="button" onClick={() => setEditOpen(true)}>Edit Asset</button>
         </ActionsMenu>
       ) : null} />
-      <Tabs tabs={["Overview", "Spaces", "Agreements", "Activity"]} current={tab} onChange={setTab} />
+      <Tabs tabs={["Overview", "Spaces", "Agreements", "Financials", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? <p>{data.address ?? "No address"} · <Link to={`/entities/${data.holdingEntityId}`}>Holding Entity</Link></p> : null}
       {tab === "Spaces" ? <SpaceTree nodes={tree} /> : null}
       {tab === "Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
+      {tab === "Financials" ? <p><Link to="/ledger">Open Ledger</Link> for charges and expenses linked to this Asset.</p> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditAssetDrawer open={editOpen} asset={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/assets/${id}`).then(setData)} />
     </section>
@@ -150,10 +152,11 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
           <button type="button" onClick={() => setEditOpen(true)}>Edit Space</button>
         </ActionsMenu>
       ) : null} />
-      <Tabs tabs={["Overview", "Sub-Spaces", "Current & Past Agreements", "Activity"]} current={tab} onChange={setTab} />
+      <Tabs tabs={["Overview", "Sub-Spaces", "Current & Past Agreements", "Financials", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? <p>Effective from {data.effectiveFrom} to {data.effectiveTo ?? "open"}</p> : null}
       {tab === "Sub-Spaces" ? <ul>{data.children?.map((child: any) => <li key={child.id}><Link to={`/spaces/${child.id}`}>{child.code} {child.name}</Link></li>)}</ul> : null}
       {tab === "Current & Past Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
+      {tab === "Financials" ? <p><Link to="/ledger">Open Ledger</Link> for charges and expenses linked to this Space.</p> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditSpaceDrawer open={editOpen} space={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/spaces/${id}`).then(setData)} />
     </section>
