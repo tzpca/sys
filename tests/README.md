@@ -23,6 +23,12 @@ Actions CI for this repository.
 | `tests/unit/ac8-rent-roll-search.test.ts` | Unit | Rent Roll derives occupied and vacant rows with filters and area, Overview counts all spaces, and search matches party roles only within the actor's visible entities | `@Code` |
 | `tests/unit/ac9-frontend-client.test.ts` | Unit | Legacy `public/` is gone, the Vite build output exists, `schema.d.ts` is generated from OpenAPI, the SPA uses the typed `openapi-fetch` client, and bootstrap completion/logout refresh `needsBootstrap` so Sign out shows Sign In | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
+| `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for runtime synthetic credentials, bootstrap, role setup, and dossier assertions | `@Test` |
+| `tests/e2e/ac10-auth-rbac.spec.ts` | E2E | First-admin bootstrap and 409 on repeat, Sign In/Sign out with an HttpOnly session cookie, and RBAC UI plus 403 checks for all four core roles | `@Test` |
+| `tests/e2e/ac11-shell-dossiers.spec.ts` | E2E | Eight-item navigation rail, honest Phase 2/4 placeholders, Light/Dark theme tokens persisted in `localStorage`, and read-only dossiers with no inline editors | `@Test` |
+| `tests/e2e/ac12-navigation-activity.spec.ts` | E2E | Bi-directional dossier navigation including terminated agreements, plus breadcrumbs, status badges, KPIs, tabs, and chronological Activity | `@Test` |
+| `tests/e2e/ac13-lifecycle.spec.ts` | E2E | Drawer creates for entities, assets, nested spaces, and parties, then Move-In, Renew/Escalate, and Move-Out steppers with Review steps | `@Test` |
+| `tests/e2e/ac14-rentroll-search.spec.ts` | E2E | Live Rent Roll filters and dossier links, `Cmd/Ctrl+K` command bar with permission-gated actions, and 1280×800 / 390×844 layout with no runtime errors or overflow | `@Test` |
 
 `npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for AC-10 through AC-14 is owned by `@Test`.
 
@@ -33,5 +39,5 @@ Actions CI for this repository.
 ## How to run
 
 - Unit tests: `npm test`
-- End-to-end tests: `npm run test:e2e`
+- End-to-end tests: `npm run build` then `npm run test:e2e`
 - CI workflow: `.github/workflows/ci.yml`
