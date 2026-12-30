@@ -1,0 +1,1553 @@
+openapi: 3.1.0
+info:
+  title: Project Sys API
+  version: 1.0.0
+  description: Versioned REST API for the Project Sys rental tracker. Tracking only.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      security: []
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+  /openapi.json:
+    get:
+      operationId: getOpenApi
+      summary: OpenAPI contract as JSON
+      responses:
+        "200":
+          description: OpenAPI 3.1 document
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /entities:
+    get:
+      operationId: listEntities
+      summary: List entities
+      responses:
+        "200":
+          $ref: "#/components/responses/EntityList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createEntity
+      summary: Create an entity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntityInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Entity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /entities/{id}:
+    get:
+      operationId: getEntity
+      summary: Get an entity
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          $ref: "#/components/responses/Entity"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchEntity
+      summary: Update an entity
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntityInput"
+      responses:
+        "200":
+          $ref: "#/components/responses/Entity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /properties:
+    get:
+      operationId: listProperties
+      summary: List properties
+      parameters:
+        - name: entityId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/PropertyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createProperty
+      summary: Create a property
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PropertyInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Property"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /properties/{id}:
+    get:
+      operationId: getProperty
+      summary: Get a property
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          $ref: "#/components/responses/Property"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchProperty
+      summary: Update a property
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PropertyPatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/Property"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /spaces:
+    get:
+      operationId: listSpaces
+      summary: List spaces
+      parameters:
+        - name: propertyId
+          in: query
+          schema:
+            type: string
+        - name: includeRetired
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          $ref: "#/components/responses/SpaceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createSpace
+      summary: Create a space
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Space"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /spaces/{id}:
+    get:
+      operationId: getSpace
+      summary: Get a space
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          $ref: "#/components/responses/Space"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchSpace
+      summary: Update a space
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpacePatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/Space"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /spaces/{id}/split:
+    post:
+      operationId: splitSpace
+      summary: Retire a space and create child spaces
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitInput"
+      responses:
+        "201":
+          description: Parent retired and children created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [parent, children]
+                properties:
+                  parent:
+                    $ref: "#/components/schemas/Space"
+                  children:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Space"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /hierarchy:
+    get:
+      operationId: getHierarchy
+      summary: Entity to property to space tree to leases
+      responses:
+        "200":
+          description: Hierarchical registry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hierarchy"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /tenants:
+    get:
+      operationId: listTenants
+      summary: List tenants
+      responses:
+        "200":
+          $ref: "#/components/responses/TenantList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createTenant
+      summary: Create a tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Tenant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /tenants/{id}:
+    get:
+      operationId: getTenant
+      summary: Get a tenant
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          $ref: "#/components/responses/Tenant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchTenant
+      summary: Update a tenant
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantPatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/Tenant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /leases:
+    get:
+      operationId: listLeases
+      summary: List leases
+      parameters:
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+        - name: tenantId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/LeaseStatus"
+      responses:
+        "200":
+          $ref: "#/components/responses/LeaseList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createLease
+      summary: Create a lease
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeaseInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Lease"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /leases/{id}:
+    get:
+      operationId: getLease
+      summary: Get a lease
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          $ref: "#/components/responses/Lease"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchLease
+      summary: Update a lease
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeasePatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/Lease"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /payments:
+    get:
+      operationId: listPayments
+      summary: List payments
+      parameters:
+        - name: leaseId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PaymentStatus"
+        - name: from
+          in: query
+          schema:
+            $ref: "#/components/schemas/IsoDate"
+        - name: to
+          in: query
+          schema:
+            $ref: "#/components/schemas/IsoDate"
+      responses:
+        "200":
+          $ref: "#/components/responses/PaymentList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createPayment
+      summary: Record an expected or received payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Payment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /payments/{id}:
+    patch:
+      operationId: patchPayment
+      summary: Update a payment
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentPatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/Payment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /deposits:
+    get:
+      operationId: listDeposits
+      summary: List security deposits
+      parameters:
+        - name: leaseId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/DepositList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createDeposit
+      summary: Record a security deposit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Deposit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /deposits/{id}:
+    patch:
+      operationId: patchDeposit
+      summary: Update a security deposit
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositPatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/Deposit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /expenses:
+    get:
+      operationId: listExpenses
+      summary: List expenses
+      parameters:
+        - name: entityId
+          in: query
+          schema:
+            type: string
+        - name: propertyId
+          in: query
+          schema:
+            type: string
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            $ref: "#/components/schemas/IsoDate"
+        - name: to
+          in: query
+          schema:
+            $ref: "#/components/schemas/IsoDate"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExpenseList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createExpense
+      summary: Record an expense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/Expense"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /expenses/{id}:
+    get:
+      operationId: getExpense
+      summary: Get an expense
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          $ref: "#/components/responses/Expense"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchExpense
+      summary: Update an expense
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpensePatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/Expense"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /dashboard:
+    get:
+      operationId: getDashboard
+      summary: Portfolio KPIs and upcoming reminders
+      parameters:
+        - name: entityId
+          in: query
+          schema:
+            type: string
+        - name: propertyId
+          in: query
+          schema:
+            type: string
+        - name: spaceType
+          in: query
+          schema:
+            $ref: "#/components/schemas/SpaceType"
+        - name: from
+          in: query
+          schema:
+            $ref: "#/components/schemas/IsoDate"
+        - name: to
+          in: query
+          schema:
+            $ref: "#/components/schemas/IsoDate"
+      responses:
+        "200":
+          description: Dashboard figures
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /reminders:
+    get:
+      operationId: listReminders
+      summary: In-app reminders computed from current records
+      parameters:
+        - name: asOf
+          in: query
+          schema:
+            $ref: "#/components/schemas/IsoDate"
+        - name: windowDays
+          in: query
+          schema:
+            type: integer
+            default: 30
+            minimum: 0
+      responses:
+        "200":
+          description: Reminder list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Reminder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Unknown id
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Entity:
+      description: Entity
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Entity"
+    EntityList:
+      description: Entities
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Entity"
+    Property:
+      description: Property
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Property"
+    PropertyList:
+      description: Properties
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Property"
+    Space:
+      description: Space
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Space"
+    SpaceList:
+      description: Spaces
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Space"
+    Tenant:
+      description: Tenant
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Tenant"
+    TenantList:
+      description: Tenants
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Tenant"
+    Lease:
+      description: Lease
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Lease"
+    LeaseList:
+      description: Leases
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Lease"
+    Payment:
+      description: Payment
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Payment"
+    PaymentList:
+      description: Payments
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Payment"
+    Deposit:
+      description: Deposit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Deposit"
+    DepositList:
+      description: Deposits
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Deposit"
+    Expense:
+      description: Expense
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Expense"
+    ExpenseList:
+      description: Expenses
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Expense"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    IsoDate:
+      type: string
+      format: date
+      pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+    Currency:
+      type: string
+      pattern: "^[A-Z]{3}$"
+      default: CAD
+    MoneyCents:
+      type: integer
+    SpaceType:
+      type: string
+      enum: [residential, commercial, industrial, farmland, parking]
+    LeaseStatus:
+      type: string
+      enum: [active, ended]
+    PaymentStatus:
+      type: string
+      enum: [expected, partial, paid, nsf, overdue]
+    Entity:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    EntityInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    Property:
+      type: object
+      required: [id, entityId, name, propertyType]
+      properties:
+        id:
+          type: string
+        entityId:
+          type: string
+        name:
+          type: string
+        propertyType:
+          $ref: "#/components/schemas/SpaceType"
+    PropertyInput:
+      type: object
+      required: [entityId, name, propertyType]
+      properties:
+        entityId:
+          type: string
+        name:
+          type: string
+        propertyType:
+          $ref: "#/components/schemas/SpaceType"
+    PropertyPatch:
+      type: object
+      properties:
+        entityId:
+          type: string
+        name:
+          type: string
+        propertyType:
+          $ref: "#/components/schemas/SpaceType"
+    Space:
+      type: object
+      required:
+        - id
+        - propertyId
+        - parentSpaceId
+        - name
+        - description
+        - spaceType
+        - status
+        - effectiveFrom
+        - effectiveTo
+        - isExclusive
+        - geometryGeoJson
+        - blueprintOverlayJson
+      properties:
+        id:
+          type: string
+        propertyId:
+          type: string
+        parentSpaceId:
+          type: [string, "null"]
+        name:
+          type: string
+        description:
+          type: string
+        spaceType:
+          $ref: "#/components/schemas/SpaceType"
+        status:
+          type: string
+          enum: [active, retired]
+        effectiveFrom:
+          $ref: "#/components/schemas/IsoDate"
+        effectiveTo:
+          type: [string, "null"]
+        isExclusive:
+          type: boolean
+        geometryGeoJson:
+          type: ["object", "array", "null"]
+        blueprintOverlayJson:
+          type: ["object", "array", "null"]
+    SpaceInput:
+      type: object
+      required: [propertyId, name]
+      properties:
+        propertyId:
+          type: string
+        parentSpaceId:
+          type: [string, "null"]
+        name:
+          type: string
+        description:
+          type: string
+        spaceType:
+          $ref: "#/components/schemas/SpaceType"
+        effectiveFrom:
+          $ref: "#/components/schemas/IsoDate"
+        isExclusive:
+          type: boolean
+        geometryGeoJson:
+          type: ["object", "array", "null"]
+        blueprintOverlayJson:
+          type: ["object", "array", "null"]
+    SpacePatch:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        spaceType:
+          $ref: "#/components/schemas/SpaceType"
+        status:
+          type: string
+          enum: [retired]
+        effectiveFrom:
+          $ref: "#/components/schemas/IsoDate"
+        effectiveTo:
+          $ref: "#/components/schemas/IsoDate"
+        isExclusive:
+          type: boolean
+        geometryGeoJson:
+          type: ["object", "array", "null"]
+        blueprintOverlayJson:
+          type: ["object", "array", "null"]
+    SplitInput:
+      type: object
+      required: [effectiveDate, children]
+      properties:
+        effectiveDate:
+          $ref: "#/components/schemas/IsoDate"
+        children:
+          type: array
+          minItems: 2
+          items:
+            type: object
+            required: [name]
+            properties:
+              name:
+                type: string
+              description:
+                type: string
+              spaceType:
+                $ref: "#/components/schemas/SpaceType"
+              isExclusive:
+                type: boolean
+    Tenant:
+      type: object
+      required: [id, tenantType, name, contacts, guarantors]
+      properties:
+        id:
+          type: string
+        tenantType:
+          type: string
+          enum: [individual, corporation]
+        name:
+          type: string
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Contact"
+        guarantors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Guarantor"
+    TenantInput:
+      type: object
+      required: [tenantType, name]
+      properties:
+        tenantType:
+          type: string
+          enum: [individual, corporation]
+        name:
+          type: string
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Contact"
+        guarantors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Guarantor"
+    TenantPatch:
+      type: object
+      properties:
+        tenantType:
+          type: string
+          enum: [individual, corporation]
+        name:
+          type: string
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Contact"
+        guarantors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Guarantor"
+    Contact:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        email:
+          type: [string, "null"]
+        phone:
+          type: [string, "null"]
+        role:
+          type: [string, "null"]
+    Guarantor:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        email:
+          type: [string, "null"]
+        phone:
+          type: [string, "null"]
+    Lease:
+      type: object
+      required:
+        - id
+        - tenantId
+        - spaceIds
+        - leaseType
+        - status
+        - monthlyRentCents
+        - currency
+        - startDate
+        - endDate
+        - renewalNoticeDays
+        - terminationNoticeDays
+        - camNnnPassThrough
+        - escalations
+        - cois
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        spaceIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        leaseType:
+          type: string
+          enum: [fixed, month_to_month, holdover]
+        status:
+          $ref: "#/components/schemas/LeaseStatus"
+        monthlyRentCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        startDate:
+          $ref: "#/components/schemas/IsoDate"
+        endDate:
+          type: [string, "null"]
+        renewalNoticeDays:
+          type: [integer, "null"]
+        terminationNoticeDays:
+          type: [integer, "null"]
+        camNnnPassThrough:
+          type: boolean
+        escalations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Escalation"
+        cois:
+          type: array
+          items:
+            $ref: "#/components/schemas/Coi"
+    LeaseInput:
+      type: object
+      required: [tenantId, spaceIds, leaseType, monthlyRentCents, startDate]
+      properties:
+        tenantId:
+          type: string
+        spaceIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        leaseType:
+          type: string
+          enum: [fixed, month_to_month, holdover]
+        status:
+          $ref: "#/components/schemas/LeaseStatus"
+        monthlyRentCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        startDate:
+          $ref: "#/components/schemas/IsoDate"
+        endDate:
+          type: [string, "null"]
+        renewalNoticeDays:
+          type: [integer, "null"]
+        terminationNoticeDays:
+          type: [integer, "null"]
+        camNnnPassThrough:
+          type: boolean
+        escalations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Escalation"
+        cois:
+          type: array
+          items:
+            $ref: "#/components/schemas/Coi"
+    LeasePatch:
+      type: object
+      properties:
+        tenantId:
+          type: string
+        spaceIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        leaseType:
+          type: string
+          enum: [fixed, month_to_month, holdover]
+        status:
+          $ref: "#/components/schemas/LeaseStatus"
+        monthlyRentCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        startDate:
+          $ref: "#/components/schemas/IsoDate"
+        endDate:
+          type: [string, "null"]
+        renewalNoticeDays:
+          type: [integer, "null"]
+        terminationNoticeDays:
+          type: [integer, "null"]
+        camNnnPassThrough:
+          type: boolean
+        escalations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Escalation"
+        cois:
+          type: array
+          items:
+            $ref: "#/components/schemas/Coi"
+    Escalation:
+      type: object
+      required: [effectiveDate, monthlyRentCents]
+      properties:
+        effectiveDate:
+          $ref: "#/components/schemas/IsoDate"
+        monthlyRentCents:
+          $ref: "#/components/schemas/MoneyCents"
+    Coi:
+      type: object
+      required: [insurer, expiryDate]
+      properties:
+        insurer:
+          type: string
+        policyRef:
+          type: [string, "null"]
+        expiryDate:
+          $ref: "#/components/schemas/IsoDate"
+    Payment:
+      type: object
+      required:
+        - id
+        - leaseId
+        - expectedAmountCents
+        - receivedAmountCents
+        - currency
+        - dueDate
+        - receivedDate
+        - method
+        - status
+        - reference
+      properties:
+        id:
+          type: string
+        leaseId:
+          type: string
+        expectedAmountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        receivedAmountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        dueDate:
+          $ref: "#/components/schemas/IsoDate"
+        receivedDate:
+          type: [string, "null"]
+        method:
+          type: string
+          enum: [cheque, etransfer, cash, bank_transfer, other]
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        reference:
+          type: [string, "null"]
+    PaymentInput:
+      type: object
+      required: [leaseId, expectedAmountCents, dueDate, method]
+      properties:
+        leaseId:
+          type: string
+        expectedAmountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        receivedAmountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        dueDate:
+          $ref: "#/components/schemas/IsoDate"
+        receivedDate:
+          type: [string, "null"]
+        method:
+          type: string
+          enum: [cheque, etransfer, cash, bank_transfer, other]
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        reference:
+          type: [string, "null"]
+    PaymentPatch:
+      type: object
+      properties:
+        leaseId:
+          type: string
+        expectedAmountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        receivedAmountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        dueDate:
+          $ref: "#/components/schemas/IsoDate"
+        receivedDate:
+          type: [string, "null"]
+        method:
+          type: string
+          enum: [cheque, etransfer, cash, bank_transfer, other]
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        reference:
+          type: [string, "null"]
+    Deposit:
+      type: object
+      required: [id, leaseId, amountCents, currency, receivedDate, status]
+      properties:
+        id:
+          type: string
+        leaseId:
+          type: string
+        amountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        receivedDate:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [held, returned, applied]
+    DepositInput:
+      type: object
+      required: [leaseId, amountCents]
+      properties:
+        leaseId:
+          type: string
+        amountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        receivedDate:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [held, returned, applied]
+    DepositPatch:
+      type: object
+      properties:
+        leaseId:
+          type: string
+        amountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        receivedDate:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [held, returned, applied]
+    Expense:
+      type: object
+      required:
+        - id
+        - scopeType
+        - scopeId
+        - category
+        - classification
+        - frequency
+        - amountCents
+        - currency
+        - incurredDate
+        - vendorName
+        - vendorContact
+        - allocations
+      properties:
+        id:
+          type: string
+        scopeType:
+          type: string
+          enum: [entity, property, space]
+        scopeId:
+          type: string
+        category:
+          type: string
+          enum: [utilities, maintenance, property_tax, insurance, other]
+        classification:
+          type: string
+          enum: [operating, capital]
+        frequency:
+          type: string
+          enum: [recurring, one_off]
+        amountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        incurredDate:
+          $ref: "#/components/schemas/IsoDate"
+        vendorName:
+          type: [string, "null"]
+        vendorContact:
+          type: [string, "null"]
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Allocation"
+    ExpenseInput:
+      type: object
+      required: [scopeType, scopeId, category, classification, frequency, amountCents, incurredDate]
+      properties:
+        scopeType:
+          type: string
+          enum: [entity, property, space]
+        scopeId:
+          type: string
+        category:
+          type: string
+          enum: [utilities, maintenance, property_tax, insurance, other]
+        classification:
+          type: string
+          enum: [operating, capital]
+        frequency:
+          type: string
+          enum: [recurring, one_off]
+        amountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        incurredDate:
+          $ref: "#/components/schemas/IsoDate"
+        vendorName:
+          type: [string, "null"]
+        vendorContact:
+          type: [string, "null"]
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Allocation"
+    ExpensePatch:
+      type: object
+      properties:
+        scopeType:
+          type: string
+          enum: [entity, property, space]
+        scopeId:
+          type: string
+        category:
+          type: string
+          enum: [utilities, maintenance, property_tax, insurance, other]
+        classification:
+          type: string
+          enum: [operating, capital]
+        frequency:
+          type: string
+          enum: [recurring, one_off]
+        amountCents:
+          $ref: "#/components/schemas/MoneyCents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        incurredDate:
+          $ref: "#/components/schemas/IsoDate"
+        vendorName:
+          type: [string, "null"]
+        vendorContact:
+          type: [string, "null"]
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Allocation"
+    Allocation:
+      type: object
+      required: [spaceId, percentageBps]
+      properties:
+        spaceId:
+          type: string
+        percentageBps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+    Reminder:
+      type: object
+      required: [type, date, leaseId, spaceIds, tenantId, message]
+      properties:
+        type:
+          type: string
+          enum: [lease_expiration, renewal_notice, termination_notice, overdue_rent, coi_expiry]
+        date:
+          $ref: "#/components/schemas/IsoDate"
+        leaseId:
+          type: [string, "null"]
+        spaceIds:
+          type: array
+          items:
+            type: string
+        tenantId:
+          type: [string, "null"]
+        message:
+          type: string
+    Dashboard:
+      type: object
+      required:
+        - expectedRentCents
+        - receivedRentCents
+        - totalExpensesCents
+        - operatingExpensesCents
+        - capitalExpensesCents
+        - noiCents
+        - netCashFlowCents
+        - totalSpaces
+        - occupiedSpaces
+        - occupancyRateBps
+        - vacancyRateBps
+        - currency
+        - upcomingReminders
+      properties:
+        expectedRentCents:
+          $ref: "#/components/schemas/MoneyCents"
+        receivedRentCents:
+          $ref: "#/components/schemas/MoneyCents"
+        totalExpensesCents:
+          $ref: "#/components/schemas/MoneyCents"
+        operatingExpensesCents:
+          $ref: "#/components/schemas/MoneyCents"
+        capitalExpensesCents:
+          $ref: "#/components/schemas/MoneyCents"
+        noiCents:
+          $ref: "#/components/schemas/MoneyCents"
+        netCashFlowCents:
+          $ref: "#/components/schemas/MoneyCents"
+        totalSpaces:
+          type: integer
+        occupiedSpaces:
+          type: integer
+        occupancyRateBps:
+          type: integer
+        vacancyRateBps:
+          type: integer
+        currency:
+          $ref: "#/components/schemas/Currency"
+        upcomingReminders:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reminder"
+    Hierarchy:
+      type: object
+      required: [entities]
+      properties:
+        entities:
+          type: array
+          items:
+            type: object
+            required: [id, name, properties]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              properties:
+                type: array
+                items:
+                  type: object
+security:
+  - bearerAuth: []

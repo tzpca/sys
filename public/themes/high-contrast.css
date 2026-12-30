@@ -1,0 +1,22 @@
+:root {
+  --bg: #000000;
+  --fg: #ffffff;
+  --muted: #ffffff;
+  --header-bg: #000000;
+  --header-fg: #ffffff;
+  --panel-bg: #000000;
+  --input-bg: #000000;
+  --border: #ffffff;
+  --link: #ffff00;
+  --focus: #ffff00;
+  --accent: #ffff00;
+  --accent-fg: #000000;
+  --button-bg: #ffffff;
+  --button-fg: #000000;
+  --button-border: #ffffff;
+  --row-hover: #222222;
+  --badge-bg: #000000;
+  --badge-fg: #ffffff;
+  --error: #ffb4b4;
+  --font: "Segoe UI", system-ui, sans-serif;
+}

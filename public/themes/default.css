@@ -1,0 +1,22 @@
+:root {
+  --bg: #f4f6f8;
+  --fg: #1b1f24;
+  --muted: #4a5560;
+  --header-bg: #1f3a5f;
+  --header-fg: #ffffff;
+  --panel-bg: #ffffff;
+  --input-bg: #ffffff;
+  --border: #8a96a3;
+  --link: #0b4f8a;
+  --focus: #0b57d0;
+  --accent: #0b4f8a;
+  --accent-fg: #ffffff;
+  --button-bg: #1f3a5f;
+  --button-fg: #ffffff;
+  --button-border: #1f3a5f;
+  --row-hover: #e7eef6;
+  --badge-bg: #e8eef5;
+  --badge-fg: #1b1f24;
+  --error: #9b1c1c;
+  --font: "Segoe UI", system-ui, sans-serif;
+}
