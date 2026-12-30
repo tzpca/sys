@@ -17,6 +17,9 @@ describe("AC-9 Legacy frontend removed and typed client generated", () => {
     assert.match(client, /createClient<paths>/);
     const appSource = readFileSync(join(root, "web", "src", "App.tsx"), "utf8");
     assert.equal(appSource.includes("fetch("), false);
+    assert.match(appSource, /setNeedsBootstrap\(false\)/);
+    assert.match(appSource, /refreshBootstrapStatus\(\)/);
+    assert.match(appSource, /\/api\/v1\/auth\/bootstrap-status/);
     assert.equal(existsSync(join(root, "dist", "web", "index.html")), true);
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
     assert.match(pkg.scripts.build, /vite build/);

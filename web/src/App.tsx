@@ -40,12 +40,21 @@ export function App() {
     localStorage.setItem("sys-theme", theme);
   }, [theme]);
 
+  async function refreshBootstrapStatus() {
+    const status = await api.get<{ needsBootstrap: boolean }>("/api/v1/auth/bootstrap-status");
+    setNeedsBootstrap(status.needsBootstrap);
+    return status.needsBootstrap;
+  }
+
   useEffect(() => {
-    api.get<{ needsBootstrap: boolean }>("/api/v1/auth/bootstrap-status")
-      .then(async (status) => {
-        setNeedsBootstrap(status.needsBootstrap);
-        if (!status.needsBootstrap) {
-          setUser(await getMe());
+    refreshBootstrapStatus()
+      .then(async (needs) => {
+        if (!needs) {
+          const me = await getMe();
+          if (me) {
+            setNeedsBootstrap(false);
+            setUser(me);
+          }
         }
       })
       .finally(() => setReady(true));
@@ -84,7 +93,15 @@ export function App() {
     return <p>Loading…</p>;
   }
   if (!user) {
-    return <AuthScreen needsBootstrap={needsBootstrap} onSignedIn={setUser} />;
+    return (
+      <AuthScreen
+        needsBootstrap={needsBootstrap}
+        onSignedIn={(next) => {
+          setNeedsBootstrap(false);
+          setUser(next);
+        }}
+      />
+    );
   }
 
   const showAdmin = canAudit(user.role);
@@ -114,6 +131,11 @@ export function App() {
             <button type="button" onClick={async () => {
               await api.post("/api/v1/auth/logout");
               setUser(null);
+              try {
+                await refreshBootstrapStatus();
+              } catch {
+                setNeedsBootstrap(false);
+              }
               navigate("/");
             }}>Sign out</button>
           </div>

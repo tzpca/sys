@@ -21,7 +21,7 @@ Actions CI for this repository.
 | `tests/unit/ac6-parties.test.ts` | Unit | Canonical parties keep contextual roles and duplicate detection flags normalized name or email matches | `@Code` |
 | `tests/unit/ac7-agreements.test.ts` | Unit | Agreements reject float money, block overlapping exclusive occupancy including concurrent activation, append immutable versions, and release spaces on termination | `@Code` |
 | `tests/unit/ac8-rent-roll-search.test.ts` | Unit | Rent Roll derives occupied and vacant rows with filters and area, Overview counts all spaces, and search matches party roles only within the actor's visible entities | `@Code` |
-| `tests/unit/ac9-frontend-client.test.ts` | Unit | Legacy `public/` is gone, the Vite build output exists, `schema.d.ts` is generated from OpenAPI, and the SPA uses the typed `openapi-fetch` client | `@Code` |
+| `tests/unit/ac9-frontend-client.test.ts` | Unit | Legacy `public/` is gone, the Vite build output exists, `schema.d.ts` is generated from OpenAPI, the SPA uses the typed `openapi-fetch` client, and bootstrap completion/logout refresh `needsBootstrap` so Sign out shows Sign In | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
 
 `npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for AC-10 through AC-14 is owned by `@Test`.
