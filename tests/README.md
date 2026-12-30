@@ -23,12 +23,16 @@ Actions CI for this repository.
 | `tests/unit/ac8-dashboard.test.ts` | Unit | Dashboard KPIs are exact integers, NOI and net cash flow match the spec formulas, and filters work | `@Code` |
 | `tests/unit/ac9-reminders.test.ts` | Unit | Reminders return lease expiration, notice windows, overdue rent, and COI expiry inside the window and exclude items outside it | `@Code` |
 | `tests/unit/ac10-auth-bind.test.ts` | Unit | Optional bearer auth gates `/api/v1/*` except health, and the default bind host is `127.0.0.1` | `@Code` |
+| `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for console/page errors, `/api/v1` request checks, labels, overflow, and client-source scanning | `@Test` |
+| `tests/e2e/ac11-mvp-flow.spec.ts` | E2E | Full MVP UI flow from entity through split, lease, partial and NSF payments, and expense, then dashboard KPIs, filters, and reminders | `@Test` |
+| `tests/e2e/ac12-hierarchy-agreement.spec.ts` | E2E | Hierarchy tree shows active and retired spaces; space and lease rows open agreement detail that survives reload | `@Test` |
+| `tests/e2e/ac13-theme-a11y-layout.spec.ts` | E2E | Theme switch updates CSS variables without API calls and persists; views fit 1280×800 and 390×844; keyboard, labels, text status, and safe DOM APIs | `@Test` |
 
-Independent black-box Playwright tests for AC-11, AC-12, and AC-13 belong in `tests/e2e/` and are owned by `@Test`. `npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/` when they are present.
+`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`.
 
 ## Manual-only or intentionally not automated
 
-- AC-14: visual polish and keyboard/screen-reader spot check on physical mobile devices and in Safari/Firefox.
+- AC-14 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check on physical mobile devices and in Safari/Firefox.
 
 ## How to run
 
