@@ -3,7 +3,7 @@ import type { DbAdapter } from "../../db/adapter.js";
 import { parseJsonColumn } from "../../db/adapter.js";
 import { forbidden, unauthorized } from "../../errors.js";
 import { pageResult, parsePage } from "../../http.js";
-import { assertEntityVisible, entityFilterSql } from "../../scope.js";
+import { assertEntityVisible, entityFilterSql, visibleEntityIds } from "../../scope.js";
 import { partyVisibleTo } from "../parties/service.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
@@ -13,6 +13,27 @@ function actor(request: { user: AuthUser | null }): AuthUser {
     throw unauthorized();
   }
   return request.user;
+}
+
+function filterPartyAuditPayload(user: AuthUser, targetType: unknown, payload: unknown): unknown {
+  if (targetType !== "party" || !payload || typeof payload !== "object") {
+    return payload;
+  }
+  const visible = visibleEntityIds(user);
+  if (visible === null) {
+    return payload;
+  }
+  const record = payload as Record<string, unknown>;
+  if (!Array.isArray(record.roles)) {
+    return payload;
+  }
+  return {
+    ...record,
+    roles: record.roles.filter((role) => {
+      const entityId = (role as { holdingEntityId?: string | null }).holdingEntityId;
+      return entityId == null || visible.includes(entityId);
+    }),
+  };
 }
 
 export async function listAudit(db: DbAdapter, user: AuthUser, query: Record<string, unknown>) {
@@ -53,8 +74,8 @@ export async function listAudit(db: DbAdapter, user: AuthUser, query: Record<str
       targetId: row.target_id,
       holdingEntityId: row.holding_entity_id,
       category: row.category,
-      before: parseJsonColumn(row.before_json),
-      after: parseJsonColumn(row.after_json),
+      before: filterPartyAuditPayload(user, row.target_type, parseJsonColumn(row.before_json)),
+      after: filterPartyAuditPayload(user, row.target_type, parseJsonColumn(row.after_json)),
       correlationId: row.correlation_id,
       occurredAt: row.occurred_at,
     })),
@@ -94,6 +115,8 @@ export async function activityFor(
       summary: String(row.action),
       occurredAt: row.occurred_at,
       actorRole: row.actor_role,
+      before: filterPartyAuditPayload(user, row.target_type, parseJsonColumn(row.before_json)),
+      after: filterPartyAuditPayload(user, row.target_type, parseJsonColumn(row.after_json)),
     })),
     ...events.map((row) => ({
       id: row.id,

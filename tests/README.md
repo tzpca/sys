@@ -15,7 +15,7 @@ Actions CI for this repository.
 | `.github/workflows/ci.yml` | CI | Commit authors and committers use GitHub noreply email addresses | `@Code` |
 | `tests/unit/ac1-openapi-migration.test.ts` | Unit | OpenAPI 3.1 contract is valid and served as JSON, list endpoints paginate, and `0001_v2_core.sql` applies idempotently with foreign keys on | `@Code` |
 | `tests/unit/ac2-auth-bootstrap.test.ts` | Unit | First-admin bootstrap, Argon2id hashes, HttpOnly SameSite=Lax session cookies, logout revocation, password-change session revoke, `/auth/me`, and MFA-ready user columns | `@Code` |
-| `tests/unit/ac3-rbac-scoping.test.ts` | Unit | Every non-public `/api/v1` route returns 401 without a session, the role matrix is enforced, and scoped users never see out-of-scope records, activity `agreementId` events, shared-party roles, or portfolio-inherited grants after removal | `@Code` |
+| `tests/unit/ac3-rbac-scoping.test.ts` | Unit | Every non-public `/api/v1` route returns 401 without a session, the role matrix is enforced, and scoped users never see out-of-scope records, activity `agreementId` events, shared-party roles in audit/activity payloads, or portfolio-inherited grants after removal | `@Code` |
 | `tests/unit/ac4-audit.test.ts` | Unit | State-changing calls write scrubbed audit events with correlation IDs, party updates keep the pre-change snapshot and entity id, 500 responses hide internals, and audit visibility follows role rules | `@Code` |
 | `tests/unit/ac5-assets-spaces.test.ts` | Unit | All six space types and recursive nesting work; cycles and cross-asset parents are rejected | `@Code` |
 | `tests/unit/ac6-parties.test.ts` | Unit | Canonical parties keep contextual roles and duplicate detection flags normalized name or email matches | `@Code` |

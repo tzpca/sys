@@ -250,6 +250,54 @@ describe("AC-3 Default-deny RBAC and entity scoping", () => {
         { cookie: adminCookie },
       )
     ).body;
+    const operatorAudit = await json(
+      app,
+      "GET",
+      `/api/v1/audit?targetType=party&targetId=${shared.id}&limit=50`,
+      undefined,
+      { cookie: operator.cookie },
+    );
+    assert.equal(operatorAudit.status, 200);
+    const operatorCreate = operatorAudit.body.items.find((item: { action: string }) => item.action === "party.create");
+    assert.ok(operatorCreate);
+    assert.equal(
+      operatorCreate.after.roles.some((role: { holdingEntityId: string }) => role.holdingEntityId === seeded.entityB.id),
+      false,
+    );
+    assert.equal(
+      operatorCreate.after.roles.some((role: { holdingEntityId: string }) => role.holdingEntityId === seeded.entityA.id),
+      true,
+    );
+    const operatorActivity = await json(
+      app,
+      "GET",
+      `/api/v1/activity?targetType=party&targetId=${shared.id}`,
+      undefined,
+      { cookie: operator.cookie },
+    );
+    assert.equal(operatorActivity.status, 200);
+    const activityCreate = operatorActivity.body.items.find((item: { summary: string }) => item.summary === "party.create");
+    assert.ok(activityCreate);
+    assert.equal(
+      activityCreate.after.roles.some((role: { holdingEntityId: string }) => role.holdingEntityId === seeded.entityB.id),
+      false,
+    );
+    const adminAudit = await json(
+      app,
+      "GET",
+      `/api/v1/audit?targetType=party&targetId=${shared.id}&limit=50`,
+      undefined,
+      { cookie: adminCookie },
+    );
+    const adminCreate = adminAudit.body.items.find((item: { action: string }) => item.action === "party.create");
+    assert.equal(
+      adminCreate.after.roles.some((role: { holdingEntityId: string }) => role.holdingEntityId === seeded.entityA.id),
+      true,
+    );
+    assert.equal(
+      adminCreate.after.roles.some((role: { holdingEntityId: string }) => role.holdingEntityId === seeded.entityB.id),
+      true,
+    );
     const patchedShared = await json(
       app,
       "PATCH",
