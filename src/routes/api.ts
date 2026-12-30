@@ -4,6 +4,7 @@ import { parse as parseYaml } from "yaml";
 import { openApiYamlPath } from "../paths.js";
 import { queryBoolean, queryString } from "../domain/validate.js";
 import type { Services } from "../services.js";
+import { MAP_ROUTE_TABLE, registerMapRoutes } from "./map.js";
 
 export const API_ROUTE_TABLE: Array<{ method: string; path: string }> = [
   { method: "GET", path: "/api/v1/health" },
@@ -42,6 +43,7 @@ export const API_ROUTE_TABLE: Array<{ method: string; path: string }> = [
   { method: "PATCH", path: "/api/v1/expenses/:id" },
   { method: "GET", path: "/api/v1/dashboard" },
   { method: "GET", path: "/api/v1/reminders" },
+  ...MAP_ROUTE_TABLE,
 ];
 
 let cachedOpenApi: unknown;
@@ -170,4 +172,6 @@ export async function registerApiRoutes(app: FastifyInstance, services: Services
     const query = request.query as Record<string, unknown>;
     return services.reminders(queryString(query.asOf), queryString(query.windowDays));
   });
+
+  await registerMapRoutes(app, services);
 }

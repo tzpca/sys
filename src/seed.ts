@@ -62,6 +62,7 @@ function seed(): void {
     ],
   });
   const south = split.children[0];
+  const north = split.children[1];
   const parking = services.createSpace({
     propertyId: parkingLot.id,
     name: "Spot 12",
@@ -70,7 +71,15 @@ function seed(): void {
     effectiveFrom: "2024-01-01",
     isExclusive: true,
   });
-  services.createSpace({
+  const parkingBay = services.createSpace({
+    propertyId: parkingLot.id,
+    name: "Spot 13",
+    description: "Open parking bay",
+    spaceType: "parking",
+    effectiveFrom: "2024-01-01",
+    isExclusive: true,
+  });
+  const acreage = services.createSpace({
     propertyId: farmland.id,
     name: "North acreage",
     description: "Tillable farmland",
@@ -87,6 +96,28 @@ function seed(): void {
     isExclusive: true,
   });
 
+  services.putPropertyGeometry(commercial.id, {
+    latitude: 12.3405,
+    longitude: 56.7805,
+    geometryGeoJson: rect(56.78, 12.34, 56.781, 12.341),
+  });
+  services.putPropertyGeometry(farmland.id, {
+    latitude: 12.342,
+    longitude: 56.783,
+    geometryGeoJson: rect(56.782, 12.341, 56.784, 12.343),
+  });
+  services.putPropertyGeometry(parkingLot.id, {
+    latitude: 12.3395,
+    longitude: 56.7804,
+    geometryGeoJson: rect(56.78, 12.339, 56.7808, 12.34),
+  });
+  services.putSpaceGeometry(warehouse.id, { geometryGeoJson: rect(56.78, 12.34, 56.781, 12.341) });
+  services.putSpaceGeometry(south.id, { geometryGeoJson: rect(56.78, 12.34, 56.781, 12.3405) });
+  services.putSpaceGeometry(north.id, { geometryGeoJson: rect(56.78, 12.3405, 56.781, 12.341) });
+  services.putSpaceGeometry(parking.id, { geometryGeoJson: rect(56.78005, 12.3391, 56.78035, 12.33945) });
+  services.putSpaceGeometry(parkingBay.id, { geometryGeoJson: rect(56.7804, 12.3391, 56.7807, 12.33945) });
+  services.putSpaceGeometry(acreage.id, { geometryGeoJson: rect(56.7821, 12.3411, 56.7839, 12.3429) });
+
   const tenant = services.createTenant({
     tenantType: "individual",
     name: "Alex Tenant",
@@ -97,6 +128,12 @@ function seed(): void {
     tenantType: "corporation",
     name: "Example Logistics Inc",
     contacts: [{ name: "Riley Contact", email: "riley.contact@example.com", phone: "555-0103", role: "manager" }],
+    guarantors: [],
+  });
+  const grower = services.createTenant({
+    tenantType: "individual",
+    name: "Casey Grower",
+    contacts: [{ name: "Casey Grower", email: "casey.grower@example.com", phone: "555-0104", role: "primary" }],
     guarantors: [],
   });
 
@@ -114,6 +151,36 @@ function seed(): void {
     camNnnPassThrough: false,
     escalations: [{ effectiveDate: "2026-01-01", monthlyRentCents: 130000 }],
     cois: [{ insurer: "Example Mutual", policyRef: "POL-100", expiryDate: "2026-11-15" }],
+  });
+  services.createLease({
+    tenantId: grower.id,
+    spaceIds: [acreage.id],
+    leaseType: "fixed",
+    status: "active",
+    monthlyRentCents: 80000,
+    currency: "CAD",
+    startDate: "2025-03-01",
+    endDate: "2026-10-31",
+    renewalNoticeDays: 30,
+    terminationNoticeDays: 30,
+    camNnnPassThrough: false,
+    escalations: [],
+    cois: [],
+  });
+  services.createLease({
+    tenantId: corp.id,
+    spaceIds: [acreage.id],
+    leaseType: "month_to_month",
+    status: "active",
+    monthlyRentCents: 60000,
+    currency: "CAD",
+    startDate: "2025-04-01",
+    endDate: null,
+    renewalNoticeDays: null,
+    terminationNoticeDays: 30,
+    camNnnPassThrough: false,
+    escalations: [],
+    cois: [],
   });
   const warehouseLease = services.createLease({
     tenantId: corp.id,
@@ -199,6 +266,21 @@ function seed(): void {
   });
 
   db.close();
+}
+
+function rect(west: number, south: number, east: number, north: number) {
+  return {
+    type: "Polygon",
+    coordinates: [
+      [
+        [west, south],
+        [east, south],
+        [east, north],
+        [west, north],
+        [west, south],
+      ],
+    ],
+  };
 }
 
 seed();

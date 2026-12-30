@@ -19,4 +19,22 @@
   --badge-fg: #1b1f24;
   --error: #9b1c1c;
   --font: "Segoe UI", system-ui, sans-serif;
+  --map-grid-bg: #d9e2ea;
+  --map-grid-line: #8a96a3;
+  --map-grid-label: #1b1f24;
+  --map-occupied-stroke: #0b4f8a;
+  --map-occupied-fill: #7aa7d4;
+  --map-occupied-dash: 0;
+  --map-vacant-stroke: #3d5a40;
+  --map-vacant-fill: #b7d3b0;
+  --map-vacant-dash: 8 6;
+  --map-retired-stroke: #6b4f3a;
+  --map-retired-fill: #d9c7b8;
+  --map-retired-dash: 2 6;
+  --map-property-stroke: #1f3a5f;
+  --map-property-dash: 10 4;
+  --map-draft-stroke: #0b4f8a;
+  --map-cut-stroke: #9b1c1c;
+  --map-label-bg: #ffffff;
+  --map-label-fg: #1b1f24;
 }
