@@ -3,9 +3,11 @@ import { extname, join, normalize, relative } from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import type { DatabaseSync } from "node:sqlite";
 import { ApiError, errorBody } from "./domain/errors.js";
+import type { OcrAdapter } from "./ocr/adapter.js";
 import { publicDir } from "./paths.js";
 import { registerApiRoutes } from "./routes/api.js";
-import { Services } from "./services.js";
+import { Services, type ServiceAdapters } from "./services.js";
+import type { StorageAdapter } from "./storage/adapter.js";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -22,11 +24,14 @@ export interface AppOptions {
   db: DatabaseSync;
   apiToken?: string | null;
   logger?: boolean;
+  storage?: StorageAdapter;
+  ocr?: OcrAdapter;
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
-  const services = new Services(options.db);
+  const adapters: ServiceAdapters = { storage: options.storage, ocr: options.ocr };
+  const services = new Services(options.db, adapters);
   const token = options.apiToken ?? process.env.SYS_API_TOKEN ?? "";
 
   app.addHook("onRequest", async (request, reply) => {
@@ -50,10 +55,16 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (error instanceof ApiError) {
       return reply.code(error.statusCode).send(errorBody(error.code, error.message));
     }
-    const err = error as { statusCode?: number; message?: string };
+    const err = error as { statusCode?: number; message?: string; code?: string };
     const status = typeof err.statusCode === "number" ? err.statusCode : 500;
     if (status === 400) {
       return reply.code(400).send(errorBody("invalid_input", err.message || "Invalid input"));
+    }
+    if (status === 413 || err.code === "FST_ERR_CTP_BODY_TOO_LARGE") {
+      return reply.code(413).send(errorBody("payload_too_large", "Request body is too large"));
+    }
+    if (status === 415) {
+      return reply.code(415).send(errorBody("unsupported_media_type", err.message || "Unsupported media type"));
     }
     requestLog(error);
     return reply.code(500).send(errorBody("internal_error", "Internal server error"));

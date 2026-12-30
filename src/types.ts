@@ -206,3 +206,53 @@ export interface HierarchyEntity {
 export interface Hierarchy {
   entities: HierarchyEntity[];
 }
+
+export interface DocumentLink {
+  id: string;
+  documentId: string;
+  targetType: "entity" | "property" | "space" | "lease" | "payment" | "expense";
+  targetId: string;
+  createdAt: string;
+}
+
+export interface StoredDocument {
+  id: string;
+  title: string | null;
+  originalFilename: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+  category: "cheque" | "lease" | "receipt" | "invoice" | "coi" | "other";
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface DocumentRecord extends Omit<StoredDocument, "storageKey"> {
+  attachments: DocumentLink[];
+}
+
+export interface ReviewQueueItem {
+  id: string;
+  documentId: string;
+  providerName: string;
+  status: "pending" | "confirmed" | "rejected";
+  suggestedAction: "post_payment" | "create_expense" | "update_lease_coi";
+  rawText: string | null;
+  extractedFields: Record<string, unknown>;
+  reviewedFields: Record<string, unknown> | null;
+  confidence: number | null;
+  appliedRecordType: "payment" | "expense" | "lease" | null;
+  appliedRecordId: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface ReviewQueueListItem extends ReviewQueueItem {
+  document: {
+    id: string;
+    title: string | null;
+    originalFilename: string;
+    mimeType: string;
+    category: StoredDocument["category"];
+  };
+}

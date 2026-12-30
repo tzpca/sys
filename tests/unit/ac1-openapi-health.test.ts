@@ -42,7 +42,7 @@ describe("AC-1 OpenAPI, health, and contract", () => {
     }
     const yamlDoc = parseYaml(readFileSync(openApiYamlPath(), "utf8")) as { paths: Record<string, unknown> };
     for (const route of API_ROUTE_TABLE) {
-      const openApiPath = route.path.replace("/api/v1", "").replace(/:id/g, "{id}");
+      const openApiPath = route.path.replace("/api/v1", "").replace(/:([A-Za-z]+)/g, "{$1}");
       assert.ok(yamlDoc.paths[openApiPath], `route ${route.method} ${route.path} is not documented`);
     }
   });

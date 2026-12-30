@@ -72,9 +72,11 @@ describe("AC-6 payments, deposits, and tracking-only API", () => {
   it("contains no billing, invoice, or payment-collection endpoint in the contract or route table", () => {
     const yaml = readFileSync(openApiYamlPath(), "utf8").toLowerCase();
     const routes = API_ROUTE_TABLE.map((route) => `${route.method} ${route.path}`.toLowerCase()).join("\n");
-    for (const banned of ["invoice", "billing", "collect", "checkout", "stripe"]) {
+    for (const banned of ["billing", "collect", "checkout", "stripe"]) {
       assert.equal(yaml.includes(banned), false, `OpenAPI mentions ${banned}`);
       assert.equal(routes.includes(banned), false, `route table mentions ${banned}`);
     }
+    assert.equal(yaml.includes("/invoices"), false, "OpenAPI must not add billing invoice endpoints");
+    assert.equal(routes.includes("invoice"), false, "route table must not add billing invoice endpoints");
   });
 });

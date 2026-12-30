@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { asBool, asInt, parseJsonColumn, stringifyJsonColumn } from "./database.js";
 import type {
   Deposit,
+  DocumentLink,
   Entity,
   Expense,
   ExpenseAllocation,
@@ -10,7 +11,9 @@ import type {
   LeaseEscalation,
   Payment,
   Property,
+  ReviewQueueItem,
   Space,
+  StoredDocument,
   Tenant,
   TenantContact,
   TenantGuarantor,
@@ -486,6 +489,230 @@ export class Repository {
 
   allSpaces(): Space[] {
     return this.listSpaces(undefined, true);
+  }
+
+  countDocuments(): number {
+    const row = this.db.prepare("SELECT COUNT(*) AS count FROM documents").get() as Row;
+    return asInt(row.count);
+  }
+
+  listDocuments(): StoredDocument[] {
+    return this.db
+      .prepare("SELECT * FROM documents ORDER BY created_at DESC, id")
+      .all()
+      .map((row) => this.mapDocument(row as Row));
+  }
+
+  getDocument(id: string): StoredDocument | null {
+    const row = this.db.prepare("SELECT * FROM documents WHERE id = ?").get(id) as Row | undefined;
+    return row ? this.mapDocument(row) : null;
+  }
+
+  insertDocument(document: StoredDocument): void {
+    this.db
+      .prepare(
+        `INSERT INTO documents (
+          id, title, original_filename, mime_type, size_bytes, storage_key, category, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        document.id,
+        document.title,
+        document.originalFilename,
+        document.mimeType,
+        document.sizeBytes,
+        document.storageKey,
+        document.category,
+        document.notes,
+        document.createdAt,
+      );
+  }
+
+  listDocumentLinks(documentId: string): DocumentLink[] {
+    return this.db
+      .prepare("SELECT * FROM document_links WHERE document_id = ? ORDER BY created_at, id")
+      .all(documentId)
+      .map((row) => this.mapDocumentLink(row as Row));
+  }
+
+  listDocumentLinksForTarget(targetType: string, targetId: string): DocumentLink[] {
+    return this.db
+      .prepare("SELECT * FROM document_links WHERE target_type = ? AND target_id = ? ORDER BY created_at, id")
+      .all(targetType, targetId)
+      .map((row) => this.mapDocumentLink(row as Row));
+  }
+
+  getDocumentLink(id: string): DocumentLink | null {
+    const row = this.db.prepare("SELECT * FROM document_links WHERE id = ?").get(id) as Row | undefined;
+    return row ? this.mapDocumentLink(row) : null;
+  }
+
+  findDocumentLink(documentId: string, targetType: string, targetId: string): DocumentLink | null {
+    const row = this.db
+      .prepare("SELECT * FROM document_links WHERE document_id = ? AND target_type = ? AND target_id = ?")
+      .get(documentId, targetType, targetId) as Row | undefined;
+    return row ? this.mapDocumentLink(row) : null;
+  }
+
+  insertDocumentLink(link: DocumentLink): void {
+    this.db
+      .prepare(
+        `INSERT INTO document_links (id, document_id, target_type, target_id, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(link.id, link.documentId, link.targetType, link.targetId, link.createdAt);
+  }
+
+  deleteDocumentLink(id: string): void {
+    this.db.prepare("DELETE FROM document_links WHERE id = ?").run(id);
+  }
+
+  listReviewItems(status?: string): ReviewQueueItem[] {
+    const rows = status
+      ? this.db.prepare("SELECT * FROM review_queue_items WHERE status = ? ORDER BY created_at DESC, id").all(status)
+      : this.db.prepare("SELECT * FROM review_queue_items ORDER BY created_at DESC, id").all();
+    return rows.map((row) => this.mapReviewItem(row as Row));
+  }
+
+  listReviewItemsForDocument(documentId: string): ReviewQueueItem[] {
+    return this.db
+      .prepare("SELECT * FROM review_queue_items WHERE document_id = ? ORDER BY created_at DESC, id")
+      .all(documentId)
+      .map((row) => this.mapReviewItem(row as Row));
+  }
+
+  getReviewItem(id: string): ReviewQueueItem | null {
+    const row = this.db.prepare("SELECT * FROM review_queue_items WHERE id = ?").get(id) as Row | undefined;
+    return row ? this.mapReviewItem(row) : null;
+  }
+
+  insertReviewItem(item: ReviewQueueItem): void {
+    this.db
+      .prepare(
+        `INSERT INTO review_queue_items (
+          id, document_id, provider_name, status, suggested_action, raw_text, extracted_fields_json,
+          reviewed_fields_json, confidence, applied_record_type, applied_record_id, created_at, reviewed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        item.id,
+        item.documentId,
+        item.providerName,
+        item.status,
+        item.suggestedAction,
+        item.rawText,
+        stringifyJsonColumn(item.extractedFields) ?? "{}",
+        stringifyJsonColumn(item.reviewedFields),
+        item.confidence,
+        item.appliedRecordType,
+        item.appliedRecordId,
+        item.createdAt,
+        item.reviewedAt,
+      );
+  }
+
+  confirmReviewItem(
+    id: string,
+    reviewedFields: Record<string, unknown>,
+    appliedRecordType: "payment" | "expense" | "lease",
+    appliedRecordId: string,
+    reviewedAt: string,
+  ): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE review_queue_items SET
+          status = 'confirmed',
+          reviewed_fields_json = ?,
+          applied_record_type = ?,
+          applied_record_id = ?,
+          reviewed_at = ?
+        WHERE id = ? AND status = 'pending'`,
+      )
+      .run(stringifyJsonColumn(reviewedFields), appliedRecordType, appliedRecordId, reviewedAt, id);
+    return Number(result.changes) === 1;
+  }
+
+  rejectReviewItem(id: string, reviewedAt: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE review_queue_items SET status = 'rejected', reviewed_at = ?
+         WHERE id = ? AND status = 'pending'`,
+      )
+      .run(reviewedAt, id);
+    return Number(result.changes) === 1;
+  }
+
+  getLeaseCoi(id: string): (LeaseCoi & { id: string; leaseId: string }) | null {
+    const row = this.db.prepare("SELECT id, lease_id, insurer, policy_ref, expiry_date FROM lease_cois WHERE id = ?").get(id) as
+      | Row
+      | undefined;
+    if (!row) {
+      return null;
+    }
+    return {
+      id: str(row, "id"),
+      leaseId: str(row, "lease_id"),
+      insurer: str(row, "insurer"),
+      policyRef: strOrNull(row, "policy_ref"),
+      expiryDate: str(row, "expiry_date"),
+    };
+  }
+
+  insertLeaseCoi(id: string, leaseId: string, coi: LeaseCoi): void {
+    this.db
+      .prepare("INSERT INTO lease_cois (id, lease_id, insurer, policy_ref, expiry_date) VALUES (?, ?, ?, ?, ?)")
+      .run(id, leaseId, coi.insurer, coi.policyRef ?? null, coi.expiryDate);
+  }
+
+  updateLeaseCoi(id: string, coi: LeaseCoi): void {
+    this.db
+      .prepare("UPDATE lease_cois SET insurer = ?, policy_ref = ?, expiry_date = ? WHERE id = ?")
+      .run(coi.insurer, coi.policyRef ?? null, coi.expiryDate, id);
+  }
+
+  private mapDocument(row: Row): StoredDocument {
+    return {
+      id: str(row, "id"),
+      title: strOrNull(row, "title"),
+      originalFilename: str(row, "original_filename"),
+      mimeType: str(row, "mime_type"),
+      sizeBytes: asInt(row.size_bytes),
+      storageKey: str(row, "storage_key"),
+      category: str(row, "category") as StoredDocument["category"],
+      notes: strOrNull(row, "notes"),
+      createdAt: str(row, "created_at"),
+    };
+  }
+
+  private mapDocumentLink(row: Row): DocumentLink {
+    return {
+      id: str(row, "id"),
+      documentId: str(row, "document_id"),
+      targetType: str(row, "target_type") as DocumentLink["targetType"],
+      targetId: str(row, "target_id"),
+      createdAt: str(row, "created_at"),
+    };
+  }
+
+  private mapReviewItem(row: Row): ReviewQueueItem {
+    const extracted = parseJsonColumn(row.extracted_fields_json);
+    const reviewed = parseJsonColumn(row.reviewed_fields_json);
+    return {
+      id: str(row, "id"),
+      documentId: str(row, "document_id"),
+      providerName: str(row, "provider_name"),
+      status: str(row, "status") as ReviewQueueItem["status"],
+      suggestedAction: str(row, "suggested_action") as ReviewQueueItem["suggestedAction"],
+      rawText: strOrNull(row, "raw_text"),
+      extractedFields: extracted && typeof extracted === "object" && !Array.isArray(extracted) ? (extracted as Record<string, unknown>) : {},
+      reviewedFields:
+        reviewed && typeof reviewed === "object" && !Array.isArray(reviewed) ? (reviewed as Record<string, unknown>) : null,
+      confidence: row.confidence === null || row.confidence === undefined ? null : Number(row.confidence),
+      appliedRecordType: (strOrNull(row, "applied_record_type") as ReviewQueueItem["appliedRecordType"]) ?? null,
+      appliedRecordId: strOrNull(row, "applied_record_id"),
+      createdAt: str(row, "created_at"),
+      reviewedAt: strOrNull(row, "reviewed_at"),
+    };
   }
 
   private expenseTouchesProperty(expense: Expense, propertyId: string): boolean {

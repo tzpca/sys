@@ -270,7 +270,75 @@ tr.clickable:focus {
   max-width: 28rem;
 }
 
+.document-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(16rem, 1fr);
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.document-preview-image,
+.document-preview-frame {
+  width: 100%;
+  max-width: 100%;
+  min-height: 16rem;
+  border: 1px solid var(--border);
+  background: var(--preview-bg);
+}
+
+.document-preview-text {
+  white-space: pre-wrap;
+  overflow-x: auto;
+  max-width: 100%;
+  background: var(--preview-bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  padding: 0.75rem;
+}
+
+.document-rows {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.attachment-chip button {
+  padding: 0.1rem 0.4rem;
+}
+
+.button-link {
+  display: inline-block;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--button-border);
+  border-radius: 4px;
+  background: var(--button-bg);
+  color: var(--button-fg);
+  text-decoration: none;
+}
+
+input[type="checkbox"] {
+  width: auto;
+  align-self: flex-start;
+}
+
+.review-queue {
+  margin-top: 1rem;
+}
+
 @media (max-width: 800px) {
+  .document-split,
   .map-layout {
     grid-template-columns: 1fr;
   }

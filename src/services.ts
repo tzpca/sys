@@ -3,6 +3,19 @@ import { withTransaction } from "./db/database.js";
 import { Repository } from "./db/repository.js";
 import { buildDashboard } from "./domain/dashboard.js";
 import { optionalDate, requireDate, todayUtc } from "./domain/dates.js";
+import {
+  decodeBase64,
+  matchesSearch,
+  newStorageKey,
+  optionalReviewAction,
+  requireCategory,
+  requireMimeType,
+  requireNonNegativeCents,
+  requireReviewAction,
+  requireTargetType,
+  sanitizeDownloadFilename,
+  type DocumentTargetType,
+} from "./domain/documents.js";
 import { badRequest, conflict, notFound } from "./domain/errors.js";
 import {
   areaFromSqMeters,
@@ -42,8 +55,12 @@ import {
   requireObject,
   requireString,
 } from "./domain/validate.js";
+import { createOcrAdapter, type OcrAdapter, type ReviewAction } from "./ocr/index.js";
+import { createStorageAdapter, type StorageAdapter } from "./storage/index.js";
 import type {
   Deposit,
+  DocumentLink,
+  DocumentRecord,
   Entity,
   Expense,
   ExpenseAllocation,
@@ -52,17 +69,32 @@ import type {
   LeaseEscalation,
   Payment,
   Property,
+  ReviewQueueItem,
+  ReviewQueueListItem,
   Space,
+  StoredDocument,
   Tenant,
   TenantContact,
   TenantGuarantor,
 } from "./types.js";
 
+export interface ServiceAdapters {
+  storage?: StorageAdapter;
+  ocr?: OcrAdapter;
+}
+
 export class Services {
   readonly repo: Repository;
+  readonly storage: StorageAdapter;
+  readonly ocr: OcrAdapter;
 
-  constructor(private readonly db: DatabaseSync) {
+  constructor(
+    private readonly db: DatabaseSync,
+    adapters: ServiceAdapters = {},
+  ) {
     this.repo = new Repository(db);
+    this.storage = createStorageAdapter(process.env, adapters.storage);
+    this.ocr = createOcrAdapter(process.env, adapters.ocr);
   }
 
   listEntities(): Entity[] {
@@ -859,6 +891,450 @@ export class Services {
       throw badRequest("scopeId must refer to an existing space");
     }
   }
+
+  async createDocument(body: unknown): Promise<DocumentRecord & { reviewItem?: ReviewQueueItem }> {
+    const input = requireObject(body);
+    const fileName = requireString(input.fileName, "fileName");
+    const mimeType = requireMimeType(input.mimeType);
+    const category = requireCategory(input.category);
+    const bytes = decodeBase64(input.contentBase64);
+    const title = optionalString(input.title, "title");
+    const notes = optionalString(input.notes, "notes");
+    const attachments = parseAttachmentInputs(input.attachments);
+    for (const attachment of attachments) {
+      this.requireTarget(attachment.targetType, attachment.targetId);
+    }
+    const autoScan = optionalBoolean(input.autoScan, "autoScan", false);
+    const storageKey = newStorageKey(mimeType);
+    await this.storage.put(storageKey, bytes, mimeType);
+    const document: StoredDocument = {
+      id: newId(),
+      title,
+      originalFilename: fileName,
+      mimeType,
+      sizeBytes: bytes.length,
+      storageKey,
+      category,
+      notes,
+      createdAt: new Date().toISOString(),
+    };
+    try {
+      withTransaction(this.db, () => {
+        this.repo.insertDocument(document);
+        for (const attachment of attachments) {
+          this.repo.insertDocumentLink({
+            id: newId(),
+            documentId: document.id,
+            targetType: attachment.targetType,
+            targetId: attachment.targetId,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      });
+    } catch (error) {
+      await this.storage.delete(storageKey);
+      throw error;
+    }
+    const presented = this.presentDocument(document);
+    if (!autoScan) {
+      return presented;
+    }
+    const reviewItem = await this.scanDocument(document.id, {});
+    return { ...presented, reviewItem };
+  }
+
+  listDocuments(query: { q?: string; category?: string; targetType?: string; targetId?: string }): DocumentRecord[] {
+    if (query.category) {
+      requireCategory(query.category);
+    }
+    if (query.targetType) {
+      requireTargetType(query.targetType);
+    }
+    if ((query.targetType && !query.targetId) || (!query.targetType && query.targetId)) {
+      throw badRequest("targetType and targetId must be provided together");
+    }
+    return this.repo
+      .listDocuments()
+      .filter((document) => {
+        if (query.category && document.category !== query.category) {
+          return false;
+        }
+        if (query.q && !matchesSearch([document.title, document.originalFilename, document.notes], query.q)) {
+          return false;
+        }
+        if (query.targetType && query.targetId) {
+          const links = this.repo.listDocumentLinks(document.id);
+          return links.some((link) => link.targetType === query.targetType && link.targetId === query.targetId);
+        }
+        return true;
+      })
+      .map((document) => this.presentDocument(document));
+  }
+
+  getDocument(id: string): DocumentRecord & { reviewItems: ReviewQueueItem[] } {
+    const document = this.requireDocument(id);
+    return {
+      ...this.presentDocument(document),
+      reviewItems: this.repo.listReviewItemsForDocument(id),
+    };
+  }
+
+  async getDocumentContent(
+    id: string,
+    download: boolean,
+  ): Promise<{ bytes: Uint8Array; mimeType: string; filename: string; download: boolean }> {
+    const document = this.requireDocument(id);
+    const bytes = await this.storage.get(document.storageKey);
+    if (!bytes) {
+      throw notFound("Document content not found");
+    }
+    return {
+      bytes,
+      mimeType: document.mimeType,
+      filename: sanitizeDownloadFilename(document.originalFilename),
+      download,
+    };
+  }
+
+  addDocumentLink(documentId: string, body: unknown): { link: DocumentLink; created: boolean } {
+    this.requireDocument(documentId);
+    const input = requireObject(body);
+    const targetType = requireTargetType(input.targetType);
+    const targetId = requireString(input.targetId, "targetId");
+    this.requireTarget(targetType, targetId);
+    const existing = this.repo.findDocumentLink(documentId, targetType, targetId);
+    if (existing) {
+      return { link: existing, created: false };
+    }
+    const link: DocumentLink = {
+      id: newId(),
+      documentId,
+      targetType,
+      targetId,
+      createdAt: new Date().toISOString(),
+    };
+    this.repo.insertDocumentLink(link);
+    return { link, created: true };
+  }
+
+  deleteDocumentLink(documentId: string, linkId: string): void {
+    this.requireDocument(documentId);
+    const link = this.repo.getDocumentLink(linkId);
+    if (!link || link.documentId !== documentId) {
+      throw notFound("Document link not found");
+    }
+    this.repo.deleteDocumentLink(linkId);
+  }
+
+  async scanDocument(documentId: string, body: unknown): Promise<ReviewQueueItem> {
+    const document = this.requireDocument(documentId);
+    const input = body === undefined || body === null ? {} : requireObject(body);
+    const targetAction = optionalReviewAction(input.targetAction);
+    const bytes = await this.storage.get(document.storageKey);
+    if (!bytes) {
+      throw notFound("Document content not found");
+    }
+    const extracted = await this.ocr.extract({
+      bytes,
+      mimeType: document.mimeType,
+      category: document.category,
+      targetAction,
+    });
+    const item: ReviewQueueItem = {
+      id: newId(),
+      documentId: document.id,
+      providerName: this.ocr.name,
+      status: "pending",
+      suggestedAction: extracted.suggestedAction,
+      rawText: extracted.rawText,
+      extractedFields: extracted.fields,
+      reviewedFields: null,
+      confidence: extracted.confidence,
+      appliedRecordType: null,
+      appliedRecordId: null,
+      createdAt: new Date().toISOString(),
+      reviewedAt: null,
+    };
+    this.repo.insertReviewItem(item);
+    return item;
+  }
+
+  listReviewQueue(statusRaw?: string): ReviewQueueListItem[] {
+    const status = statusRaw ?? "pending";
+    if (status !== "all" && status !== "pending" && status !== "confirmed" && status !== "rejected") {
+      throw badRequest("status must be one of: pending, confirmed, rejected, all");
+    }
+    const items = status === "all" ? this.repo.listReviewItems() : this.repo.listReviewItems(status);
+    return items.map((item) => this.presentReviewItem(item));
+  }
+
+  getReviewItem(id: string): ReviewQueueListItem {
+    const item = this.repo.getReviewItem(id);
+    if (!item) {
+      throw notFound("Review queue item not found");
+    }
+    return this.presentReviewItem(item);
+  }
+
+  confirmReviewItem(id: string, body: unknown): { item: ReviewQueueListItem; appliedRecord: Payment | Expense | Lease } {
+    const input = requireObject(body);
+    const action = requireReviewAction(input.action);
+    const fields = requireObject(input.fields, "fields must be a JSON object");
+    return withTransaction(this.db, () => {
+      const current = this.repo.getReviewItem(id);
+      if (!current) {
+        throw notFound("Review queue item not found");
+      }
+      if (current.status !== "pending") {
+        throw conflict("Review queue item is already resolved");
+      }
+      const applied = this.applyReviewAction(action, fields);
+      this.ensureDocumentLink(current.documentId, applied.recordType, applied.record.id);
+      const reviewedAt = new Date().toISOString();
+      const updated = this.repo.confirmReviewItem(id, fields, applied.recordType, applied.record.id, reviewedAt);
+      if (!updated) {
+        throw conflict("Review queue item is already resolved");
+      }
+      return { item: this.presentReviewItem(this.repo.getReviewItem(id)!), appliedRecord: applied.record };
+    });
+  }
+
+  rejectReviewItem(id: string): ReviewQueueListItem {
+    const current = this.repo.getReviewItem(id);
+    if (!current) {
+      throw notFound("Review queue item not found");
+    }
+    if (current.status !== "pending") {
+      throw conflict("Review queue item is already resolved");
+    }
+    const updated = this.repo.rejectReviewItem(id, new Date().toISOString());
+    if (!updated) {
+      throw conflict("Review queue item is already resolved");
+    }
+    return this.presentReviewItem(this.repo.getReviewItem(id)!);
+  }
+
+  private applyReviewAction(
+    action: ReviewAction,
+    fields: Record<string, unknown>,
+  ): { recordType: "payment" | "expense" | "lease"; record: Payment | Expense | Lease } {
+    if (action === "post_payment") {
+      return { recordType: "payment", record: this.applyPostedPayment(fields) };
+    }
+    if (action === "create_expense") {
+      return { recordType: "expense", record: this.applyCreatedExpense(fields) };
+    }
+    return { recordType: "lease", record: this.applyLeaseCoiUpdate(fields) };
+  }
+
+  private applyPostedPayment(fields: Record<string, unknown>): Payment {
+    const leaseId = requireString(fields.leaseId, "leaseId");
+    const lease = this.repo.getLease(leaseId);
+    if (!lease) {
+      throw notFound("Lease not found");
+    }
+    const amountCents = requireNonNegativeCents(fields.amountCents, "amountCents");
+    const currency = requireCurrency(fields.currency, lease.currency);
+    const receivedDate = requireDate(fields.receivedDate, "receivedDate");
+    const method = optionalEnum(fields.method, "method", PAYMENT_METHODS, "cheque");
+    const reference = optionalString(fields.reference, "reference");
+    if (fields.payer !== undefined && fields.payer !== null && typeof fields.payer !== "string") {
+      throw badRequest("payer must be a string");
+    }
+    if (fields.paymentId !== undefined && fields.paymentId !== null && fields.paymentId !== "") {
+      const paymentId = requireString(fields.paymentId, "paymentId");
+      const current = this.repo.getPayment(paymentId);
+      if (!current) {
+        throw notFound("Payment not found");
+      }
+      if (current.leaseId !== leaseId) {
+        throw badRequest("paymentId must refer to a payment of the selected lease");
+      }
+      const status = amountCents >= current.expectedAmountCents ? "paid" : "partial";
+      const payment: Payment = {
+        ...current,
+        receivedAmountCents: amountCents,
+        receivedDate,
+        method,
+        reference,
+        status,
+        currency,
+      };
+      this.repo.updatePayment(payment);
+      return payment;
+    }
+    const dueDate = fields.dueDate === undefined || fields.dueDate === null || fields.dueDate === "" ? receivedDate : requireDate(fields.dueDate, "dueDate");
+    const payment: Payment = {
+      id: newId(),
+      leaseId,
+      expectedAmountCents: amountCents,
+      receivedAmountCents: amountCents,
+      currency,
+      dueDate,
+      receivedDate,
+      method,
+      status: "paid",
+      reference,
+    };
+    this.repo.insertPayment(payment);
+    return payment;
+  }
+
+  private applyCreatedExpense(fields: Record<string, unknown>): Expense {
+    if (fields.taxCents !== undefined && fields.taxCents !== null) {
+      requireNonNegativeCents(fields.taxCents, "taxCents");
+    }
+    if (fields.amountCents !== undefined) {
+      requireNonNegativeCents(fields.amountCents, "amountCents");
+    }
+    return this.createExpense({
+      scopeType: fields.scopeType,
+      scopeId: fields.scopeId,
+      category: fields.category,
+      classification: fields.classification,
+      frequency: fields.frequency,
+      amountCents: fields.amountCents,
+      currency: fields.currency,
+      incurredDate: fields.incurredDate,
+      vendorName: fields.vendorName,
+      vendorContact: fields.vendorContact,
+      allocations: fields.allocations,
+    });
+  }
+
+  private applyLeaseCoiUpdate(fields: Record<string, unknown>): Lease {
+    const leaseId = requireString(fields.leaseId, "leaseId");
+    const current = this.getLease(leaseId);
+    const leasePatch: Record<string, unknown> = {};
+    if (fields.startDate !== undefined) {
+      leasePatch.startDate = fields.startDate;
+    }
+    if (fields.endDate !== undefined) {
+      leasePatch.endDate = fields.endDate;
+    }
+    if (fields.renewalNoticeDays !== undefined) {
+      leasePatch.renewalNoticeDays = fields.renewalNoticeDays;
+    }
+    if (fields.terminationNoticeDays !== undefined) {
+      leasePatch.terminationNoticeDays = fields.terminationNoticeDays;
+    }
+    if (fields.monthlyRentCents !== undefined) {
+      leasePatch.monthlyRentCents = requireNonNegativeCents(fields.monthlyRentCents, "monthlyRentCents");
+    }
+    const hasLeasePatch = Object.keys(leasePatch).length > 0;
+    const hasCoi = fields.coi !== undefined && fields.coi !== null;
+    if (!hasLeasePatch && !hasCoi) {
+      throw badRequest("At least one lease or COI change is required");
+    }
+    if (hasLeasePatch) {
+      this.patchLease(leaseId, leasePatch);
+    }
+    if (hasCoi) {
+      const coiInput = requireObject(fields.coi, "coi must be a JSON object");
+      const coi: LeaseCoi = {
+        insurer: requireString(coiInput.insurer, "coi.insurer"),
+        policyRef: optionalString(coiInput.policyRef, "coi.policyRef"),
+        expiryDate: requireDate(coiInput.expiryDate, "coi.expiryDate"),
+      };
+      if (coiInput.coiId !== undefined && coiInput.coiId !== null && coiInput.coiId !== "") {
+        const coiId = requireString(coiInput.coiId, "coi.coiId");
+        const existing = this.repo.getLeaseCoi(coiId);
+        if (!existing || existing.leaseId !== leaseId) {
+          throw notFound("COI not found");
+        }
+        this.repo.updateLeaseCoi(coiId, coi);
+      } else {
+        this.repo.insertLeaseCoi(newId(), leaseId, coi);
+      }
+    }
+    return this.getLease(current.id);
+  }
+
+  private ensureDocumentLink(documentId: string, targetType: DocumentTargetType, targetId: string): void {
+    if (this.repo.findDocumentLink(documentId, targetType, targetId)) {
+      return;
+    }
+    this.repo.insertDocumentLink({
+      id: newId(),
+      documentId,
+      targetType,
+      targetId,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  private presentDocument(document: StoredDocument): DocumentRecord {
+    return {
+      id: document.id,
+      title: document.title,
+      originalFilename: document.originalFilename,
+      mimeType: document.mimeType,
+      sizeBytes: document.sizeBytes,
+      category: document.category,
+      notes: document.notes,
+      createdAt: document.createdAt,
+      attachments: this.repo.listDocumentLinks(document.id),
+    };
+  }
+
+  private presentReviewItem(item: ReviewQueueItem): ReviewQueueListItem {
+    const document = this.requireDocument(item.documentId);
+    return {
+      ...item,
+      document: {
+        id: document.id,
+        title: document.title,
+        originalFilename: document.originalFilename,
+        mimeType: document.mimeType,
+        category: document.category,
+      },
+    };
+  }
+
+  private requireDocument(id: string): StoredDocument {
+    const document = this.repo.getDocument(id);
+    if (!document) {
+      throw notFound("Document not found");
+    }
+    return document;
+  }
+
+  private requireTarget(targetType: DocumentTargetType, targetId: string): void {
+    if (targetType === "entity" && !this.repo.getEntity(targetId)) {
+      throw notFound("Entity not found");
+    }
+    if (targetType === "property" && !this.repo.getProperty(targetId)) {
+      throw notFound("Property not found");
+    }
+    if (targetType === "space" && !this.repo.getSpace(targetId)) {
+      throw notFound("Space not found");
+    }
+    if (targetType === "lease" && !this.repo.getLease(targetId)) {
+      throw notFound("Lease not found");
+    }
+    if (targetType === "payment" && !this.repo.getPayment(targetId)) {
+      throw notFound("Payment not found");
+    }
+    if (targetType === "expense" && !this.repo.getExpense(targetId)) {
+      throw notFound("Expense not found");
+    }
+  }
+}
+
+function parseAttachmentInputs(value: unknown): Array<{ targetType: DocumentTargetType; targetId: string }> {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw badRequest("attachments must be an array");
+  }
+  return value.map((item, index) => {
+    const row = requireObject(item, `attachments[${index}] must be an object`);
+    return {
+      targetType: requireTargetType(row.targetType),
+      targetId: requireString(row.targetId, `attachments[${index}].targetId`),
+    };
+  });
 }
 
 function presentProperty(property: Property): Property {

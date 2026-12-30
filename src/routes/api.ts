@@ -4,6 +4,7 @@ import { parse as parseYaml } from "yaml";
 import { openApiYamlPath } from "../paths.js";
 import { queryBoolean, queryString } from "../domain/validate.js";
 import type { Services } from "../services.js";
+import { DOCUMENT_ROUTE_TABLE, registerDocumentRoutes } from "./documents.js";
 import { MAP_ROUTE_TABLE, registerMapRoutes } from "./map.js";
 
 export const API_ROUTE_TABLE: Array<{ method: string; path: string }> = [
@@ -44,6 +45,7 @@ export const API_ROUTE_TABLE: Array<{ method: string; path: string }> = [
   { method: "GET", path: "/api/v1/dashboard" },
   { method: "GET", path: "/api/v1/reminders" },
   ...MAP_ROUTE_TABLE,
+  ...DOCUMENT_ROUTE_TABLE,
 ];
 
 let cachedOpenApi: unknown;
@@ -174,4 +176,5 @@ export async function registerApiRoutes(app: FastifyInstance, services: Services
   });
 
   await registerMapRoutes(app, services);
+  await registerDocumentRoutes(app, services);
 }
