@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { api, type AuthUser } from "./api/client";
+import { api, getMe, type AuthUser } from "./api/client";
 import { CommandBar } from "./components/CommandBar";
 import { AdminPage } from "./features/admin/AdminPage";
 import { AgreementDossier } from "./features/agreements/AgreementDossier";
@@ -45,13 +45,7 @@ export function App() {
       .then(async (status) => {
         setNeedsBootstrap(status.needsBootstrap);
         if (!status.needsBootstrap) {
-          const meResponse = await fetch("/api/v1/auth/me", { credentials: "include" });
-          if (meResponse.ok) {
-            const me = (await meResponse.json()) as { user: AuthUser };
-            setUser(me.user);
-          } else {
-            setUser(null);
-          }
+          setUser(await getMe());
         }
       })
       .finally(() => setReady(true));
@@ -129,10 +123,10 @@ export function App() {
             <Route path="/" element={<OverviewPage />} />
             <Route path="/assets" element={<AssetsPage user={user} />} />
             <Route path="/assets/:id" element={<AssetDossier user={user} />} />
-            <Route path="/spaces/:id" element={<SpaceDossier />} />
+            <Route path="/spaces/:id" element={<SpaceDossier user={user} />} />
             <Route path="/entities/:id" element={<EntityDossier user={user} />} />
             <Route path="/parties" element={<PartiesPage user={user} />} />
-            <Route path="/parties/:id" element={<PartyDossier />} />
+            <Route path="/parties/:id" element={<PartyDossier user={user} />} />
             <Route path="/agreements" element={<AgreementsPage user={user} />} />
             <Route path="/agreements/:id" element={<AgreementDossier user={user} />} />
             <Route path="/ledger" element={<Placeholder title="Ledger" message="Journal Ledger, payments, expenses, and financial reporting arrive in v2 Phase 2." />} />
@@ -148,7 +142,8 @@ export function App() {
         onClose={() => setSearchOpen(false)}
         onAction={(action) => {
           if (action === "New Agreement") navigate("/agreements?new=1");
-          else if (action === "New Asset" || action === "New Space") navigate("/assets?new=1");
+          else if (action === "New Asset") navigate("/assets?new=asset");
+          else if (action === "New Space") navigate("/assets?new=space");
           else if (action === "New Party") navigate("/parties?new=1");
           else if (action === "New Holding Entity") navigate("/admin?new=1");
         }}

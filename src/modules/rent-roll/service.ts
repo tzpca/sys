@@ -103,7 +103,20 @@ export async function deriveRentRoll(
 
 export async function deriveOverview(db: DbAdapter, actor: AuthUser) {
   requireCapability(actor.role, "view");
-  const rentRoll = await deriveRentRoll(db, actor, { limit: 200, offset: 0 }, {});
+  const spaceFilter = entityFilterSql(actor, "a.holding_entity_id");
+  const spaces = await db.all<{ id: string }>(
+    `SELECT s.id FROM spaces s JOIN assets a ON a.id = s.asset_id
+     WHERE s.status = 'active' AND ${spaceFilter.sql}`,
+    spaceFilter.params,
+  );
+  let occupied = 0;
+  for (const space of spaces) {
+    if (await spaceIsOccupied(db, space.id)) {
+      occupied += 1;
+    }
+  }
+  const totalSpaces = spaces.length;
+  const vacant = totalSpaces - occupied;
   const assetsFilter = entityFilterSql(actor, "holding_entity_id");
   const assetCount = await db.get<{ n: number }>(
     `SELECT COUNT(*) AS n FROM assets WHERE ${assetsFilter.sql}`,
@@ -114,9 +127,6 @@ export async function deriveOverview(db: DbAdapter, actor: AuthUser) {
     `SELECT COUNT(*) AS n FROM agreements WHERE status = 'active' AND ${agreementFilter.sql}`,
     agreementFilter.params,
   );
-  const occupied = rentRoll.items.filter((row) => row.occupancy === "occupied").length;
-  const vacant = rentRoll.items.filter((row) => row.occupancy === "vacant").length;
-  const totalSpaces = rentRoll.total;
   const occupancyPercent = totalSpaces === 0 ? 0 : Math.round((occupied / totalSpaces) * 100);
   const horizon = new Date();
   horizon.setDate(horizon.getDate() + 90);

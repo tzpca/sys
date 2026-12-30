@@ -3,7 +3,7 @@ import { parseJsonColumn, stringifyJson } from "../../db/adapter.js";
 import { badRequest, notFound } from "../../errors.js";
 import { newId, normalizeText, nowIso } from "../../ids.js";
 import { pageResult, type PageQuery } from "../../http.js";
-import { visibleEntityIds } from "../../scope.js";
+import { assertEntityVisible, entityFilterSql, visibleEntityIds } from "../../scope.js";
 import { writeAudit } from "../audit/service.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
@@ -25,10 +25,11 @@ function mapParty(row: Record<string, unknown>, roles: unknown[] = []) {
   };
 }
 
-async function loadRoles(db: DbAdapter, partyId: string) {
+async function loadRoles(db: DbAdapter, actor: AuthUser, partyId: string) {
+  const filter = entityFilterSql(actor, "holding_entity_id");
   const rows = await db.all<Record<string, unknown>>(
-    "SELECT * FROM party_roles WHERE party_id = ? ORDER BY role",
-    [partyId],
+    `SELECT * FROM party_roles WHERE party_id = ? AND (holding_entity_id IS NULL AND ? = 1 OR ${filter.sql}) ORDER BY role`,
+    [partyId, filter.sql === "1=1" ? 1 : 0, ...filter.params],
   );
   return rows.map((row) => ({
     id: row.id,
@@ -36,6 +37,30 @@ async function loadRoles(db: DbAdapter, partyId: string) {
     holdingEntityId: row.holding_entity_id,
     notes: row.notes,
   }));
+}
+
+async function assertRoleScopes(
+  db: DbAdapter,
+  actor: AuthUser,
+  roles: Array<{ role: string; holdingEntityId?: string | null; notes?: string | null }> | undefined,
+): Promise<void> {
+  if (!roles) {
+    return;
+  }
+  for (const role of roles) {
+    if (!role.holdingEntityId) {
+      throw badRequest("Party roles must be scoped to a holding entity");
+    }
+    const entity = await db.get("SELECT id FROM holding_entities WHERE id = ?", [role.holdingEntityId]);
+    if (!entity) {
+      throw badRequest("Unknown holding entity on party role");
+    }
+    assertEntityVisible(actor, role.holdingEntityId);
+  }
+}
+
+export async function partyVisibleTo(db: DbAdapter, actor: AuthUser, partyId: string): Promise<boolean> {
+  return partyVisible(db, actor, partyId);
 }
 
 async function partyVisible(db: DbAdapter, actor: AuthUser, partyId: string): Promise<boolean> {
@@ -48,7 +73,7 @@ async function partyVisible(db: DbAdapter, actor: AuthUser, partyId: string): Pr
   }
   const placeholders = visible.map(() => "?").join(", ");
   const roleHit = await db.get(
-    `SELECT id FROM party_roles WHERE party_id = ? AND (holding_entity_id IS NULL OR holding_entity_id IN (${placeholders}))`,
+    `SELECT id FROM party_roles WHERE party_id = ? AND holding_entity_id IN (${placeholders})`,
     [partyId, ...visible],
   );
   if (roleHit) {
@@ -94,7 +119,7 @@ export async function listParties(
     if (!(await partyVisible(db, actor, String(row.id)))) {
       continue;
     }
-    const roles = await loadRoles(db, String(row.id));
+    const roles = await loadRoles(db, actor, String(row.id));
     if (role && role !== "all" && !roles.some((item) => item.role === role)) {
       continue;
     }
@@ -109,12 +134,13 @@ export async function getParty(db: DbAdapter, actor: AuthUser, id: string) {
   if (!row || !(await partyVisible(db, actor, id))) {
     throw notFound("Party not found");
   }
-  const roles = await loadRoles(db, id);
+  const roles = await loadRoles(db, actor, id);
+  const filter = entityFilterSql(actor, "a.holding_entity_id");
   const agreements = await db.all<Record<string, unknown>>(
     `SELECT a.id, a.code, a.status, a.start_date, a.end_date, ap.role
      FROM agreement_parties ap JOIN agreements a ON a.id = ap.agreement_id
-     WHERE ap.party_id = ? ORDER BY a.start_date DESC`,
-    [id],
+     WHERE ap.party_id = ? AND ${filter.sql} ORDER BY a.start_date DESC`,
+    [id, ...filter.params],
   );
   return {
     ...mapParty(row, roles),
@@ -149,7 +175,7 @@ export async function findDuplicates(
   const items = [];
   for (const row of rows) {
     if (await partyVisible(db, actor, String(row.id))) {
-      items.push(mapParty(row, await loadRoles(db, String(row.id))));
+      items.push(mapParty(row, await loadRoles(db, actor, String(row.id))));
     }
   }
   return { items };
@@ -172,6 +198,10 @@ export async function createParty(
   correlationId: string,
 ) {
   requireCapability(actor.role, "mutate_assets");
+  await assertRoleScopes(db, actor, input.roles);
+  if (!input.roles || input.roles.length === 0) {
+    throw badRequest("At least one entity-scoped role is required");
+  }
   return db.transaction(async (tx) => {
     const id = newId();
     const now = nowIso();
@@ -199,7 +229,7 @@ export async function createParty(
     await replaceRoles(tx, id, input.roles);
     const created = mapParty(
       (await tx.get<Record<string, unknown>>("SELECT * FROM parties WHERE id = ?", [id]))!,
-      await loadRoles(tx, id),
+      await loadRoles(tx, actor, id),
     );
     await writeAudit(tx, {
       actor,
@@ -234,9 +264,11 @@ export async function patchParty(
 ) {
   requireCapability(actor.role, "mutate_assets");
   const existing = await db.get<Record<string, unknown>>("SELECT * FROM parties WHERE id = ?", [id]);
-  if (!existing) {
+  if (!existing || !(await partyVisible(db, actor, id))) {
     throw notFound("Party not found");
   }
+  await assertRoleScopes(db, actor, input.roles);
+  const beforeRoles = await loadRoles(db, actor, id);
   return db.transaction(async (tx) => {
     const displayName = input.displayName?.trim() || String(existing.display_name);
     const email = input.email === undefined ? (existing.email as string | null) : input.email;
@@ -264,15 +296,20 @@ export async function patchParty(
     await replaceRoles(tx, id, input.roles);
     const updated = mapParty(
       (await tx.get<Record<string, unknown>>("SELECT * FROM parties WHERE id = ?", [id]))!,
-      await loadRoles(tx, id),
+      await loadRoles(tx, actor, id),
     );
+    const holdingEntityId =
+      (updated.roles[0] as { holdingEntityId?: string | null } | undefined)?.holdingEntityId ??
+      (beforeRoles[0] as { holdingEntityId?: string | null } | undefined)?.holdingEntityId ??
+      null;
     await writeAudit(tx, {
       actor,
       action: "party.update",
       targetType: "party",
       targetId: id,
+      holdingEntityId,
       category: "party",
-      before: mapParty(existing, await loadRoles(tx, id)),
+      before: mapParty(existing, beforeRoles),
       after: updated,
       correlationId,
     });

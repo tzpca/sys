@@ -48,4 +48,34 @@ describe("AC-2 Auth and secure bootstrap", () => {
     await app.close();
     await db.close();
   });
+
+  it("revokes sessions when an admin changes a password", async () => {
+    const { app, db } = await createTestApp();
+    const { cookie } = await bootstrapAdmin(app);
+    const created = await json(
+      app,
+      "POST",
+      "/api/v1/admin/users",
+      { email: "viewer.demo@example.com", fullName: "Viewer", role: "viewer", password: ADMIN_PASSWORD },
+      { cookie },
+    );
+    const session = await json(app, "POST", "/api/v1/auth/login", {
+      email: "viewer.demo@example.com",
+      password: ADMIN_PASSWORD,
+    });
+    const viewerCookie = String(session.headers["set-cookie"]).split(";")[0];
+    const me = await json(app, "GET", "/api/v1/auth/me", undefined, { cookie: viewerCookie });
+    assert.equal(me.status, 200);
+    await json(
+      app,
+      "PATCH",
+      `/api/v1/admin/users/${created.body.id}`,
+      { password: "NextPass12ok" },
+      { cookie },
+    );
+    const revoked = await json(app, "GET", "/api/v1/auth/me", undefined, { cookie: viewerCookie });
+    assert.equal(revoked.status, 401);
+    await app.close();
+    await db.close();
+  });
 });

@@ -29,10 +29,12 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string) {
     : [];
   const parties = query
     ? await db.all<Record<string, unknown>>(
-        `SELECT id, display_name, email FROM parties
-         WHERE LOWER(display_name) LIKE ? OR LOWER(COALESCE(email, '')) LIKE ?
-         ORDER BY display_name LIMIT 20`,
-        [like, like],
+        `SELECT DISTINCT p.id, p.display_name, p.email FROM parties p
+         LEFT JOIN party_roles r ON r.party_id = p.id
+         WHERE LOWER(p.display_name) LIKE ? OR LOWER(COALESCE(p.email, '')) LIKE ?
+           OR LOWER(COALESCE(r.role, '')) LIKE ?
+         ORDER BY p.display_name LIMIT 20`,
+        [like, like, like],
       )
     : [];
   const visible = visibleEntityIds(actor);
@@ -47,7 +49,7 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string) {
     }
     const placeholders = visible.map(() => "?").join(", ");
     const hit = await db.get(
-      `SELECT id FROM party_roles WHERE party_id = ? AND (holding_entity_id IS NULL OR holding_entity_id IN (${placeholders}))
+      `SELECT id FROM party_roles WHERE party_id = ? AND holding_entity_id IN (${placeholders})
        UNION
        SELECT ap.party_id FROM agreement_parties ap JOIN agreements a ON a.id = ap.agreement_id
        WHERE ap.party_id = ? AND a.holding_entity_id IN (${placeholders})`,

@@ -3,7 +3,8 @@ import type { DbAdapter } from "../../db/adapter.js";
 import { parseJsonColumn } from "../../db/adapter.js";
 import { forbidden, unauthorized } from "../../errors.js";
 import { pageResult, parsePage } from "../../http.js";
-import { entityFilterSql } from "../../scope.js";
+import { assertEntityVisible, entityFilterSql } from "../../scope.js";
+import { partyVisibleTo } from "../parties/service.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
 
@@ -70,8 +71,11 @@ export async function activityFor(
   agreementId?: string,
 ) {
   requireCapability(user.role, "view");
+  await assertActivityTargetVisible(db, user, targetType, targetId, agreementId);
+  const categoryClause =
+    user.role === "accountant_bookkeeper" ? " AND category IN ('financial', 'leasing')" : "";
   const audits = await db.all<Record<string, unknown>>(
-    `SELECT * FROM audit_events WHERE target_type = ? AND target_id = ? ORDER BY occurred_at`,
+    `SELECT * FROM audit_events WHERE target_type = ? AND target_id = ?${categoryClause} ORDER BY occurred_at`,
     [targetType, targetId],
   );
   const events = agreementId
@@ -97,6 +101,54 @@ export async function activityFor(
     })),
   ].sort((a, b) => String(a.occurredAt).localeCompare(String(b.occurredAt)));
   return { items };
+}
+
+async function assertActivityTargetVisible(
+  db: DbAdapter,
+  user: AuthUser,
+  targetType: string,
+  targetId: string,
+  agreementId?: string,
+): Promise<void> {
+  if (targetType === "holding_entity") {
+    assertEntityVisible(user, targetId);
+    return;
+  }
+  if (targetType === "asset") {
+    const row = await db.get<{ holding_entity_id: string }>("SELECT holding_entity_id FROM assets WHERE id = ?", [targetId]);
+    if (!row) {
+      throw forbidden("Activity target is not visible");
+    }
+    assertEntityVisible(user, row.holding_entity_id);
+    return;
+  }
+  if (targetType === "space") {
+    const row = await db.get<{ holding_entity_id: string }>(
+      `SELECT a.holding_entity_id FROM spaces s JOIN assets a ON a.id = s.asset_id WHERE s.id = ?`,
+      [targetId],
+    );
+    if (!row) {
+      throw forbidden("Activity target is not visible");
+    }
+    assertEntityVisible(user, row.holding_entity_id);
+    return;
+  }
+  if (targetType === "agreement") {
+    const id = targetId;
+    const row = await db.get<{ holding_entity_id: string }>("SELECT holding_entity_id FROM agreements WHERE id = ?", [id]);
+    if (!row) {
+      throw forbidden("Activity target is not visible");
+    }
+    assertEntityVisible(user, row.holding_entity_id);
+    return;
+  }
+  if (targetType === "party") {
+    if (!(await partyVisibleTo(db, user, targetId))) {
+      throw forbidden("Activity target is not visible");
+    }
+    return;
+  }
+  throw forbidden("Activity target is not visible");
 }
 
 export async function registerAuditRoutes(app: FastifyInstance, db: DbAdapter): Promise<void> {

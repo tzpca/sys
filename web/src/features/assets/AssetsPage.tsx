@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
@@ -32,8 +32,12 @@ export function AssetsPage({ user }: { user: AuthUser }) {
   const mutate = canMutate(user.role);
   const [params] = useSearchParams();
   useEffect(() => {
-    if (params.get("new") === "1" && mutate) {
+    const next = params.get("new");
+    if (mutate && next === "asset") {
       setDrawer("asset");
+    }
+    if (mutate && next === "space") {
+      setDrawer("space");
     }
   }, [params, mutate]);
 
@@ -108,6 +112,7 @@ export function AssetsPage({ user }: { user: AuthUser }) {
 function AssetDrawer({
   open, entities, onClose, onSaved,
 }: { open: boolean; entities: Entity[]; onClose: () => void; onSaved: () => void }) {
+  const navigate = useNavigate();
   const [holdingEntityId, setHoldingEntityId] = useState("");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -132,8 +137,9 @@ function AssetDrawer({
         <div className="stack">
           <p>Create asset {name}?</p>
           <button className="primary" type="button" onClick={async () => {
-            await api.post("/api/v1/assets", { holdingEntityId, name, address, assetClass, currency: "CAD" });
+            const created = await api.post<{ id: string }>("/api/v1/assets", { holdingEntityId, name, address, assetClass, currency: "CAD" });
             onSaved(); onClose(); setReview(false);
+            navigate(`/assets/${created.id}`);
           }}>Save</button>
         </div>
       )}
@@ -144,11 +150,13 @@ function AssetDrawer({
 function SpaceDrawer({
   open, assets, onClose, onSaved,
 }: { open: boolean; assets: Asset[]; onClose: () => void; onSaved: () => void }) {
+  const navigate = useNavigate();
   const [assetId, setAssetId] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [spaceType, setSpaceType] = useState("commercial");
   const [parentSpaceId, setParentSpaceId] = useState("");
+  const [effectiveFrom, setEffectiveFrom] = useState("");
   const [review, setReview] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -171,6 +179,7 @@ function SpaceDrawer({
               ))}
             </select>
           </label>
+          <label>Effective from<input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required /></label>
           <button type="button" onClick={() => setReview(true)}>Review</button>
         </div>
       ) : (
@@ -179,11 +188,12 @@ function SpaceDrawer({
           {error ? <p role="alert">{error}</p> : null}
           <button className="primary" type="button" onClick={async () => {
             try {
-              await api.post("/api/v1/spaces", {
+              const created = await api.post<{ id: string }>("/api/v1/spaces", {
                 assetId, parentSpaceId: parentSpaceId || null, code, name, spaceType,
-                effectiveFrom: "2026-01-01", isExclusive: true,
+                effectiveFrom, isExclusive: true,
               });
               onSaved(); onClose(); setReview(false);
+              navigate(`/spaces/${created.id}`);
             } catch (err) {
               setError(err instanceof Error ? err.message : "Unable to save");
             }

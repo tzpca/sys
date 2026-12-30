@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, type AuthUser } from "../../api/client";
 import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { ActionsMenu } from "../../components/ActionsMenu";
 import { DossierHeader } from "../../components/DossierHeader";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
@@ -38,11 +39,14 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
         { label: "Deposit", value: formatMoney(version?.depositCents, version?.currency) },
         { label: "Version", value: String(data.currentVersionNumber) },
         { label: "Spaces", value: String(data.spaces?.length ?? 0) },
-      ]} actions={mutate && data.status === "active" ? (
-        <div className="row">
-          <button type="button" onClick={() => setAmendOpen(true)}>Renew or Escalate</button>
-          <button type="button" onClick={() => setEndOpen(true)}>End Agreement</button>
-        </div>
+      ]} actions={mutate && (data.status === "active" || data.status === "draft") ? (
+        <ActionsMenu>
+          {data.status === "draft" ? (
+            <button type="button" onClick={async () => { await api.post(`/api/v1/agreements/${data.id}/activate`, {}); reload(); }}>Activate draft</button>
+          ) : null}
+          {data.status === "active" ? <button type="button" onClick={() => setAmendOpen(true)}>Renew or Escalate</button> : null}
+          {data.status === "active" ? <button type="button" onClick={() => setEndOpen(true)}>End Agreement</button> : null}
+        </ActionsMenu>
       ) : null} />
       <div className="tabs">
         {["Terms & Clauses", "Covered Spaces", "Parties", "Amendments", "Activity"].map((item) => (
@@ -76,7 +80,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
       ) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <AmendDrawer open={amendOpen} agreement={data} onClose={() => { setAmendOpen(false); reload(); }} />
-      <EndDrawer open={endOpen} agreementId={data.id} onClose={() => { setEndOpen(false); reload(); }} />
+      <EndDrawer open={endOpen} agreement={data} onClose={() => { setEndOpen(false); reload(); }} />
     </section>
   );
 }
@@ -86,6 +90,9 @@ function AmendDrawer({ open, agreement, onClose }: { open: boolean; agreement: a
   const [rent, setRent] = useState(String(agreement.currentVersion?.baseRentCents ?? 0));
   const [endDate, setEndDate] = useState(agreement.endDate ?? "");
   const [reason, setReason] = useState("Scheduled escalation");
+  const [effectiveDate, setEffectiveDate] = useState("");
+  const [changeType, setChangeType] = useState("escalation");
+  const [escalationType, setEscalationType] = useState(agreement.currentVersion?.escalationType ?? "none");
   return (
     <Drawer title="Renew or Escalate" open={open} onClose={onClose}>
       <Stepper steps={["Current terms", "New terms", "Review"]} current={step}>
@@ -97,10 +104,23 @@ function AmendDrawer({ open, agreement, onClose }: { open: boolean; agreement: a
         ) : null}
         {step === 1 ? (
           <div className="stack">
+            <label>Effective date<input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} /></label>
+            <label>Amendment type
+              <select value={changeType} onChange={(e) => setChangeType(e.target.value)}>
+                <option value="amendment">amendment</option>
+                <option value="escalation">escalation</option>
+                <option value="renewal">renewal</option>
+              </select>
+            </label>
+            <label>Escalation
+              <select value={escalationType} onChange={(e) => setEscalationType(e.target.value)}>
+                {["none", "fixed_amount", "fixed_percent", "cpi"].map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </label>
             <label>Updated rent (cents)<input value={rent} onChange={(e) => setRent(e.target.value)} /></label>
-            <label>Renewed end date<input value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+            <label>Renewed end date<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
             <label>Reason<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-            <button type="button" onClick={() => setStep(2)}>Review</button>
+            <button type="button" onClick={() => { if (effectiveDate) setStep(2); }}>Review</button>
           </div>
         ) : null}
         {step === 2 ? (
@@ -108,8 +128,9 @@ function AmendDrawer({ open, agreement, onClose }: { open: boolean; agreement: a
             <p>Before {agreement.currentVersion?.baseRentCents} → after {rent} cents.</p>
             <button className="primary" type="button" onClick={async () => {
               await api.post(`/api/v1/agreements/${agreement.id}/amend`, {
-                effectiveDate: new Date().toISOString().slice(0, 10),
-                changeType: "escalation",
+                effectiveDate,
+                changeType,
+                escalationType,
                 baseRentCents: Number(rent),
                 endDate: endDate || null,
                 reason,
@@ -123,25 +144,26 @@ function AmendDrawer({ open, agreement, onClose }: { open: boolean; agreement: a
   );
 }
 
-function EndDrawer({ open, agreementId, onClose }: { open: boolean; agreementId: string; onClose: () => void }) {
+function EndDrawer({ open, agreement, onClose }: { open: boolean; agreement: any; onClose: () => void }) {
   const [step, setStep] = useState(0);
-  const [moveOutDate, setMoveOutDate] = useState("2026-06-30");
+  const [moveOutDate, setMoveOutDate] = useState("");
   const [reason, setReason] = useState("Move-out");
   return (
     <Drawer title="End Agreement / Move-Out" open={open} onClose={onClose}>
       <Stepper steps={["Move-out", "Review"]} current={step}>
         {step === 0 ? (
           <div className="stack">
-            <label>Move-out date<input value={moveOutDate} onChange={(e) => setMoveOutDate(e.target.value)} /></label>
+            <label>Move-out date<input type="date" value={moveOutDate} onChange={(e) => setMoveOutDate(e.target.value)} /></label>
             <label>Reason<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
             <button type="button" onClick={() => setStep(1)}>Review</button>
           </div>
         ) : null}
         {step === 1 ? (
           <div className="stack">
-            <p>Terminate on {moveOutDate}? Covered spaces become vacant unless another active agreement covers them.</p>
+            <p>Terminate on {moveOutDate}? These spaces are released unless another active agreement covers them:</p>
+            <ul>{agreement.spaces?.map((space: any) => <li key={space.id}>{space.code} {space.name}</li>)}</ul>
             <button className="primary" type="button" onClick={async () => {
-              await api.post(`/api/v1/agreements/${agreementId}/terminate`, { moveOutDate, reason });
+              await api.post(`/api/v1/agreements/${agreement.id}/terminate`, { moveOutDate, reason });
               onClose();
             }}>Confirm Termination</button>
           </div>

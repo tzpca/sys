@@ -52,4 +52,32 @@ describe("AC-4 Immutable audit log", () => {
     await app.close();
     await db.close();
   });
+
+  it("records party update before-state and holdingEntityId, and masks 500 errors", async () => {
+    const { app, db } = await createTestApp();
+    const { cookie } = await bootstrapAdmin(app);
+    const seeded = await seedPortfolio(app, cookie);
+    const patched = await json(
+      app,
+      "PATCH",
+      `/api/v1/parties/${seeded.party.id}`,
+      { displayName: "Example Occupant Co Updated" },
+      { cookie },
+    );
+    assert.equal(patched.status, 200);
+    const row = await db.get<Record<string, unknown>>(
+      "SELECT * FROM audit_events WHERE action = 'party.update' ORDER BY occurred_at DESC LIMIT 1",
+    );
+    assert.equal(row?.holding_entity_id, seeded.entityA.id);
+    const before = JSON.parse(String(row?.before_json));
+    assert.equal(before.displayName, "Example Occupant Co");
+    assert.equal(before.roles[0].role, "occupant");
+
+    await db.close();
+    const boom = await json(app, "GET", "/api/v1/assets?limit=10", undefined, { cookie });
+    assert.equal(boom.status, 500);
+    assert.equal(boom.body.error.message, "Internal server error");
+    assert.equal(JSON.stringify(boom.body).toLowerCase().includes("closed"), false);
+    await app.close();
+  });
 });

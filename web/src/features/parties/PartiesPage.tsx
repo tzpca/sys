@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
@@ -75,10 +75,17 @@ export function PartiesPage({ user }: { user: AuthUser }) {
 }
 
 function PartyDrawer({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+  const navigate = useNavigate();
   const [kind, setKind] = useState("organization");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("occupant");
+  const [holdingEntityId, setHoldingEntityId] = useState("");
+  const [entities, setEntities] = useState<Array<{ id: string; legalName: string }>>([]);
+  useEffect(() => {
+    if (!open) return;
+    api.get<Page<{ id: string; legalName: string }>>("/api/v1/entities?limit=200").then((page) => setEntities(page.items));
+  }, [open]);
   const [hint, setHint] = useState("");
   const [review, setReview] = useState(false);
 
@@ -107,6 +114,12 @@ function PartyDrawer({ open, onClose, onSaved }: { open: boolean; onClose: () =>
           </label>
           <label>Display name<input value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></label>
           <label>Email<input value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label>Holding Entity
+            <select value={holdingEntityId} onChange={(e) => setHoldingEntityId(e.target.value)}>
+              <option value="">Select</option>
+              {entities.map((entity) => <option key={entity.id} value={entity.id}>{entity.legalName}</option>)}
+            </select>
+          </label>
           <label>Role
             <select value={role} onChange={(e) => setRole(e.target.value)}>
               {["occupant", "guarantor", "vendor", "owner_partner", "contact"].map((item) => <option key={item}>{item}</option>)}
@@ -119,10 +132,11 @@ function PartyDrawer({ open, onClose, onSaved }: { open: boolean; onClose: () =>
         <div className="stack">
           <p>Create party {displayName}?</p>
           <button className="primary" type="button" onClick={async () => {
-            await api.post("/api/v1/parties", {
-              kind, displayName, email: email || null, roles: [{ role }],
+            const created = await api.post<{ id: string }>("/api/v1/parties", {
+              kind, displayName, email: email || null, roles: [{ role, holdingEntityId }],
             });
             onSaved(); onClose(); setReview(false);
+            navigate(`/parties/${created.id}`);
           }}>Save</button>
         </div>
       )}

@@ -76,6 +76,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
     if (status >= 500) {
       requestLog(error);
+      return reply.code(500).send(errorBody("internal_error", "Internal server error"));
     }
     return reply.code(status).send(errorBody(status === 400 ? "invalid_input" : "internal_error", err.message || "Error"));
   });

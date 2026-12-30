@@ -1,20 +1,26 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api } from "../../api/client";
+import { api, type AuthUser } from "../../api/client";
+import { ActionsMenu } from "../../components/ActionsMenu";
 import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
+import { canMutate } from "../../format";
+import { EditPartyDrawer } from "../assets/EditDrawers";
 
-export function PartyDossier() {
+export function PartyDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState("Profile");
   const [activity, setActivity] = useState<any[]>([]);
-  useEffect(() => {
+  const [editOpen, setEditOpen] = useState(false);
+  async function reload() {
     if (!id) return;
-    api.get(`/api/v1/parties/${id}`).then(setData);
-    api.get<{ items: any[] }>(`/api/v1/activity?targetType=party&targetId=${id}`).then((result) => setActivity(result.items));
-  }, [id]);
+    setData(await api.get(`/api/v1/parties/${id}`));
+    const feed = await api.get<{ items: any[] }>(`/api/v1/activity?targetType=party&targetId=${id}`);
+    setActivity(feed.items);
+  }
+  useEffect(() => { reload().catch(() => undefined); }, [id]);
   if (!data) return <p>Loading…</p>;
   return (
     <section className="stack">
@@ -23,7 +29,11 @@ export function PartyDossier() {
         { label: "Roles", value: String(data.roles?.length ?? 0) },
         { label: "Agreements", value: String(data.agreements?.length ?? 0) },
         { label: "Email", value: data.email ?? "—" },
-      ]} />
+      ]} actions={canMutate(user.role) ? (
+        <ActionsMenu>
+          <button type="button" onClick={() => setEditOpen(true)}>Edit Party</button>
+        </ActionsMenu>
+      ) : null} />
       <div className="tabs">
         {["Profile", "Roles & Agreements", "Activity"].map((item) => (
           <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>
@@ -46,6 +56,7 @@ export function PartyDossier() {
         </div>
       ) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
+      <EditPartyDrawer open={editOpen} party={data} onClose={() => setEditOpen(false)} onSaved={reload} />
     </section>
   );
 }

@@ -85,11 +85,22 @@ export async function createAgreement(
     if (!found) {
       throw badRequest("Unknown party");
     }
-  }
-  if (input.activate) {
-    await assertExclusiveAvailability(db, input.spaceIds, input.startDate, input.endDate ?? null);
+    const inScope = await db.get(
+      `SELECT party_id FROM party_roles WHERE party_id = ? AND holding_entity_id = ?
+       UNION
+       SELECT ap.party_id FROM agreement_parties ap
+       JOIN agreements a ON a.id = ap.agreement_id
+       WHERE ap.party_id = ? AND a.holding_entity_id = ?`,
+      [party.partyId, input.holdingEntityId, party.partyId, input.holdingEntityId],
+    );
+    if (!inScope) {
+      throw badRequest("Party is not in the agreement holding entity scope");
+    }
   }
   return db.transaction(async (tx) => {
+    if (input.activate) {
+      await assertExclusiveAvailability(tx, input.spaceIds, input.startDate, input.endDate ?? null);
+    }
     const id = newId();
     const now = nowIso();
     const code = input.code?.trim() || (await nextCode(tx));
@@ -167,14 +178,14 @@ export async function activateAgreement(
   if (existing.status !== "draft") {
     throw conflict("Only draft agreements can be activated");
   }
-  await assertExclusiveAvailability(
-    db,
-    existing.spaces.map((space) => String(space.id)),
-    String(existing.startDate),
-    (existing.endDate as string | null) ?? null,
-    id,
-  );
   return db.transaction(async (tx) => {
+    await assertExclusiveAvailability(
+      tx,
+      existing.spaces.map((space) => String(space.id)),
+      String(existing.startDate),
+      (existing.endDate as string | null) ?? null,
+      id,
+    );
     await tx.run("UPDATE agreements SET status = 'active', updated_at = ? WHERE id = ?", [nowIso(), id]);
     await writeEvent(tx, id, actor, "activated", `Agreement ${existing.code} activated`, { status: "active" });
     const updated = await loadAgreementDetail(tx, id);
@@ -229,14 +240,14 @@ export async function amendAgreement(
     assertCents(input.depositCents, "depositCents");
   }
   const nextEnd = input.endDate === undefined ? current.endDate : input.endDate;
-  await assertExclusiveAvailability(
-    db,
-    existing.spaces.map((space) => String(space.id)),
-    String(existing.startDate),
-    (nextEnd as string | null) ?? null,
-    id,
-  );
   return db.transaction(async (tx) => {
+    await assertExclusiveAvailability(
+      tx,
+      existing.spaces.map((space) => String(space.id)),
+      String(existing.startDate),
+      (nextEnd as string | null) ?? null,
+      id,
+    );
     const versionNumber = existing.currentVersionNumber + 1;
     const now = nowIso();
     await tx.run(

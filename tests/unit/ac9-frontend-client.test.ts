@@ -13,6 +13,10 @@ describe("AC-9 Legacy frontend removed and typed client generated", () => {
     assert.match(schema, /export interface paths/);
     const client = readFileSync(join(root, "web", "src", "api", "client.ts"), "utf8");
     assert.match(client, /schema/);
+    assert.match(client, /openapi-fetch/);
+    assert.match(client, /createClient<paths>/);
+    const appSource = readFileSync(join(root, "web", "src", "App.tsx"), "utf8");
+    assert.equal(appSource.includes("fetch("), false);
     assert.equal(existsSync(join(root, "dist", "web", "index.html")), true);
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
     assert.match(pkg.scripts.build, /vite build/);

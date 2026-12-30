@@ -6,6 +6,7 @@ describe("AC-6 Canonical parties and duplicate guard", () => {
   it("stores one party with multiple roles and flags normalized duplicates", async () => {
     const { app, db } = await createTestApp();
     const { cookie } = await bootstrapAdmin(app);
+    const entity = (await json(app, "POST", "/api/v1/entities", { legalName: "North Sample Holdings" }, { cookie })).body;
     const created = await json(
       app,
       "POST",
@@ -14,7 +15,11 @@ describe("AC-6 Canonical parties and duplicate guard", () => {
         kind: "organization",
         displayName: "Example Occupant Co",
         email: "Occupant.Demo@example.com",
-        roles: [{ role: "occupant" }, { role: "vendor" }, { role: "contact" }],
+        roles: [
+          { role: "occupant", holdingEntityId: entity.id },
+          { role: "vendor", holdingEntityId: entity.id },
+          { role: "contact", holdingEntityId: entity.id },
+        ],
       },
       { cookie },
     );

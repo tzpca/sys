@@ -110,6 +110,9 @@ export async function patchUser(
       "UPDATE users SET full_name = ?, role = ?, is_active = ?, password_hash = ?, updated_at = ? WHERE id = ?",
       [fullName, role, isActive, passwordHash, now, id],
     );
+    if (input.password) {
+      await tx.run("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", [now, id]);
+    }
     const updated = (await tx.get<UserRecord>("SELECT * FROM users WHERE id = ?", [id]))!;
     const user = publicAdminUser(updated, await loadScopes(tx, id));
     await writeAudit(tx, {
@@ -179,10 +182,22 @@ export async function putScopes(
 
 export async function listPortfolios(db: DbAdapter, actor: AuthUser, page: PageQuery) {
   requireCapability(actor.role, "view");
-  const totalRow = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM portfolios");
+  const entityFilter = entityFilterSql(actor, "e.id");
+  const portfolioFilter =
+    entityFilter.sql === "1=1"
+      ? { sql: "1=1", params: [] as string[] }
+      : {
+          sql: `(p.id IN (SELECT portfolio_id FROM holding_entities e WHERE e.portfolio_id IS NOT NULL AND ${entityFilter.sql})
+            OR p.id IN (SELECT portfolio_id FROM user_entity_scopes WHERE user_id = ? AND portfolio_id IS NOT NULL))`,
+          params: [...entityFilter.params, actor.id],
+        };
+  const totalRow = await db.get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM portfolios p WHERE ${portfolioFilter.sql}`,
+    portfolioFilter.params,
+  );
   const rows = await db.all<Record<string, unknown>>(
-    "SELECT * FROM portfolios ORDER BY name LIMIT ? OFFSET ?",
-    [page.limit, page.offset],
+    `SELECT p.* FROM portfolios p WHERE ${portfolioFilter.sql} ORDER BY p.name LIMIT ? OFFSET ?`,
+    [...portfolioFilter.params, page.limit, page.offset],
   );
   return pageResult(
     rows.map((row) => ({

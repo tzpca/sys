@@ -86,6 +86,7 @@ export function RentRollPanel() {
           { key: "entity", label: "Holding Entity" },
           { key: "asset", label: "Asset" },
           { key: "space", label: "Space" },
+          { key: "area", label: "Area (sq ft)" },
           { key: "occupancy", label: "Occupancy" },
           { key: "parties", label: "Parties" },
           { key: "term", label: "Term" },
@@ -97,6 +98,7 @@ export function RentRollPanel() {
           entity: <Link to={`/entities/${row.holdingEntityId}`}>{row.holdingEntityName}</Link>,
           asset: <Link to={`/assets/${row.assetId}`}>{row.assetName}</Link>,
           space: <Link to={`/spaces/${row.spaceId}`}>{row.spaceCode} {row.spaceName} ({row.spaceType})</Link>,
+          area: row.areaSqFt ?? "—",
           occupancy: <StatusBadge status={row.occupancy} />,
           parties: row.parties.map((party) => (
             <Link key={party.id} to={`/parties/${party.id}`}>{party.displayName} </Link>

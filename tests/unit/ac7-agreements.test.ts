@@ -103,4 +103,48 @@ describe("AC-7 Versioned agreements and lifecycle", () => {
     await app.close();
     await db.close();
   });
+
+  it("serializes overlapping activations so only one exclusive agreement becomes active", async () => {
+    const { app, db } = await createTestApp();
+    const { cookie } = await bootstrapAdmin(app);
+    const seeded = await seedPortfolio(app, cookie);
+    const first = await json(
+      app,
+      "POST",
+      "/api/v1/agreements",
+      {
+        holdingEntityId: seeded.entityA.id,
+        spaceIds: [seeded.space.id],
+        parties: [{ partyId: seeded.party.id, role: "occupant" }],
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        baseRentCents: 100000,
+        depositCents: 100000,
+      },
+      { cookie },
+    );
+    const second = await json(
+      app,
+      "POST",
+      "/api/v1/agreements",
+      {
+        holdingEntityId: seeded.entityA.id,
+        spaceIds: [seeded.space.id],
+        parties: [{ partyId: seeded.party.id, role: "occupant" }],
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        baseRentCents: 110000,
+        depositCents: 110000,
+      },
+      { cookie },
+    );
+    const [a, b] = await Promise.all([
+      json(app, "POST", `/api/v1/agreements/${first.body.id}/activate`, {}, { cookie }),
+      json(app, "POST", `/api/v1/agreements/${second.body.id}/activate`, {}, { cookie }),
+    ]);
+    const statuses = [a.status, b.status].sort();
+    assert.deepEqual(statuses, [200, 409]);
+    await app.close();
+    await db.close();
+  });
 });

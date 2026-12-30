@@ -131,6 +131,58 @@ describe("AC-3 Default-deny RBAC and entity scoping", () => {
     const rent = await json(app, "GET", "/api/v1/rent-roll?limit=50", undefined, { cookie: viewer.cookie });
     assert.equal(rent.body.items.every((row: { holdingEntityId: string }) => row.holdingEntityId === seeded.entityA.id), true);
 
+    await json(app, "POST", "/api/v1/portfolios", { name: "Sample Portfolio" }, { cookie: adminCookie });
+    const portfolios = await json(app, "GET", "/api/v1/portfolios?limit=50", undefined, { cookie: operator.cookie });
+    assert.equal(portfolios.status, 200);
+
+    const hiddenActivity = await json(
+      app,
+      "GET",
+      `/api/v1/activity?targetType=holding_entity&targetId=${seeded.entityB.id}`,
+      undefined,
+      { cookie: operator.cookie },
+    );
+    assert.equal(hiddenActivity.status === 403 || hiddenActivity.status === 404, true);
+
+    const partyB = (
+      await json(
+        app,
+        "POST",
+        "/api/v1/parties",
+        {
+          kind: "organization",
+          displayName: "South Sample Party",
+          roles: [{ role: "vendor", holdingEntityId: seeded.entityB.id }],
+        },
+        { cookie: adminCookie },
+      )
+    ).body;
+    const hiddenParty = await json(app, "GET", `/api/v1/parties/${partyB.id}`, undefined, { cookie: operator.cookie });
+    assert.equal(hiddenParty.status, 404);
+    const patchHidden = await json(
+      app,
+      "PATCH",
+      `/api/v1/parties/${partyB.id}`,
+      { displayName: "Nope" },
+      { cookie: operator.cookie },
+    );
+    assert.equal(patchHidden.status, 404);
+    const attachOutOfScope = await json(
+      app,
+      "POST",
+      "/api/v1/agreements",
+      {
+        holdingEntityId: seeded.entityA.id,
+        spaceIds: [seeded.space.id],
+        parties: [{ partyId: partyB.id, role: "occupant" }],
+        startDate: "2026-01-01",
+        baseRentCents: 1000,
+        depositCents: 1000,
+      },
+      { cookie: adminCookie },
+    );
+    assert.equal(attachOutOfScope.status, 400);
+
     void ADMIN_PASSWORD;
     await app.close();
     await db.close();
