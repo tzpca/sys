@@ -9,10 +9,12 @@ export async function loadScopes(db: DbAdapter, userId: string): Promise<ScopeSe
     [userId],
   );
   const holdingEntityIds = new Set<string>();
+  const directHoldingEntityIds = new Set<string>();
   const portfolioIds = new Set<string>();
   for (const row of rows) {
     if (row.holding_entity_id) {
       holdingEntityIds.add(row.holding_entity_id);
+      directHoldingEntityIds.add(row.holding_entity_id);
     }
     if (row.portfolio_id) {
       portfolioIds.add(row.portfolio_id);
@@ -25,7 +27,11 @@ export async function loadScopes(db: DbAdapter, userId: string): Promise<ScopeSe
       }
     }
   }
-  return { holdingEntityIds: [...holdingEntityIds], portfolioIds: [...portfolioIds] };
+  return {
+    holdingEntityIds: [...holdingEntityIds],
+    directHoldingEntityIds: [...directHoldingEntityIds],
+    portfolioIds: [...portfolioIds],
+  };
 }
 
 export function visibleEntityIds(user: AuthUser): string[] | null {

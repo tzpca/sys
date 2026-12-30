@@ -183,6 +183,134 @@ describe("AC-3 Default-deny RBAC and entity scoping", () => {
     );
     assert.equal(attachOutOfScope.status, 400);
 
+    const assetB = (
+      await json(
+        app,
+        "POST",
+        "/api/v1/assets",
+        { holdingEntityId: seeded.entityB.id, name: "Prairie Sample Yard", assetClass: "industrial" },
+        { cookie: adminCookie },
+      )
+    ).body;
+    const spaceB = (
+      await json(
+        app,
+        "POST",
+        "/api/v1/spaces",
+        {
+          assetId: assetB.id,
+          code: "IND-1",
+          name: "Sample Bay",
+          spaceType: "industrial",
+          effectiveFrom: "2026-01-01",
+        },
+        { cookie: adminCookie },
+      )
+    ).body;
+    const agreementB = (
+      await json(
+        app,
+        "POST",
+        "/api/v1/agreements",
+        {
+          holdingEntityId: seeded.entityB.id,
+          spaceIds: [spaceB.id],
+          parties: [{ partyId: partyB.id, role: "occupant" }],
+          startDate: "2026-01-01",
+          endDate: "2026-12-31",
+          baseRentCents: 1000,
+          depositCents: 1000,
+          activate: true,
+        },
+        { cookie: adminCookie },
+      )
+    ).body;
+    const leakedAgreementActivity = await json(
+      app,
+      "GET",
+      `/api/v1/activity?targetType=party&targetId=${seeded.party.id}&agreementId=${agreementB.id}`,
+      undefined,
+      { cookie: operator.cookie },
+    );
+    assert.equal(leakedAgreementActivity.status === 403 || leakedAgreementActivity.status === 404, true);
+
+    const shared = (
+      await json(
+        app,
+        "POST",
+        "/api/v1/parties",
+        {
+          kind: "organization",
+          displayName: "Shared Sample Party",
+          roles: [
+            { role: "vendor", holdingEntityId: seeded.entityA.id },
+            { role: "contact", holdingEntityId: seeded.entityB.id },
+          ],
+        },
+        { cookie: adminCookie },
+      )
+    ).body;
+    const patchedShared = await json(
+      app,
+      "PATCH",
+      `/api/v1/parties/${shared.id}`,
+      { roles: [{ role: "occupant", holdingEntityId: seeded.entityA.id }] },
+      { cookie: operator.cookie },
+    );
+    assert.equal(patchedShared.status, 200);
+    const remaining = await db.all<{ holding_entity_id: string; role: string }>(
+      "SELECT holding_entity_id, role FROM party_roles WHERE party_id = ?",
+      [shared.id],
+    );
+    assert.equal(remaining.some((row) => row.holding_entity_id === seeded.entityB.id && row.role === "contact"), true);
+    assert.equal(remaining.some((row) => row.holding_entity_id === seeded.entityA.id && row.role === "occupant"), true);
+    const audit = await db.get<{ before_json: string; after_json: string }>(
+      "SELECT before_json, after_json FROM audit_events WHERE action = 'party.update' AND target_id = ? ORDER BY occurred_at DESC LIMIT 1",
+      [shared.id],
+    );
+    assert.equal(String(audit?.before_json).includes(seeded.entityB.id), false);
+    assert.equal(String(audit?.after_json).includes(seeded.entityB.id), false);
+
+    const roleLeak = await json(app, "GET", "/api/v1/search?q=contact", undefined, { cookie: operator.cookie });
+    assert.equal(
+      roleLeak.body.parties.some((party: { displayName: string }) => party.displayName === "Shared Sample Party"),
+      false,
+    );
+    const adminRoleSearch = await json(app, "GET", "/api/v1/search?q=contact", undefined, { cookie: adminCookie });
+    assert.equal(
+      adminRoleSearch.body.parties.some((party: { displayName: string }) => party.displayName === "Shared Sample Party"),
+      true,
+    );
+
+    const portfolio = (await json(app, "POST", "/api/v1/portfolios", { name: "Scope Portfolio" }, { cookie: adminCookie })).body;
+    await json(
+      app,
+      "PATCH",
+      `/api/v1/entities/${seeded.entityA.id}`,
+      { portfolioId: portfolio.id },
+      { cookie: adminCookie },
+    );
+    await json(
+      app,
+      "PUT",
+      `/api/v1/admin/users/${operatorUser.id}/scopes`,
+      { holdingEntityIds: [], portfolioIds: [portfolio.id] },
+      { cookie: adminCookie },
+    );
+    const scopedMe = await login(app, "operator.demo@example.com");
+    assert.equal(scopedMe.user.scopes.portfolioIds.includes(portfolio.id), true);
+    assert.equal(scopedMe.user.scopes.holdingEntityIds.includes(seeded.entityA.id), true);
+    assert.equal(scopedMe.user.scopes.directHoldingEntityIds.includes(seeded.entityA.id), false);
+    await json(
+      app,
+      "PUT",
+      `/api/v1/admin/users/${operatorUser.id}/scopes`,
+      { holdingEntityIds: scopedMe.user.scopes.directHoldingEntityIds, portfolioIds: [] },
+      { cookie: adminCookie },
+    );
+    const afterRemoval = await login(app, "operator.demo@example.com");
+    assert.equal(afterRemoval.user.scopes.holdingEntityIds.includes(seeded.entityA.id), false);
+
     void ADMIN_PASSWORD;
     await app.close();
     await db.close();

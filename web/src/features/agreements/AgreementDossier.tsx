@@ -93,6 +93,15 @@ function AmendDrawer({ open, agreement, onClose }: { open: boolean; agreement: a
   const [effectiveDate, setEffectiveDate] = useState("");
   const [changeType, setChangeType] = useState("escalation");
   const [escalationType, setEscalationType] = useState(agreement.currentVersion?.escalationType ?? "none");
+  useEffect(() => {
+    setStep(0);
+    setRent(String(agreement.currentVersion?.baseRentCents ?? 0));
+    setEndDate(agreement.endDate ?? "");
+    setReason("Scheduled escalation");
+    setEffectiveDate("");
+    setChangeType("escalation");
+    setEscalationType(agreement.currentVersion?.escalationType ?? "none");
+  }, [agreement?.id, agreement?.currentVersionNumber, open]);
   return (
     <Drawer title="Renew or Escalate" open={open} onClose={onClose}>
       <Stepper steps={["Current terms", "New terms", "Review"]} current={step}>
@@ -148,6 +157,11 @@ function EndDrawer({ open, agreement, onClose }: { open: boolean; agreement: any
   const [step, setStep] = useState(0);
   const [moveOutDate, setMoveOutDate] = useState("");
   const [reason, setReason] = useState("Move-out");
+  useEffect(() => {
+    setStep(0);
+    setMoveOutDate("");
+    setReason("Move-out");
+  }, [agreement?.id, open]);
   return (
     <Drawer title="End Agreement / Move-Out" open={open} onClose={onClose}>
       <Stepper steps={["Move-out", "Review"]} current={step}>

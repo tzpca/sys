@@ -92,7 +92,7 @@ function AdminOwner() {
           role: item.role,
           scopes: (
             <span className="row">
-              {(item.scopes?.holdingEntityIds?.length ?? 0)} entities
+              {(item.scopes?.directHoldingEntityIds?.length ?? 0)} direct / {(item.scopes?.holdingEntityIds?.length ?? 0)} effective
               <button type="button" onClick={() => setEditUser(item)}>Edit user</button>
               <button type="button" onClick={() => setScopeUser(item)}>Edit scopes</button>
             </span>
@@ -247,7 +247,7 @@ function ScopeDrawer({
   const [entityIds, setEntityIds] = useState<string[]>([]);
   const [portfolioIds, setPortfolioIds] = useState<string[]>([]);
   useEffect(() => {
-    setEntityIds(user?.scopes?.holdingEntityIds ?? []);
+    setEntityIds(user?.scopes?.directHoldingEntityIds ?? []);
     setPortfolioIds(user?.scopes?.portfolioIds ?? []);
   }, [user]);
   if (!user) return null;

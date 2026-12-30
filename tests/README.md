@@ -15,12 +15,12 @@ Actions CI for this repository.
 | `.github/workflows/ci.yml` | CI | Commit authors and committers use GitHub noreply email addresses | `@Code` |
 | `tests/unit/ac1-openapi-migration.test.ts` | Unit | OpenAPI 3.1 contract is valid and served as JSON, list endpoints paginate, and `0001_v2_core.sql` applies idempotently with foreign keys on | `@Code` |
 | `tests/unit/ac2-auth-bootstrap.test.ts` | Unit | First-admin bootstrap, Argon2id hashes, HttpOnly SameSite=Lax session cookies, logout revocation, password-change session revoke, `/auth/me`, and MFA-ready user columns | `@Code` |
-| `tests/unit/ac3-rbac-scoping.test.ts` | Unit | Every non-public `/api/v1` route returns 401 without a session, the role matrix is enforced, and scoped users never see out-of-scope records, activity, parties, or portfolios | `@Code` |
+| `tests/unit/ac3-rbac-scoping.test.ts` | Unit | Every non-public `/api/v1` route returns 401 without a session, the role matrix is enforced, and scoped users never see out-of-scope records, activity `agreementId` events, shared-party roles, or portfolio-inherited grants after removal | `@Code` |
 | `tests/unit/ac4-audit.test.ts` | Unit | State-changing calls write scrubbed audit events with correlation IDs, party updates keep the pre-change snapshot and entity id, 500 responses hide internals, and audit visibility follows role rules | `@Code` |
 | `tests/unit/ac5-assets-spaces.test.ts` | Unit | All six space types and recursive nesting work; cycles and cross-asset parents are rejected | `@Code` |
 | `tests/unit/ac6-parties.test.ts` | Unit | Canonical parties keep contextual roles and duplicate detection flags normalized name or email matches | `@Code` |
 | `tests/unit/ac7-agreements.test.ts` | Unit | Agreements reject float money, block overlapping exclusive occupancy including concurrent activation, append immutable versions, and release spaces on termination | `@Code` |
-| `tests/unit/ac8-rent-roll-search.test.ts` | Unit | Rent Roll derives occupied and vacant rows with filters and area, Overview counts all spaces, and search matches party roles plus permitted actions | `@Code` |
+| `tests/unit/ac8-rent-roll-search.test.ts` | Unit | Rent Roll derives occupied and vacant rows with filters and area, Overview counts all spaces, and search matches party roles only within the actor's visible entities | `@Code` |
 | `tests/unit/ac9-frontend-client.test.ts` | Unit | Legacy `public/` is gone, the Vite build output exists, `schema.d.ts` is generated from OpenAPI, and the SPA uses the typed `openapi-fetch` client | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
 

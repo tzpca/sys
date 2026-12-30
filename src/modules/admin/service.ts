@@ -71,7 +71,7 @@ export async function createUser(
   requireCapability(actor.role, "manage_admin");
   return db.transaction(async (tx) => {
     const row = await createUserRecord(tx, input);
-    const user = publicAdminUser(row, { holdingEntityIds: [], portfolioIds: [] });
+    const user = publicAdminUser(row, { holdingEntityIds: [], directHoldingEntityIds: [], portfolioIds: [] });
     await writeAudit(tx, {
       actor,
       action: "admin.user.create",

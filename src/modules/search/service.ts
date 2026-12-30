@@ -27,14 +27,15 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string) {
         [...spaceFilter.params, like, like, like],
       )
     : [];
+  const roleFilter = entityFilterSql(actor, "r.holding_entity_id");
   const parties = query
     ? await db.all<Record<string, unknown>>(
         `SELECT DISTINCT p.id, p.display_name, p.email FROM parties p
-         LEFT JOIN party_roles r ON r.party_id = p.id
+         LEFT JOIN party_roles r ON r.party_id = p.id AND ${roleFilter.sql}
          WHERE LOWER(p.display_name) LIKE ? OR LOWER(COALESCE(p.email, '')) LIKE ?
            OR LOWER(COALESCE(r.role, '')) LIKE ?
          ORDER BY p.display_name LIMIT 20`,
-        [like, like, like],
+        [...roleFilter.params, like, like, like],
       )
     : [];
   const visible = visibleEntityIds(actor);

@@ -71,7 +71,10 @@ export async function activityFor(
   agreementId?: string,
 ) {
   requireCapability(user.role, "view");
-  await assertActivityTargetVisible(db, user, targetType, targetId, agreementId);
+  await assertActivityTargetVisible(db, user, targetType, targetId);
+  if (agreementId) {
+    await assertAgreementVisible(db, user, agreementId);
+  }
   const categoryClause =
     user.role === "accountant_bookkeeper" ? " AND category IN ('financial', 'leasing')" : "";
   const audits = await db.all<Record<string, unknown>>(
@@ -108,7 +111,6 @@ async function assertActivityTargetVisible(
   user: AuthUser,
   targetType: string,
   targetId: string,
-  agreementId?: string,
 ): Promise<void> {
   if (targetType === "holding_entity") {
     assertEntityVisible(user, targetId);
@@ -134,12 +136,7 @@ async function assertActivityTargetVisible(
     return;
   }
   if (targetType === "agreement") {
-    const id = targetId;
-    const row = await db.get<{ holding_entity_id: string }>("SELECT holding_entity_id FROM agreements WHERE id = ?", [id]);
-    if (!row) {
-      throw forbidden("Activity target is not visible");
-    }
-    assertEntityVisible(user, row.holding_entity_id);
+    await assertAgreementVisible(db, user, targetId);
     return;
   }
   if (targetType === "party") {
@@ -149,6 +146,17 @@ async function assertActivityTargetVisible(
     return;
   }
   throw forbidden("Activity target is not visible");
+}
+
+async function assertAgreementVisible(db: DbAdapter, user: AuthUser, agreementId: string): Promise<void> {
+  const row = await db.get<{ holding_entity_id: string }>(
+    "SELECT holding_entity_id FROM agreements WHERE id = ?",
+    [agreementId],
+  );
+  if (!row) {
+    throw forbidden("Activity target is not visible");
+  }
+  assertEntityVisible(user, row.holding_entity_id);
 }
 
 export async function registerAuditRoutes(app: FastifyInstance, db: DbAdapter): Promise<void> {

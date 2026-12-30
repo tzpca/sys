@@ -659,6 +659,19 @@ components:
           type: string
         scopes:
           type: object
+          properties:
+            holdingEntityIds:
+              type: array
+              items:
+                type: string
+            directHoldingEntityIds:
+              type: array
+              items:
+                type: string
+            portfolioIds:
+              type: array
+              items:
+                type: string
     BootstrapRequest:
       type: object
       required: [fullName, email, password]

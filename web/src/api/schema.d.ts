@@ -523,7 +523,11 @@ export interface components {
             email?: string;
             fullName?: string;
             role?: string;
-            scopes?: Record<string, never>;
+            scopes?: {
+                holdingEntityIds?: string[];
+                directHoldingEntityIds?: string[];
+                portfolioIds?: string[];
+            };
         };
         BootstrapRequest: {
             fullName: string;

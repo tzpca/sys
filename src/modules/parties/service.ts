@@ -90,13 +90,22 @@ async function partyVisible(db: DbAdapter, actor: AuthUser, partyId: string): Pr
 
 async function replaceRoles(
   db: DbAdapter,
+  actor: AuthUser,
   partyId: string,
   roles: Array<{ role: string; holdingEntityId?: string | null; notes?: string | null }> | undefined,
 ): Promise<void> {
   if (!roles) {
     return;
   }
-  await db.run("DELETE FROM party_roles WHERE party_id = ?", [partyId]);
+  const visible = visibleEntityIds(actor);
+  if (visible === null) {
+    await db.run("DELETE FROM party_roles WHERE party_id = ?", [partyId]);
+  } else if (visible.length > 0) {
+    await db.run(
+      `DELETE FROM party_roles WHERE party_id = ? AND holding_entity_id IN (${visible.map(() => "?").join(", ")})`,
+      [partyId, ...visible],
+    );
+  }
   const now = nowIso();
   for (const role of roles) {
     await db.run(
@@ -104,6 +113,19 @@ async function replaceRoles(
       [newId(), partyId, role.role, role.holdingEntityId ?? null, role.notes ?? null, now],
     );
   }
+}
+
+async function loadAuditRoles(
+  db: DbAdapter,
+  actor: AuthUser,
+  partyId: string,
+  entityIds: string[],
+) {
+  const roles = await loadRoles(db, actor, partyId);
+  if (entityIds.length === 0) {
+    return roles;
+  }
+  return roles.filter((role) => role.holdingEntityId && entityIds.includes(String(role.holdingEntityId)));
 }
 
 export async function listParties(
@@ -226,10 +248,11 @@ export async function createParty(
         now,
       ],
     );
-    await replaceRoles(tx, id, input.roles);
+    await replaceRoles(tx, actor, id, input.roles);
+    const affected = (input.roles ?? []).map((role) => String(role.holdingEntityId));
     const created = mapParty(
       (await tx.get<Record<string, unknown>>("SELECT * FROM parties WHERE id = ?", [id]))!,
-      await loadRoles(tx, actor, id),
+      await loadAuditRoles(tx, actor, id, affected),
     );
     await writeAudit(tx, {
       actor,
@@ -268,7 +291,8 @@ export async function patchParty(
     throw notFound("Party not found");
   }
   await assertRoleScopes(db, actor, input.roles);
-  const beforeRoles = await loadRoles(db, actor, id);
+  const affected = (input.roles ?? []).map((role) => String(role.holdingEntityId)).filter(Boolean);
+  const beforeRoles = await loadAuditRoles(db, actor, id, affected);
   return db.transaction(async (tx) => {
     const displayName = input.displayName?.trim() || String(existing.display_name);
     const email = input.email === undefined ? (existing.email as string | null) : input.email;
@@ -293,10 +317,10 @@ export async function patchParty(
         id,
       ],
     );
-    await replaceRoles(tx, id, input.roles);
+    await replaceRoles(tx, actor, id, input.roles);
     const updated = mapParty(
       (await tx.get<Record<string, unknown>>("SELECT * FROM parties WHERE id = ?", [id]))!,
-      await loadRoles(tx, actor, id),
+      await loadAuditRoles(tx, actor, id, affected),
     );
     const holdingEntityId =
       (updated.roles[0] as { holdingEntityId?: string | null } | undefined)?.holdingEntityId ??

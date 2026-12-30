@@ -97,7 +97,7 @@ export interface AuthUser {
   fullName: string;
   role: string;
   mfaEnabled: boolean;
-  scopes: { holdingEntityIds: string[]; portfolioIds: string[] };
+  scopes: { holdingEntityIds: string[]; directHoldingEntityIds: string[]; portfolioIds: string[] };
 }
 
 export interface Page<T> {

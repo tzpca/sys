@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
 
@@ -9,6 +9,12 @@ export function EditEntityDrawer({
   const [notes, setNotes] = useState(entity?.notes ?? "");
   const [splits, setSplits] = useState(JSON.stringify(entity?.ownershipSplits ?? [], null, 2));
   const [review, setReview] = useState(false);
+  useEffect(() => {
+    setLegalName(entity?.legalName ?? "");
+    setNotes(entity?.notes ?? "");
+    setSplits(JSON.stringify(entity?.ownershipSplits ?? [], null, 2));
+    setReview(false);
+  }, [entity?.id, entity?.updatedAt, open]);
   return (
     <Drawer title="Edit Holding Entity" open={open} onClose={onClose}>
       {!review ? (
@@ -40,6 +46,12 @@ export function EditAssetDrawer({
   const [address, setAddress] = useState(asset?.address ?? "");
   const [assetClass, setAssetClass] = useState(asset?.assetClass ?? "");
   const [review, setReview] = useState(false);
+  useEffect(() => {
+    setName(asset?.name ?? "");
+    setAddress(asset?.address ?? "");
+    setAssetClass(asset?.assetClass ?? "");
+    setReview(false);
+  }, [asset?.id, asset?.updatedAt, open]);
   return (
     <Drawer title="Edit Asset" open={open} onClose={onClose}>
       {!review ? (
@@ -69,6 +81,12 @@ export function EditSpaceDrawer({
   const [code, setCode] = useState(space?.code ?? "");
   const [effectiveFrom, setEffectiveFrom] = useState(space?.effectiveFrom ?? "");
   const [review, setReview] = useState(false);
+  useEffect(() => {
+    setName(space?.name ?? "");
+    setCode(space?.code ?? "");
+    setEffectiveFrom(space?.effectiveFrom ?? "");
+    setReview(false);
+  }, [space?.id, space?.updatedAt, open]);
   return (
     <Drawer title="Edit Space" open={open} onClose={onClose}>
       {!review ? (
@@ -98,6 +116,12 @@ export function EditPartyDrawer({
   const [email, setEmail] = useState(party?.email ?? "");
   const [phone, setPhone] = useState(party?.phone ?? "");
   const [review, setReview] = useState(false);
+  useEffect(() => {
+    setDisplayName(party?.displayName ?? "");
+    setEmail(party?.email ?? "");
+    setPhone(party?.phone ?? "");
+    setReview(false);
+  }, [party?.id, party?.updatedAt, open]);
   return (
     <Drawer title="Edit Party" open={open} onClose={onClose}>
       {!review ? (

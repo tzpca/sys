@@ -16,6 +16,7 @@ export interface UserRecord {
 
 export interface ScopeSet {
   holdingEntityIds: string[];
+  directHoldingEntityIds: string[];
   portfolioIds: string[];
 }
 

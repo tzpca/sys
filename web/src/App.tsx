@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, getMe, type AuthUser } from "./api/client";
 import { CommandBar } from "./components/CommandBar";
 import { AdminPage } from "./features/admin/AdminPage";
@@ -122,13 +122,13 @@ export function App() {
           <Routes>
             <Route path="/" element={<OverviewPage />} />
             <Route path="/assets" element={<AssetsPage user={user} />} />
-            <Route path="/assets/:id" element={<AssetDossier user={user} />} />
-            <Route path="/spaces/:id" element={<SpaceDossier user={user} />} />
-            <Route path="/entities/:id" element={<EntityDossier user={user} />} />
+            <Route path="/assets/:id" element={<KeyedAssetDossier user={user} />} />
+            <Route path="/spaces/:id" element={<KeyedSpaceDossier user={user} />} />
+            <Route path="/entities/:id" element={<KeyedEntityDossier user={user} />} />
             <Route path="/parties" element={<PartiesPage user={user} />} />
-            <Route path="/parties/:id" element={<PartyDossier user={user} />} />
+            <Route path="/parties/:id" element={<KeyedPartyDossier user={user} />} />
             <Route path="/agreements" element={<AgreementsPage user={user} />} />
-            <Route path="/agreements/:id" element={<AgreementDossier user={user} />} />
+            <Route path="/agreements/:id" element={<KeyedAgreementDossier user={user} />} />
             <Route path="/ledger" element={<Placeholder title="Ledger" message="Journal Ledger, payments, expenses, and financial reporting arrive in v2 Phase 2." />} />
             <Route path="/operations" element={<Placeholder title="Operations" message="Work orders, inspections, and compliance tracking arrive in v2 Phase 4." />} />
             <Route path="/vault" element={<Placeholder title="Inbox & Vault" message="Triage Inbox, Document Vault, and OCR review queue arrive in v2 Phase 4." />} />
@@ -150,4 +150,25 @@ export function App() {
       />
     </div>
   );
+}
+
+function KeyedAssetDossier({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <AssetDossier key={id} user={user} />;
+}
+function KeyedSpaceDossier({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <SpaceDossier key={id} user={user} />;
+}
+function KeyedEntityDossier({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <EntityDossier key={id} user={user} />;
+}
+function KeyedPartyDossier({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <PartyDossier key={id} user={user} />;
+}
+function KeyedAgreementDossier({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <AgreementDossier key={id} user={user} />;
 }
