@@ -42,6 +42,11 @@ Actions CI for this repository.
 | `tests/e2e/phase2-ac7-map-geometry.spec.ts` | E2E | Attach geometry to a verbal space, edit vertices with persisted areas, and split a polygon while keeping lease and P&L history | `@Test` |
 | `tests/e2e/phase2-ac8-map-status.spec.ts` | E2E | Map zones show text occupancy labels and dash styles; click-through matches Hierarchy, chooser, and vacant detail panel | `@Test` |
 | `tests/e2e/phase2-ac9-map-theme-layout.spec.ts` | E2E | Theme switch restyles map controls, badges, and overlays; first-party source stays DOM-safe; map and Phase 1 views fit 1280×800 and 390×844 | `@Test` |
+| `tests/e2e/document-helpers.ts` | E2E | Shared Playwright helpers for opening `#/documents`, uploading, searching, attaching, scanning, and reading dashboard or API snapshots | `@Test` |
+| `tests/e2e/phase4-ac6-document-vault.spec.ts` | E2E | Documents nav badge, multi-category upload, search and filters, text/image/PDF preview, download headers, attach/detach, and unsupported-upload error text | `@Test` |
+| `tests/e2e/phase4-ac7-ocr-review-confirm.spec.ts` | E2E | Cheque and receipt scans stay pending with unchanged P&L until confirm posts a linked payment and expense; reject leaves records untouched; duplicate confirm returns 409 | `@Test` |
+| `tests/e2e/phase4-ac8-lease-coi-scan.spec.ts` | E2E | COI scan and confirm updates agreement insurer, policy, and expiry metadata and shows the source document on `#/agreements/:id` | `@Test` |
+| `tests/e2e/phase4-ac9-documents-theme-layout.spec.ts` | E2E | Theme switch restyles Vault and Review Queue; `public/js/documents/` stays pure DOM; Vault, Preview, and Review Queue fit 1280×800 and 390×844 | `@Test` |
 
 `npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`.
 
