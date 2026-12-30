@@ -29,9 +29,14 @@ Actions CI for this repository.
 | `tests/unit/phase2-ac4-split-geometry.test.ts` | Unit | Cut-line and explicit polygon splits retire the parent, keep child areas within 1%, preserve history, and keep the verbal split body | `@Code` |
 | `tests/unit/phase2-ac5-map-features.test.ts` | Unit | Map features filter by entity, property, type, and retired flag, report occupancy and agreements, list unmapped spaces, and map config defaults to offline | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for console/page errors, `/api/v1` request checks, labels, overflow, and client-source scanning | `@Test` |
+| `tests/e2e/map-helpers.ts` | E2E | Shared Playwright helpers for opening `#/map`, drawing, attaching, editing, splitting, and stubbing basemap tiles | `@Test` |
 | `tests/e2e/ac11-mvp-flow.spec.ts` | E2E | Full MVP UI flow from entity through split, lease, partial and NSF payments, and expense, then dashboard KPIs, filters, and reminders | `@Test` |
 | `tests/e2e/ac12-hierarchy-agreement.spec.ts` | E2E | Hierarchy tree shows active and retired spaces; space and lease rows open agreement detail that survives reload | `@Test` |
 | `tests/e2e/ac13-theme-a11y-layout.spec.ts` | E2E | Theme switch updates CSS variables without API calls and persists; views fit 1280×800 and 390×844; keyboard, labels, text status, and safe DOM APIs | `@Test` |
+| `tests/e2e/phase2-ac6-map-view.spec.ts` | E2E | Map tab loads self-hosted Leaflet, switches stubbed basemaps, applies filters, and shows mapped plus verbal-only spaces | `@Test` |
+| `tests/e2e/phase2-ac7-map-geometry.spec.ts` | E2E | Attach geometry to a verbal space, edit vertices with persisted areas, and split a polygon while keeping lease and P&L history | `@Test` |
+| `tests/e2e/phase2-ac8-map-status.spec.ts` | E2E | Map zones show text occupancy labels and dash styles; click-through matches Hierarchy, chooser, and vacant detail panel | `@Test` |
+| `tests/e2e/phase2-ac9-map-theme-layout.spec.ts` | E2E | Theme switch restyles map controls, badges, and overlays; first-party source stays DOM-safe; map and Phase 1 views fit 1280×800 and 390×844 | `@Test` |
 
 `npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`.
 
