@@ -181,6 +181,11 @@ export async function reverseEntry(
     "UPDATE payment_allocations SET reversed_by_entry_id = ? WHERE journal_entry_id = ? AND reversed_by_entry_id IS NULL",
     [reversal.id, original.id],
   );
+  await db.run(
+    `UPDATE payment_allocations SET reversed_by_entry_id = ?
+     WHERE reversed_by_entry_id IS NULL AND charge_id IN (SELECT id FROM charges WHERE journal_entry_id = ?)`,
+    [reversal.id, original.id],
+  );
   return reversal;
 }
 

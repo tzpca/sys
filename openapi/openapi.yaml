@@ -559,6 +559,18 @@ paths:
       responses:
         "200":
           description: Chronological activity stream
+  /ledger/books/by-entity/{id}:
+    get:
+      operationId: getLedgerBookByEntity
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Ledger book for a holding entity, or null if unset
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /ledger/books:
     get:
       operationId: listLedgerBooks

@@ -11,6 +11,7 @@ import { assertIsoDate } from "./dates.js";
 import { assertPositiveCents } from "./money-parse.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
+import { entryIsReversed } from "./reversals.js";
 
 export interface ExpenseInput {
   holdingEntityId: string;
@@ -28,17 +29,23 @@ export interface ExpenseInput {
 }
 
 export async function billOpenAmount(db: DbAdapter, expenseId: string): Promise<number> {
-  const expense = await db.get<{ amount_cents: number; payment_status: string }>(
-    "SELECT amount_cents, payment_status FROM expenses WHERE id = ?",
+  const expense = await db.get<{ amount_cents: number; payment_status: string; journal_entry_id: string }>(
+    "SELECT amount_cents, payment_status, journal_entry_id FROM expenses WHERE id = ?",
     [expenseId],
   );
   if (!expense) throw notFound();
+  if (await entryIsReversed(db, expense.journal_entry_id)) return 0;
   if (expense.payment_status === "paid") return 0;
-  const paid = await db.get<{ n: number }>(
-    "SELECT COALESCE(SUM(amount_cents), 0) AS n FROM bill_payments WHERE expense_id = ?",
+  const payments = await db.all<{ amount_cents: number; journal_entry_id: string }>(
+    "SELECT amount_cents, journal_entry_id FROM bill_payments WHERE expense_id = ?",
     [expenseId],
   );
-  return Number(expense.amount_cents) - Number(paid?.n ?? 0);
+  let paid = 0;
+  for (const payment of payments) {
+    if (await entryIsReversed(db, payment.journal_entry_id)) continue;
+    paid += Number(payment.amount_cents);
+  }
+  return Number(expense.amount_cents) - paid;
 }
 
 export async function previewExpense(db: DbAdapter, actor: AuthUser, input: ExpenseInput) {
@@ -195,7 +202,8 @@ export async function payBill(
   return getExpense(db, actor, expenseId);
 }
 
-function mapExpense(row: Record<string, unknown>, openCents: number) {
+async function mapExpense(db: DbAdapter, row: Record<string, unknown>, openCents: number) {
+  const reversed = await entryIsReversed(db, String(row.journal_entry_id));
   const unpaid = row.payment_status === "unpaid";
   return {
     id: row.id,
@@ -210,7 +218,7 @@ function mapExpense(row: Record<string, unknown>, openCents: number) {
     expenseDate: row.expense_date,
     dueDate: row.due_date,
     reference: row.reference,
-    paymentStatus: unpaid && openCents === 0 ? "paid" : row.payment_status,
+    paymentStatus: reversed ? "voided" : unpaid && openCents === 0 ? "paid" : unpaid && openCents > 0 ? "unpaid" : row.payment_status,
     originalStatus: row.payment_status,
     journalEntryId: row.journal_entry_id,
     createdAt: row.created_at,
@@ -248,7 +256,7 @@ export async function listExpenses(
   );
   const items = [];
   for (const row of rows) {
-    items.push(mapExpense(row, await billOpenAmount(db, String(row.id))));
+    items.push(await mapExpense(db, row, await billOpenAmount(db, String(row.id))));
   }
   return pageResult(items, Number(total?.n ?? 0), page);
 }
@@ -258,5 +266,5 @@ export async function getExpense(db: DbAdapter, actor: AuthUser, id: string) {
   const row = await db.get<Record<string, unknown>>("SELECT * FROM expenses WHERE id = ?", [id]);
   if (!row) throw notFound();
   assertEntityVisible(actor, String(row.holding_entity_id));
-  return mapExpense(row, await billOpenAmount(db, id));
+  return mapExpense(db, row, await billOpenAmount(db, id));
 }

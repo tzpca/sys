@@ -7,6 +7,7 @@ import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
 import { canMutate } from "../../format";
 import { EditPartyDrawer } from "../assets/EditDrawers";
+import { PartyFinancialsPanel } from "../ledger/FinancialPanels";
 
 export function PartyDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
@@ -55,7 +56,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
           ))}</ul>
         </div>
       ) : null}
-      {tab === "Financials" ? <p><Link to="/ledger">Open Ledger</Link> for statements, payments, and vendor bills.</p> : null}
+      {tab === "Financials" && id ? <PartyFinancialsPanel partyId={id} /> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditPartyDrawer open={editOpen} party={data} onClose={() => setEditOpen(false)} onSaved={reload} />
     </section>

@@ -167,7 +167,7 @@ export function App() {
             <Route path="/ledger/charges/:id" element={<KeyedCharge />} />
             <Route path="/ledger/expenses/:id" element={<KeyedExpense user={user} />} />
             <Route path="/ledger/accounts/:id" element={<KeyedAccount />} />
-            <Route path="/ledger/bank-accounts/:id" element={<KeyedBank />} />
+            <Route path="/ledger/bank-accounts/:id" element={<KeyedBank user={user} />} />
             <Route path="/ledger/reconciliations/:id" element={<KeyedRecon user={user} />} />
             <Route path="/operations" element={<Placeholder title="Operations" message="Work orders, inspections, and compliance tracking arrive in v2 Phase 4." />} />
             <Route path="/vault" element={<Placeholder title="Inbox & Vault" message="Triage Inbox, Document Vault, and OCR review queue arrive in v2 Phase 4." />} />
@@ -232,9 +232,9 @@ function KeyedAccount() {
   const { id } = useParams();
   return <AccountDossier key={id} />;
 }
-function KeyedBank() {
+function KeyedBank({ user }: { user: AuthUser }) {
   const { id } = useParams();
-  return <BankAccountDossier key={id} />;
+  return <BankAccountDossier key={id} user={user} />;
 }
 function KeyedRecon({ user }: { user: AuthUser }) {
   const { id } = useParams();

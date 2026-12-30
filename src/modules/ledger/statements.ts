@@ -2,7 +2,7 @@ import type { DbAdapter } from "../../db/adapter.js";
 import { badRequest, notFound } from "../../errors.js";
 import { assertEntityVisible, entityFilterSql } from "../../scope.js";
 import type { AuthUser } from "../auth/types.js";
-import { chargeOpenAmount } from "./charges.js";
+import { chargeIsReversed, chargeOpenAmount } from "./charges.js";
 import { daysBetween, todayIso } from "./dates.js";
 import { unappliedCredit } from "./payments.js";
 import { requireLedgerCapability } from "./rbac.js";
@@ -16,6 +16,7 @@ export async function agreementReceivable(db: DbAdapter, agreementId: string, as
   let outstandingCents = 0;
   let overdueCents = 0;
   for (const charge of charges) {
+    if (await chargeIsReversed(db, String(charge.id))) continue;
     chargedCents += Number(charge.amount_cents);
     const open = await chargeOpenAmount(db, String(charge.id));
     outstandingCents += Math.max(0, open);
@@ -181,6 +182,7 @@ export async function agingReport(
   );
   const byAgreement = new Map<string, Record<string, unknown>>();
   for (const charge of charges) {
+    if (await chargeIsReversed(db, String(charge.id))) continue;
     const open = await chargeOpenAmount(db, String(charge.id));
     if (open <= 0) continue;
     const agreementId = String(charge.agreement_id);

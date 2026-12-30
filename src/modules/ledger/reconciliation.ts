@@ -71,9 +71,22 @@ export async function confirmMatch(
     statementLines.push(line);
   }
   const journalLines = [];
+  const bankAccountIds = new Set(statementLines.map((line) => String(line.bank_account_id)));
+  if (bankAccountIds.size !== 1) throw badRequest("Match lines must belong to one bank account");
+  const bankForMatch = await getBankAccount(db, actor, String(statementLines[0].bank_account_id));
   for (const id of input.journalLineIds) {
     const line = await db.get<Record<string, unknown>>("SELECT * FROM journal_lines WHERE id = ?", [id]);
     if (!line) throw notFound("Journal line not found");
+    if (String(line.account_id) !== String(bankForMatch.ledgerAccountId)) {
+      throw badRequest("Journal line is not on this bank account's ledger account");
+    }
+    const entry = await db.get<{ holding_entity_id: string }>(
+      "SELECT holding_entity_id FROM journal_entries WHERE id = ?",
+      [line.entry_id],
+    );
+    if (!entry || entry.holding_entity_id !== String(bankForMatch.holdingEntityId)) {
+      throw badRequest("Journal line belongs to another holding entity");
+    }
     const taken = await db.get(
       "SELECT id FROM reconciliation_matches WHERE journal_line_id = ? AND unmatched_at IS NULL",
       [id],
@@ -151,11 +164,17 @@ export async function unmatch(
   if (!remaining) {
     await db.run("UPDATE bank_statement_lines SET status = 'unmatched' WHERE id = ?", [match.statement_line_id]);
   }
+  const statement = await db.get<{ bank_account_id: string }>(
+    "SELECT bank_account_id FROM bank_statement_lines WHERE id = ?",
+    [match.statement_line_id],
+  );
+  const bank = statement ? await getBankAccount(db, actor, statement.bank_account_id) : null;
   await writeAudit(db, {
     actor,
     action: "ledger.match.unmatch",
     targetType: "reconciliation_match",
     targetId: matchId,
+    holdingEntityId: bank ? String(bank.holdingEntityId) : null,
     category: "financial",
     after: { reason },
     correlationId,
@@ -292,7 +311,7 @@ export async function getReconciliation(db: DbAdapter, actor: AuthUser, id: stri
   if (!row) throw notFound();
   const bank = await getBankAccount(db, actor, String(row.bank_account_id));
   const cleared = await db.all<Record<string, unknown>>(
-    `SELECT s.* FROM bank_statement_lines s
+    `SELECT DISTINCT s.* FROM bank_statement_lines s
      JOIN reconciliation_matches m ON m.statement_line_id = s.id AND m.unmatched_at IS NULL
      WHERE s.bank_account_id = ? AND s.posted_date >= ? AND s.posted_date <= ?`,
     [row.bank_account_id, row.statement_start, row.statement_end],

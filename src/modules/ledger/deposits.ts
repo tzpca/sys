@@ -178,6 +178,13 @@ export async function postSettlement(
   );
   const totals = await settlementTotals(input);
   for (const application of totals.applications) {
+    const charge = await db.get<{ agreement_id: string; holding_entity_id: string }>(
+      "SELECT agreement_id, holding_entity_id FROM charges WHERE id = ?",
+      [application.chargeId],
+    );
+    if (!charge || charge.agreement_id !== input.agreementId) {
+      throw badRequest("Charge belongs to another agreement");
+    }
     const open = await chargeOpenAmount(db, application.chargeId);
     if (application.amountCents > open) throw conflict("Application exceeds the charge open amount", "allocation_exceeded");
     const eventId = newId();

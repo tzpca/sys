@@ -39,11 +39,3 @@ export function requireLedgerCapability(role: Role, capability: LedgerCapability
     throw forbidden("You do not have permission to perform this action");
   }
 }
-
-export function ledgerPermittedActions(role: Role): string[] {
-  const actions: string[] = [];
-  if (hasLedgerCapability(role, "log_payments")) actions.push("Log Payment");
-  if (hasLedgerCapability(role, "post_charges")) actions.push("Post Charge");
-  if (hasLedgerCapability(role, "record_expenses")) actions.push("Record Expense");
-  return actions;
-}

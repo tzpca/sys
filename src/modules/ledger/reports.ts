@@ -158,16 +158,23 @@ export async function noiReport(db: DbAdapter, actor: AuthUser, filters: ReportF
   return { basis: "accrual", from: filters.from, to: filters.to, totalsByCurrency };
 }
 
-function cashFlowCategory(sourceType: string, classification: string): string {
+function cashFlowCategory(sourceType: string, counterpartClassifications: string[]): string {
   if (sourceType.startsWith("deposit_")) return "deposits";
-  if (classification === "capital" || sourceType === "opening_balance") return "investing_capital";
-  if (classification === "financing" || classification === "owner_equity" || classification === "financing_expense") {
+  if (sourceType === "opening_balance" || counterpartClassifications.includes("capital")) return "investing_capital";
+  if (
+    counterpartClassifications.includes("financing") ||
+    counterpartClassifications.includes("owner_equity") ||
+    counterpartClassifications.includes("financing_expense")
+  ) {
     return "financing_owner";
   }
   if (
     sourceType === "payment" || sourceType === "charge" || sourceType === "expense" ||
-    sourceType === "bill_payment" || sourceType === "credit_refund" || classification === "operating_expense" ||
-    classification === "operating_income"
+    sourceType === "bill_payment" || sourceType === "credit_refund" ||
+    counterpartClassifications.includes("operating_expense") ||
+    counterpartClassifications.includes("operating_income") ||
+    counterpartClassifications.includes("receivable") ||
+    counterpartClassifications.includes("payable")
   ) {
     return "operating";
   }
@@ -187,7 +194,13 @@ export async function cashFlowReport(db: DbAdapter, actor: AuthUser, filters: Re
       entryIds: [],
     }));
     const change = Number(line.debit_cents) - Number(line.credit_cents);
-    const category = cashFlowCategory(line.source_type, line.classification);
+    const counterparts = await db.all<{ classification: string }>(
+      `SELECT a.classification FROM journal_lines l
+       JOIN ledger_accounts a ON a.id = l.account_id
+       WHERE l.entry_id = ? AND a.classification != 'cash'`,
+      [line.entry_id],
+    );
+    const category = cashFlowCategory(line.source_type, counterparts.map((row) => row.classification));
     bucket.netChangeCents += change;
     bucket.categories[category] += change;
     if (!bucket.entryIds.includes(line.entry_id)) bucket.entryIds.push(line.entry_id);

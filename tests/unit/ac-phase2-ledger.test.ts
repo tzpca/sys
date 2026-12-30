@@ -30,7 +30,7 @@ describe("AC-1 Phase 2 migration and OpenAPI", () => {
     assert.equal(yaml.openapi, "3.1.0");
     await SwaggerParser.validate(openApiYamlPath());
     for (const path of [
-      "/ledger/books", "/ledger/accounts", "/ledger/entries", "/ledger/charges", "/ledger/payments",
+      "/ledger/books", "/ledger/books/by-entity/{id}", "/ledger/accounts", "/ledger/entries", "/ledger/charges", "/ledger/payments",
       "/ledger/expenses", "/ledger/deposits", "/ledger/bank-accounts", "/ledger/reconciliations",
       "/ledger/reports/profit-and-loss", "/ledger/reports/noi", "/ledger/reports/cash-flow",
       "/ledger/reports/trial-balance", "/ledger/reports/general-ledger", "/ledger/aging",

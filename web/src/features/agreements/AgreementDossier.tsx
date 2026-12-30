@@ -8,6 +8,7 @@ import { DossierHeader } from "../../components/DossierHeader";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { canMutate, formatMoney } from "../../format";
+import { AgreementDepositsPanel, AgreementReceivablesPanel } from "../ledger/FinancialPanels";
 
 export function AgreementDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
@@ -78,8 +79,8 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
           <li key={item.id}>v{item.versionNumber} {item.changeType} · {formatMoney(item.baseRentCents, item.currency)} · {item.effectiveDate}</li>
         ))}</ol>
       ) : null}
-      {tab === "Receivables" ? <p><Link to="/ledger">Open Ledger receivables</Link> for charges, payments, and the tenant statement.</p> : null}
-      {tab === "Deposits" ? <p>Deposit required {formatMoney(version?.depositCents, version?.currency)}. Settlement is recorded from the Ledger and does not move money automatically.</p> : null}
+      {tab === "Receivables" && id ? <AgreementReceivablesPanel agreementId={id} /> : null}
+      {tab === "Deposits" && id ? <AgreementDepositsPanel agreementId={id} /> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <AmendDrawer open={amendOpen} agreement={data} onClose={() => { setAmendOpen(false); reload(); }} />
       <EndDrawer open={endOpen} agreement={data} onClose={() => { setEndOpen(false); reload(); }} />

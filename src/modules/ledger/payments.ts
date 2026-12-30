@@ -12,6 +12,7 @@ import { assertPositiveCents } from "./money-parse.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { requireActiveAccount } from "./accounts.js";
+import { entryIsReversed } from "./reversals.js";
 
 export interface AllocationInput {
   chargeId: string;
@@ -49,8 +50,12 @@ async function defaultCash(db: DbAdapter, bookId: string, cashAccountId?: string
 }
 
 export async function paymentUnallocated(db: DbAdapter, paymentId: string): Promise<number> {
-  const payment = await db.get<{ amount_cents: number }>("SELECT amount_cents FROM payments WHERE id = ?", [paymentId]);
+  const payment = await db.get<{ amount_cents: number; journal_entry_id: string }>(
+    "SELECT amount_cents, journal_entry_id FROM payments WHERE id = ?",
+    [paymentId],
+  );
   if (!payment) throw notFound();
+  if (await entryIsReversed(db, payment.journal_entry_id)) return 0;
   const allocated = await db.get<{ n: number }>(
     `SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payment_allocations
      WHERE source_type = 'payment' AND source_id = ? AND reversed_by_entry_id IS NULL`,
@@ -60,24 +65,31 @@ export async function paymentUnallocated(db: DbAdapter, paymentId: string): Prom
 }
 
 export async function unappliedCredit(db: DbAdapter, agreementId: string): Promise<number> {
-  const payments = await db.all<{ id: string; amount_cents: number }>(
-    "SELECT id, amount_cents FROM payments WHERE agreement_id = ?",
+  const payments = await db.all<{ id: string; amount_cents: number; journal_entry_id: string }>(
+    "SELECT id, amount_cents, journal_entry_id FROM payments WHERE agreement_id = ?",
     [agreementId],
   );
   let leftover = 0;
   for (const payment of payments) {
+    if (await entryIsReversed(db, payment.journal_entry_id)) continue;
     leftover += await paymentUnallocated(db, payment.id);
   }
-  const used = await db.get<{ n: number }>(
-    `SELECT COALESCE(SUM(amount_cents), 0) AS n FROM credit_events WHERE agreement_id = ?`,
+  const events = await db.all<{ amount_cents: number; journal_entry_id: string }>(
+    "SELECT amount_cents, journal_entry_id FROM credit_events WHERE agreement_id = ?",
     [agreementId],
   );
-  return leftover - Number(used?.n ?? 0);
+  let used = 0;
+  for (const event of events) {
+    if (await entryIsReversed(db, event.journal_entry_id)) continue;
+    used += Number(event.amount_cents);
+  }
+  return leftover - used;
 }
 
 async function applyAllocations(
   db: DbAdapter,
   holdingEntityId: string,
+  agreementId: string,
   sourceType: "payment" | "credit" | "deposit",
   sourceId: string,
   allocations: AllocationInput[],
@@ -92,6 +104,7 @@ async function applyAllocations(
       [allocation.chargeId],
     );
     if (!charge || charge.holding_entity_id !== holdingEntityId) throw badRequest("Unknown charge");
+    if (charge.agreement_id !== agreementId) throw badRequest("Charge belongs to another agreement");
     const open = await chargeOpenAmount(db, allocation.chargeId);
     if (allocation.amountCents > open) {
       throw conflict("Allocation exceeds the charge open amount", "allocation_exceeded");
@@ -194,7 +207,7 @@ export async function postPayment(
       paymentDate, input.method, input.reference ?? null, cash.id, entry.id, nowIso(),
     ],
   );
-  await applyAllocations(db, agreement.holding_entity_id, "payment", paymentId, allocations, entry.id, input.amountCents);
+  await applyAllocations(db, agreement.holding_entity_id, input.agreementId, "payment", paymentId, allocations, entry.id, input.amountCents);
   return getPayment(db, actor, paymentId);
 }
 
@@ -234,7 +247,7 @@ export async function allocatePayment(
     },
     correlationId,
   );
-  await applyAllocations(db, String(payment.holdingEntityId), "payment", paymentId, allocations, entry.id, available);
+  await applyAllocations(db, String(payment.holdingEntityId), String(payment.agreementId), "payment", paymentId, allocations, entry.id, available);
   return getPayment(db, actor, paymentId);
 }
 
@@ -279,7 +292,7 @@ export async function allocateCredit(
      VALUES (?, ?, ?, 'allocation', ?, ?, ?)`,
     [eventId, agreement.holding_entity_id, input.agreementId, total, entry.id, nowIso()],
   );
-  await applyAllocations(db, agreement.holding_entity_id, "credit", eventId, input.allocations, entry.id, total);
+  await applyAllocations(db, agreement.holding_entity_id, input.agreementId, "credit", eventId, input.allocations, entry.id, total);
   return { id: eventId, amountCents: total, journalEntryId: entry.id };
 }
 

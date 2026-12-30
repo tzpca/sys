@@ -167,6 +167,7 @@ export async function previewImport(
     [bankAccountId, fileSha256],
   );
   const rows = [];
+  const seenFingerprints = new Set<string>();
   for (let i = 1; i < table.length; i += 1) {
     const raw = table[i];
     const errors: string[] = [];
@@ -190,8 +191,11 @@ export async function previewImport(
     }
     const reference = refIdx >= 0 ? (raw[refIdx] ?? "").trim() : "";
     const fp = date ? fingerprint(date, amountCents, description, reference) : "";
+    const duplicateInFile = Boolean(fp && seenFingerprints.has(fp));
+    if (fp) seenFingerprints.add(fp);
     const duplicate =
       Boolean(priorFile) ||
+      duplicateInFile ||
       (fp
         ? Boolean(await db.get("SELECT id FROM bank_statement_lines WHERE bank_account_id = ? AND fingerprint = ?", [bankAccountId, fp]))
         : false);

@@ -28,6 +28,12 @@ function mapBook(row: Record<string, unknown>): LedgerBook {
   };
 }
 
+export async function getBookForActor(db: DbAdapter, actor: AuthUser, holdingEntityId: string) {
+  requireLedgerCapability(actor.role, "ledger_view");
+  assertEntityVisible(actor, holdingEntityId);
+  return { book: (await getBookByEntity(db, holdingEntityId)) ?? null };
+}
+
 export async function getBookByEntity(db: DbAdapter, holdingEntityId: string): Promise<LedgerBook | undefined> {
   const row = await db.get<Record<string, unknown>>(
     "SELECT * FROM ledger_books WHERE holding_entity_id = ?",

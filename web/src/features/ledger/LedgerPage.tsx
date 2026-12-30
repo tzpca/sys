@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { formatMoney } from "../../format";
-import { canClosePeriod, canFullPost, canLogPayments, canPostCharges, canReconcile, canRecordExpenses, canSetupLedger } from "./permissions";
-import { LogPaymentDrawer, PostChargeDrawer, RecordExpenseDrawer, SetupLedgerDrawer } from "./LedgerWorkflows";
+import {
+  canClosePeriod, canFullPost, canLogPayments, canManageDeposits, canPostCharges,
+  canReconcile, canRecordExpenses, canRefundCredits, canReopen, canSetupLedger,
+} from "./permissions";
+import {
+  BankAccountDrawer, CreditDrawer, CsvImportDrawer, DepositReceiptDrawer, LogPaymentDrawer,
+  ManualEntryDrawer, OpeningBalanceDrawer, PostChargeDrawer, ReasonActionDrawer, RecordExpenseDrawer,
+  SetupLedgerDrawer, SettlementDrawer,
+} from "./LedgerWorkflows";
 
 const TABS = [
   "Journal", "Chart of Accounts", "Receivables", "Aging", "Expenses & Payables",
@@ -12,6 +19,7 @@ const TABS = [
 ] as const;
 
 export function LedgerPage({ user }: { user: AuthUser }) {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Journal");
   const [entities, setEntities] = useState<Array<{ id: string; legalName: string }>>([]);
   const [entityId, setEntityId] = useState("");
@@ -24,11 +32,21 @@ export function LedgerPage({ user }: { user: AuthUser }) {
   const [banks, setBanks] = useState<any[]>([]);
   const [recons, setRecons] = useState<any[]>([]);
   const [periods, setPeriods] = useState<any[]>([]);
+  const [deposits, setDeposits] = useState<any>(null);
   const [report, setReport] = useState<any>(null);
+  const [glAccountId, setGlAccountId] = useState("");
   const [setupOpen, setSetupOpen] = useState(false);
   const [chargeOpen, setChargeOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [settleOpen, setSettleOpen] = useState(false);
+  const [creditMode, setCreditMode] = useState<"allocate" | "refund" | null>(null);
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [openingOpen, setOpeningOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [periodAction, setPeriodAction] = useState<{ id: string; kind: "close" | "reopen" } | null>(null);
   const [agreementId, setAgreementId] = useState("");
   const [partyId, setPartyId] = useState("");
   const [agreements, setAgreements] = useState<any[]>([]);
@@ -36,7 +54,9 @@ export function LedgerPage({ user }: { user: AuthUser }) {
   async function reload() {
     const entityQuery = entityId ? `&holdingEntityId=${entityId}` : "";
     setEntries((await api.get<Page<any>>(`/api/v1/ledger/entries?limit=200${entityQuery}`)).items);
-    setAccounts((await api.get<Page<any>>(`/api/v1/ledger/accounts?limit=200${entityQuery}`)).items);
+    const accountPage = await api.get<Page<any>>(`/api/v1/ledger/accounts?limit=200${entityQuery}`);
+    setAccounts(accountPage.items);
+    if (!glAccountId && accountPage.items[0]) setGlAccountId(accountPage.items[0].id);
     setCharges((await api.get<Page<any>>(`/api/v1/ledger/charges?limit=200${entityQuery}`)).items);
     setPayments((await api.get<Page<any>>(`/api/v1/ledger/payments?limit=200${entityQuery}`)).items);
     setAging((await api.get<{ items: any[] }>(`/api/v1/ledger/aging${entityId ? `?holdingEntityId=${entityId}` : ""}`)).items);
@@ -44,6 +64,9 @@ export function LedgerPage({ user }: { user: AuthUser }) {
     setBanks((await api.get<Page<any>>(`/api/v1/ledger/bank-accounts?limit=200${entityQuery}`)).items);
     setRecons((await api.get<Page<any>>("/api/v1/ledger/reconciliations?limit=200")).items);
     setPeriods((await api.get<Page<any>>(`/api/v1/ledger/periods?limit=200${entityQuery}`)).items);
+    if (agreementId) {
+      setDeposits(await api.get(`/api/v1/ledger/deposits?agreementId=${agreementId}`).catch(() => null));
+    }
   }
 
   useEffect(() => {
@@ -60,7 +83,7 @@ export function LedgerPage({ user }: { user: AuthUser }) {
     });
   }, []);
 
-  useEffect(() => { reload().catch(() => undefined); }, [entityId]);
+  useEffect(() => { reload().catch(() => undefined); }, [entityId, agreementId]);
 
   return (
     <section className="stack">
@@ -84,6 +107,8 @@ export function LedgerPage({ user }: { user: AuthUser }) {
         {canPostCharges(user.role) ? <button type="button" onClick={() => setChargeOpen(true)}>Post Charge</button> : null}
         {canLogPayments(user.role) ? <button type="button" onClick={() => setPayOpen(true)}>Log Payment</button> : null}
         {canRecordExpenses(user.role) ? <button type="button" onClick={() => setExpenseOpen(true)}>Record Expense</button> : null}
+        {canFullPost(user.role) ? <button type="button" onClick={() => setOpeningOpen(true)}>Opening balances</button> : null}
+        {canFullPost(user.role) ? <button type="button" onClick={() => setManualOpen(true)}>Manual entry</button> : null}
       </div>
       <div className="tabs">
         {TABS.map((item) => (
@@ -116,6 +141,10 @@ export function LedgerPage({ user }: { user: AuthUser }) {
       ) : null}
       {tab === "Receivables" ? (
         <div className="stack">
+          <div className="row">
+            {canLogPayments(user.role) ? <button type="button" onClick={() => setCreditMode("allocate")}>Allocate credit</button> : null}
+            {canRefundCredits(user.role) ? <button type="button" onClick={() => setCreditMode("refund")}>Refund credit</button> : null}
+          </div>
           <h2>Charges (money owed)</h2>
           <DataTable
             columns={[{ key: "id", label: "Charge" }, { key: "type", label: "Type" }, { key: "amount", label: "Amount" }, { key: "status", label: "Status" }]}
@@ -159,7 +188,16 @@ export function LedgerPage({ user }: { user: AuthUser }) {
           }))}
         />
       ) : null}
-      {tab === "Security Deposits" ? <p>Open an Agreement dossier to review deposit required, held, and settlement history.</p> : null}
+      {tab === "Security Deposits" ? (
+        <div className="stack">
+          <p>Required {deposits?.requiredCents ?? "—"} · held {deposits?.heldCents ?? "—"}</p>
+          <ul>{deposits?.history?.map((event: any) => (
+            <li key={event.id}>{event.eventType} {event.amountCents} {event.reason ?? ""}</li>
+          ))}</ul>
+          {canManageDeposits(user.role) ? <button type="button" onClick={() => setDepositOpen(true)}>Receive deposit</button> : null}
+          {canManageDeposits(user.role) ? <button type="button" onClick={() => setSettleOpen(true)}>Settle deposit</button> : null}
+        </div>
+      ) : null}
       {tab === "Bank Reconciliation" ? (
         <div className="stack">
           <DataTable
@@ -176,41 +214,80 @@ export function LedgerPage({ user }: { user: AuthUser }) {
               status: recon.status,
             }))}
           />
-          {canReconcile(user.role) ? <BankTools entityId={entityId} banks={banks} onDone={reload} /> : null}
+          {canReconcile(user.role) ? <button type="button" onClick={() => setBankOpen(true)}>Add bank account</button> : null}
+          {canReconcile(user.role) && banks[0] ? <button type="button" onClick={() => setCsvOpen(true)}>Import CSV</button> : null}
         </div>
       ) : null}
-      {tab === "Reports" ? <ReportsPanel entityId={entityId} report={report} setReport={setReport} /> : null}
+      {tab === "Reports" ? (
+        <ReportsPanel
+          entityId={entityId}
+          report={report}
+          setReport={setReport}
+          accounts={accounts}
+          glAccountId={glAccountId}
+          setGlAccountId={setGlAccountId}
+        />
+      ) : null}
       {tab === "Periods" ? (
-        <div className="stack">
-          <DataTable
-            columns={[{ key: "range", label: "Period" }, { key: "status", label: "Status" }, { key: "actions", label: "Actions" }]}
-            rows={periods.map((period) => ({
-              range: `${period.startDate} → ${period.endDate}`,
-              status: period.status,
-              actions: (
-                <span className="row">
-                  {canClosePeriod(user.role) && period.status === "open" ? (
-                    <button type="button" onClick={async () => { await api.postFinancial(`/api/v1/ledger/periods/${period.id}/close`, {}); reload(); }}>Close</button>
-                  ) : null}
-                  {user.role === "owner_admin" && period.status === "closed" ? (
-                    <button type="button" onClick={async () => { await api.postFinancial(`/api/v1/ledger/periods/${period.id}/reopen`, { reason: "Owner reopen" }); reload(); }}>Reopen</button>
-                  ) : null}
-                </span>
-              ),
-            }))}
-          />
-        </div>
+        <DataTable
+          columns={[{ key: "range", label: "Period" }, { key: "status", label: "Status" }, { key: "actions", label: "Actions" }]}
+          rows={periods.map((period) => ({
+            range: `${period.startDate} → ${period.endDate}`,
+            status: period.status,
+            actions: (
+              <span className="row">
+                {canClosePeriod(user.role) && period.status === "open" ? (
+                  <button type="button" onClick={() => setPeriodAction({ id: period.id, kind: "close" })}>Close</button>
+                ) : null}
+                {canReopen(user.role) && period.status === "closed" ? (
+                  <button type="button" onClick={() => setPeriodAction({ id: period.id, kind: "reopen" })}>Reopen</button>
+                ) : null}
+              </span>
+            ),
+          }))}
+        />
       ) : null}
       <SetupLedgerDrawer open={setupOpen} entityId={entityId} onClose={() => setSetupOpen(false)} onSaved={reload} />
-      <PostChargeDrawer open={chargeOpen} agreementId={agreementId} onClose={() => setChargeOpen(false)} onSaved={() => reload()} />
-      <LogPaymentDrawer open={payOpen} agreementId={agreementId} partyId={partyId} onClose={() => setPayOpen(false)} onSaved={() => reload()} />
-      <RecordExpenseDrawer open={expenseOpen} entityId={entityId} onClose={() => setExpenseOpen(false)} onSaved={() => reload()} />
-      {canFullPost(user.role) ? null : null}
+      <PostChargeDrawer open={chargeOpen} agreementId={agreementId} onClose={() => setChargeOpen(false)} onSaved={(id) => navigate(`/ledger/charges/${id}`)} />
+      <LogPaymentDrawer open={payOpen} agreementId={agreementId} partyId={partyId} onClose={() => setPayOpen(false)} onSaved={(id) => navigate(`/ledger/payments/${id}`)} />
+      <RecordExpenseDrawer open={expenseOpen} entityId={entityId} onClose={() => setExpenseOpen(false)} onSaved={(id) => navigate(`/ledger/expenses/${id}`)} />
+      <SettlementDrawer open={settleOpen} agreementId={agreementId} onClose={() => setSettleOpen(false)} onSaved={reload} />
+      <CreditDrawer open={creditMode !== null} agreementId={agreementId} mode={creditMode ?? "allocate"} onClose={() => setCreditMode(null)} onSaved={reload} />
+      <DepositReceiptDrawer open={depositOpen} agreementId={agreementId} onClose={() => setDepositOpen(false)} onSaved={reload} />
+      <OpeningBalanceDrawer open={openingOpen} entityId={entityId} onClose={() => setOpeningOpen(false)} onSaved={(id) => navigate(`/ledger/entries/${id}`)} />
+      <ManualEntryDrawer open={manualOpen} entityId={entityId} onClose={() => setManualOpen(false)} onSaved={(id) => navigate(`/ledger/entries/${id}`)} />
+      <BankAccountDrawer open={bankOpen} entityId={entityId} onClose={() => setBankOpen(false)} onSaved={reload} />
+      <CsvImportDrawer open={csvOpen} bankAccountId={banks[0]?.id ?? ""} onClose={() => setCsvOpen(false)} onSaved={reload} />
+      <ReasonActionDrawer
+        open={periodAction !== null}
+        title={periodAction?.kind === "reopen" ? "Reopen period" : "Close period"}
+        confirmLabel={periodAction?.kind === "reopen" ? "Reopen" : "Close"}
+        requireReason={periodAction?.kind === "reopen"}
+        onClose={() => setPeriodAction(null)}
+        onConfirm={async (reason) => {
+          if (!periodAction) return;
+          if (periodAction.kind === "close") {
+            await api.postFinancial(`/api/v1/ledger/periods/${periodAction.id}/close`, {});
+          } else {
+            await api.postFinancial(`/api/v1/ledger/periods/${periodAction.id}/reopen`, { reason });
+          }
+          await reload();
+        }}
+      />
     </section>
   );
 }
 
-function ReportsPanel({ entityId, report, setReport }: { entityId: string; report: any; setReport: (value: any) => void }) {
+function ReportsPanel({
+  entityId, report, setReport, accounts, glAccountId, setGlAccountId,
+}: {
+  entityId: string;
+  report: any;
+  setReport: (value: any) => void;
+  accounts: any[];
+  glAccountId: string;
+  setGlAccountId: (id: string) => void;
+}) {
   const from = `${new Date().getFullYear()}-01-01`;
   const to = new Date().toISOString().slice(0, 10);
   const qs = `from=${from}&to=${to}${entityId ? `&holdingEntityId=${entityId}` : ""}`;
@@ -221,50 +298,47 @@ function ReportsPanel({ entityId, report, setReport }: { entityId: string; repor
         <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/noi?${qs}`))}>NOI</button>
         <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/cash-flow?${qs}`))}>Cash flow</button>
         <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/trial-balance?asOf=${to}${entityId ? `&holdingEntityId=${entityId}` : ""}`))}>Trial balance</button>
+        <label>General ledger account
+          <select value={glAccountId} onChange={(e) => setGlAccountId(e.target.value)}>
+            {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/general-ledger?accountId=${glAccountId}&from=${from}&to=${to}`))}>General ledger</button>
       </div>
-      {report ? (
-        <div>
-          {Object.entries(report.totalsByCurrency ?? {}).map(([currency, totals]: any) => (
-            <div key={currency}>
-              <h2>{currency}</h2>
-              <pre>{JSON.stringify(totals, null, 2)}</pre>
-              {(totals.entryIds ?? []).map((id: string) => <div key={id}><Link to={`/ledger/entries/${id}`}>Journal entry</Link></div>)}
-            </div>
-          ))}
-        </div>
-      ) : <p>Select a report to view derived totals.</p>}
-    </div>
-  );
-}
-
-function BankTools({ entityId, banks, onDone }: { entityId: string; banks: any[]; onDone: () => void }) {
-  const [csv, setCsv] = useState("date,description,amount,reference\n2026-01-15,Sample deposit,100.00,REF-1");
-  const [preview, setPreview] = useState<any>(null);
-  const bankId = banks[0]?.id;
-  return (
-    <div className="stack">
-      <button type="button" onClick={async () => {
-        const accounts = await api.get<Page<any>>(`/api/v1/ledger/accounts?holdingEntityId=${entityId}&limit=200`);
-        const cash = accounts.items.find((item) => item.systemKey === "cash_operating") ?? accounts.items.find((item) => item.classification === "cash");
-        if (!cash) return;
-        await api.postFinancial("/api/v1/ledger/bank-accounts", { holdingEntityId: entityId, name: "Operating Bank", ledgerAccountId: cash.id, last4: "0000" });
-        onDone();
-      }}>Add bank account</button>
-      {bankId ? (
-        <>
-          <label>CSV<textarea value={csv} onChange={(e) => setCsv(e.target.value)} /></label>
-          <button type="button" onClick={async () => setPreview(await api.post(`/api/v1/ledger/bank-accounts/${bankId}/imports/preview`, {
-            csvText: csv, mapping: { date: "date", description: "description", amount: "amount", reference: "reference" },
-          }))}>Preview import</button>
-          {preview ? <p>{preview.rows?.length ?? 0} rows previewed.</p> : null}
-          <button type="button" onClick={async () => {
-            await api.postFinancial(`/api/v1/ledger/bank-accounts/${bankId}/imports`, {
-              csvText: csv, mapping: { date: "date", description: "description", amount: "amount", reference: "reference" },
-            });
-            onDone();
-          }}>Commit import</button>
-        </>
+      {report?.items ? (
+        <DataTable
+          columns={[{ key: "date", label: "Date" }, { key: "entry", label: "Entry" }, { key: "debit", label: "Debit" }, { key: "credit", label: "Credit" }, { key: "balance", label: "Balance" }]}
+          rows={report.items.map((item: any) => ({
+            date: item.postingDate,
+            entry: <Link to={`/ledger/entries/${item.entryId}`}>{item.entryId}</Link>,
+            debit: item.debitCents,
+            credit: item.creditCents,
+            balance: item.runningBalanceCents,
+          }))}
+        />
       ) : null}
+      {report?.totalsByCurrency ? Object.entries(report.totalsByCurrency).map(([currency, totals]: any) => (
+        <div key={currency} className="stack">
+          <h2>{currency}</h2>
+          <DataTable
+            columns={[{ key: "metric", label: "Metric" }, { key: "amount", label: "Amount" }]}
+            rows={Object.entries(totals)
+              .filter(([, value]) => typeof value === "number")
+              .map(([metric, value]) => ({ metric, amount: formatMoney(Number(value), currency) }))}
+          />
+          {totals.accounts ? (
+            <DataTable
+              columns={[{ key: "code", label: "Account" }, { key: "debit", label: "Debit" }, { key: "credit", label: "Credit" }]}
+              rows={totals.accounts.map((account: any) => ({
+                code: `${account.code} ${account.name}`,
+                debit: formatMoney(account.debitCents, currency),
+                credit: formatMoney(account.creditCents, currency),
+              }))}
+            />
+          ) : null}
+          {(totals.entryIds ?? []).map((id: string) => <div key={id}><Link to={`/ledger/entries/${id}`}>Journal entry</Link></div>)}
+        </div>
+      )) : (!report?.items ? <p>Select a report to view derived totals.</p> : null)}
     </div>
   );
 }

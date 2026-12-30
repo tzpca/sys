@@ -5,7 +5,7 @@ import { parsePage } from "../../http.js";
 import type { AuthUser } from "../auth/types.js";
 import { createAccount, getAccount, listAccounts, patchAccount } from "./accounts.js";
 import { createBankAccount, commitImport, getBankAccount, listBankAccounts, listStatementLines, previewImport } from "./banking.js";
-import { getBookByEntity, listBooks, setupBook } from "./books.js";
+import { getBookForActor, listBooks, setupBook } from "./books.js";
 import { getCharge, listCharges, postCharge, previewCharge } from "./charges.js";
 import { depositSummary, postSettlement, previewSettlement, receiveDeposit } from "./deposits.js";
 import { getExpense, listExpenses, payBill, postExpense, previewBillPayment, previewExpense } from "./expenses.js";
@@ -353,6 +353,6 @@ export async function registerLedgerRoutes(app: FastifyInstance, db: DbAdapter):
 
   app.get("/api/v1/ledger/books/by-entity/:id", async (request) => {
     const id = (request.params as { id: string }).id;
-    return { book: (await getBookByEntity(db, id)) ?? null };
+    return getBookForActor(db, actor(request), id);
   });
 }

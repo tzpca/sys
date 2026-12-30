@@ -33,6 +33,7 @@ const TEMPLATES: Array<[RegExp, string]> = [
   [/^\/agreements\/[^/]+\/amend$/, "/agreements/{id}/amend"],
   [/^\/agreements\/[^/]+\/terminate$/, "/agreements/{id}/terminate"],
   [/^\/agreements\/[^/]+$/, "/agreements/{id}"],
+  [/^\/ledger\/books\/by-entity\/[^/]+$/, "/ledger/books/by-entity/{id}"],
   [/^\/ledger\/accounts\/[^/]+$/, "/ledger/accounts/{id}"],
   [/^\/ledger\/periods\/[^/]+\/close-checklist$/, "/ledger/periods/{id}/close-checklist"],
   [/^\/ledger\/periods\/[^/]+\/close$/, "/ledger/periods/{id}/close"],
@@ -84,6 +85,7 @@ function pathParams(url: string): Record<string, string> {
     return { id: parts[1] };
   }
   if (parts[0] === "ledger") {
+    if (parts[1] === "books" && parts[2] === "by-entity" && parts[3]) return { id: parts[3] };
     if (parts[1] === "accounts" && parts[2]) return { id: parts[2] };
     if (parts[1] === "periods" && parts[2]) return { id: parts[2] };
     if (parts[1] === "entries" && parts[2] && parts[2] !== "preview") return { id: parts[2] };

@@ -11,6 +11,8 @@ import { assertIsoDate, wholeYearsElapsed } from "./dates.js";
 import { applyPercentBps, assertPositiveCents } from "./money-parse.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
+import { entryIsReversed } from "./reversals.js";
+import { writeAudit } from "../audit/service.js";
 
 export interface ChargePreviewInput {
   agreementId: string;
@@ -177,15 +179,36 @@ export async function postCharge(
       input.dueDate, input.description ?? null, input.overrideReason ?? null, journalEntryId, nowIso(),
     ],
   );
+  if (input.chargeType === "deposit_due") {
+    await writeAudit(db, {
+      actor,
+      action: "ledger.charge.deposit_due",
+      targetType: "charge",
+      targetId: chargeId,
+      holdingEntityId,
+      category: "financial",
+      after: { agreementId: input.agreementId, amountCents, chargeType: "deposit_due" },
+      correlationId,
+    });
+  }
   return getCharge(db, actor, chargeId);
 }
 
+export async function chargeIsReversed(db: DbAdapter, chargeId: string): Promise<boolean> {
+  const charge = await db.get<{ journal_entry_id: string | null }>(
+    "SELECT journal_entry_id FROM charges WHERE id = ?",
+    [chargeId],
+  );
+  return entryIsReversed(db, charge?.journal_entry_id);
+}
+
 export async function chargeOpenAmount(db: DbAdapter, chargeId: string): Promise<number> {
-  const charge = await db.get<{ amount_cents: number; charge_type: string }>(
-    "SELECT amount_cents, charge_type FROM charges WHERE id = ?",
+  const charge = await db.get<{ amount_cents: number; charge_type: string; journal_entry_id: string | null }>(
+    "SELECT amount_cents, charge_type, journal_entry_id FROM charges WHERE id = ?",
     [chargeId],
   );
   if (!charge || charge.charge_type === "deposit_due") return 0;
+  if (await entryIsReversed(db, charge.journal_entry_id)) return 0;
   const allocated = await db.get<{ n: number }>(
     `SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payment_allocations
      WHERE charge_id = ? AND reversed_by_entry_id IS NULL`,
@@ -194,13 +217,14 @@ export async function chargeOpenAmount(db: DbAdapter, chargeId: string): Promise
   return Number(charge.amount_cents) - Number(allocated?.n ?? 0);
 }
 
-export async function chargeStatus(db: DbAdapter, chargeId: string): Promise<"open" | "partially_paid" | "paid" | "informational"> {
+export async function chargeStatus(db: DbAdapter, chargeId: string): Promise<"open" | "partially_paid" | "paid" | "informational" | "reversed"> {
   const charge = await db.get<{ amount_cents: number; charge_type: string }>(
     "SELECT amount_cents, charge_type FROM charges WHERE id = ?",
     [chargeId],
   );
   if (!charge) throw notFound();
   if (charge.charge_type === "deposit_due") return "informational";
+  if (await chargeIsReversed(db, chargeId)) return "reversed";
   const open = await chargeOpenAmount(db, chargeId);
   if (open <= 0) return "paid";
   if (open < Number(charge.amount_cents)) return "partially_paid";
