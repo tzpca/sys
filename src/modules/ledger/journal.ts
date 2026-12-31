@@ -9,6 +9,7 @@ import { postJournalEntry, loadEntry, validatePosting, type JournalLineInput } f
 import { requireLedgerCapability } from "./rbac.js";
 import { utcToday } from "../atlas/dates.js";
 import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
+import { addCents } from "../../money.js";
 
 export interface EntryFilters {
   holdingEntityId?: string;
@@ -348,8 +349,8 @@ async function buildOpeningLines(
     const creditCents = Number(balance.creditCents ?? 0);
     if (debitCents === 0 && creditCents === 0) continue;
     lines.push({ accountId: String(account.id), debitCents, creditCents });
-    debit += debitCents;
-    credit += creditCents;
+    debit = addCents(debit, debitCents);
+    credit = addCents(credit, creditCents);
   }
   const equity = await systemAccount(db, book.id, "opening_balance_equity");
   if (debit > credit) {

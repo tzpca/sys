@@ -9,6 +9,7 @@ import type { AuthUser } from "../auth/types.js";
 import { postExpense, type ExpenseInput } from "../ledger/expenses.js";
 import { entryIsReversed } from "../ledger/reversals.js";
 import { requireOperationsView, requireOperationsWrite, requireWorkOrderExpense } from "./rbac.js";
+import { addCents } from "../../money.js";
 
 const TRANSITIONS: Record<string, string[]> = {
   open: ["in_progress", "on_hold", "cancelled"],
@@ -33,7 +34,7 @@ async function actualCost(db: DbAdapter, workOrderId: string): Promise<number> {
     );
     if (!expense) continue;
     if (await entryIsReversed(db, expense.journal_entry_id)) continue;
-    total += Number(expense.amount_cents);
+    total = addCents(total, Number(expense.amount_cents));
   }
   return total;
 }

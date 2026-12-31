@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ADMIN_PASSWORD, bootstrapAdmin, createTestApp, json } from "./helpers.js";
+import { ADMIN_PASSWORD, bootstrapAdmin, createTestApp, json, tableColumns } from "./helpers.js";
 
 describe("AC-2 Auth and secure bootstrap", () => {
   it("bootstraps the first owner_admin, hashes with Argon2id, and manages sessions", async () => {
@@ -17,7 +17,7 @@ describe("AC-2 Auth and secure bootstrap", () => {
     const hash = await db.get<{ password_hash: string }>("SELECT password_hash FROM users LIMIT 1");
     assert.match(String(hash?.password_hash), /^\$argon2id\$/);
 
-    const columns = await db.all<{ name: string }>("PRAGMA table_info(users)");
+    const columns = await tableColumns(db, "users");
     const names = columns.map((column) => column.name);
     assert.ok(names.includes("mfa_enabled"));
     assert.ok(names.includes("mfa_secret_encrypted"));

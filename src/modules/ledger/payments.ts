@@ -8,7 +8,8 @@ import { ensureBook, requireBook, systemAccount } from "./books.js";
 import { chargeOpenAmount } from "./charges.js";
 import { PAYMENT_METHODS } from "./defaults.js";
 import { assertIsoDate } from "./dates.js";
-import { assertPositiveCents } from "./money-parse.js";
+import { assertPositiveCents, sumCents } from "./money-parse.js";
+import { addCents } from "../../money.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { requireActiveAccount } from "./accounts.js";
@@ -123,7 +124,7 @@ async function applyAllocations(
     if (allocation.amountCents > open) {
       throw conflict("Allocation exceeds the charge open amount", "allocation_exceeded");
     }
-    total += allocation.amountCents;
+    total = addCents(total, allocation.amountCents);
     await db.run(
       `INSERT INTO payment_allocations (
         id, holding_entity_id, source_type, source_id, charge_id, amount_cents, journal_entry_id, reversed_by_entry_id, created_at
@@ -236,7 +237,7 @@ export async function allocatePayment(
   requireLedgerCapability(actor.role, "log_payments");
   const payment = await getPayment(db, actor, paymentId);
   const available = await paymentUnallocated(db, paymentId);
-  const total = allocations.reduce((sum, item) => sum + item.amountCents, 0);
+  const total = sumCents(allocations.map((item) => item.amountCents));
   if (total > available) throw conflict("Allocation exceeds the unallocated payment amount", "allocation_exceeded");
   const book = await requireBook(db, String(payment.holdingEntityId));
   const ar = await systemAccount(db, book.id, "accounts_receivable");
@@ -276,7 +277,7 @@ export async function allocateCredit(
   const agreement = await agreementEntity(db, input.agreementId);
   assertEntityVisible(actor, agreement.holding_entity_id);
   const available = await unappliedCredit(db, input.agreementId);
-  const total = input.allocations.reduce((sum, item) => sum + item.amountCents, 0);
+  const total = sumCents(input.allocations.map((item) => item.amountCents));
   if (total > available) throw conflict("Allocation exceeds unapplied credits", "allocation_exceeded");
   const book = await requireBook(db, agreement.holding_entity_id);
   const ar = await systemAccount(db, book.id, "accounts_receivable");

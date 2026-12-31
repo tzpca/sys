@@ -11,6 +11,7 @@ import { assetAreaSqFt, assetDisplayOccupancy, displayOccupancy, rollupAreaSqFt 
 import { agreementReceivable } from "../ledger/statements.js";
 import { hasLedgerCapability } from "../ledger/rbac.js";
 import { getParty } from "../parties/service.js";
+import { addCents } from "../../money.js";
 
 const TENANT_ROLES = new Set(["occupant", "co_tenant"]);
 
@@ -52,9 +53,9 @@ function addMoney(
   rec: { chargedCents: number; paidCents: number; outstandingCents: number },
 ) {
   financials[currency] ??= moneyBucket();
-  financials[currency].chargesCents += rec.chargedCents;
-  financials[currency].collectionsCents += rec.paidCents;
-  financials[currency].outstandingCents += rec.outstandingCents;
+  financials[currency].chargesCents = addCents(financials[currency].chargesCents, rec.chargedCents);
+  financials[currency].collectionsCents = addCents(financials[currency].collectionsCents, rec.paidCents);
+  financials[currency].outstandingCents = addCents(financials[currency].outstandingCents, rec.outstandingCents);
 }
 
 function finishFinancials(financials: Record<string, ReturnType<typeof moneyBucket>>) {
@@ -146,7 +147,7 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
       for (const party of parties) {
         if (TENANT_ROLES.has(party.role)) tenants.set(party.id, { id: party.id, displayName: party.display_name });
       }
-      monthlyRent[row.currency] = (monthlyRent[row.currency] ?? 0) + (row.rentCents ?? 0);
+      monthlyRent[row.currency] = addCents(monthlyRent[row.currency] ?? 0, row.rentCents ?? 0);
     }
     if (hasLedgerCapability(actor.role, "ledger_view")) {
       addMoney(financials, row.currency, await agreementMoney(db, String(agreement.id), asOf));
@@ -157,7 +158,7 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
     for (const expense of expenses) {
       const currency = String(expense.currency ?? asset.currency);
       financials[currency] ??= moneyBucket();
-      financials[currency].expensesCents += Number(expense.amount_cents);
+      financials[currency].expensesCents = addCents(financials[currency].expensesCents, Number(expense.amount_cents));
     }
     finishFinancials(financials);
   }
@@ -289,7 +290,7 @@ export async function spaceSummary(db: DbAdapter, actor: AuthUser, spaceId: stri
     for (const expense of expenses) {
       const currency = String(expense.currency ?? asset?.currency ?? "CAD");
       financials[currency] ??= moneyBucket();
-      financials[currency].expensesCents += Number(expense.amount_cents);
+      financials[currency].expensesCents = addCents(financials[currency].expensesCents, Number(expense.amount_cents));
     }
     finishFinancials(financials);
   }
@@ -360,7 +361,7 @@ export async function partySummary(db: DbAdapter, actor: AuthUser, partyId: stri
       }
       if (hasLedgerCapability(actor.role, "ledger_view")) {
         const rec = await agreementMoney(db, String(agreement.id), asOf);
-        balances[row.currency] = (balances[row.currency] ?? 0) + rec.outstandingCents;
+        balances[row.currency] = addCents(balances[row.currency] ?? 0, rec.outstandingCents);
       }
     } else {
       historical.push(row);

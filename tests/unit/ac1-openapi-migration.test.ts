@@ -5,7 +5,7 @@ import SwaggerParser from "@apidevtools/swagger-parser";
 import { parse as parseYaml } from "yaml";
 import { migrate } from "../../src/db/migrate.js";
 import { openApiYamlPath } from "../../src/paths.js";
-import { bootstrapAdmin, createTestApp, json } from "./helpers.js";
+import { bootstrapAdmin, createTestApp, json, listTables } from "./helpers.js";
 
 describe("AC-1 OpenAPI, pagination, and migration", () => {
   it("validates and serves OpenAPI 3.1, paginates lists, and applies migrations idempotently", async () => {
@@ -51,10 +51,7 @@ describe("AC-1 OpenAPI, pagination, and migration", () => {
     const second = await migrate(db);
     assert.deepEqual(first, []);
     assert.deepEqual(second, []);
-    const tables = await db.all<{ name: string }>(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-    );
-    const names = tables.map((row) => row.name);
+    const names = await listTables(db);
     for (const table of [
       "users",
       "sessions",

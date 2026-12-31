@@ -1,10 +1,22 @@
 import { badRequest } from "./errors.js";
 
-export function assertCents(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value)) {
+export function assertSafeInteger(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw badRequest(`${field} must be an integer minor-unit amount`);
   }
   return value;
+}
+
+export function assertCents(value: unknown, field: string): number {
+  return assertSafeInteger(value, field);
+}
+
+export function addCents(left: number, right: number): number {
+  const sum = left + right;
+  if (!Number.isSafeInteger(sum)) {
+    throw new Error("Monetary total is outside the safe integer range");
+  }
+  return sum;
 }
 
 export function assertCurrency(value: unknown, fallback = "CAD"): string {

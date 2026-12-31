@@ -3,7 +3,7 @@ import { z } from "zod";
 export const AGREEMENT_PARTY_ROLES = ["occupant", "guarantor", "co_tenant", "landlord_rep"] as const;
 export const ESCALATION_TYPES = ["none", "fixed_amount", "fixed_percent", "cpi"] as const;
 
-const cents = z.number().int();
+const cents = z.number().int().safe();
 
 export const createAgreementSchema = z.object({
   holdingEntityId: z.string().min(1),

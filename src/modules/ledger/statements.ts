@@ -7,6 +7,7 @@ import { daysBetween, todayIso } from "./dates.js";
 import { unappliedCredit } from "./payments.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
+import { addCents } from "../../money.js";
 
 export async function agreementReceivable(db: DbAdapter, agreementId: string, asOf: string) {
   const charges = await db.all<Record<string, unknown>>(
@@ -132,8 +133,8 @@ async function statementForAgreement(db: DbAdapter, agreementId: string) {
   events.sort((a, b) => String(a.date).localeCompare(String(b.date)));
   let running = 0;
   const lines = events.map((event) => {
-    if (event.kind === "charge") running += Number(event.amountCents);
-    if (event.kind === "payment") running -= Number(event.amountCents);
+    if (event.kind === "charge") running = addCents(running, Number(event.amountCents));
+    if (event.kind === "payment") running = addCents(running, -Number(event.amountCents));
     return { ...event, runningBalanceCents: running };
   });
   const balances = await agreementReceivable(db, agreementId, todayIso());

@@ -36,6 +36,9 @@ export async function migrate(db: DbAdapter, dir = migrationsDir()): Promise<str
         if (file === "0004_v2_vault_operations.sql") {
           await tx.exec(POSTGRES_VAULT_APPEND_ONLY);
         }
+        if (file === "0005_postgres_parity.sql") {
+          await tx.exec(POSTGRES_PARITY);
+        }
       } else {
         await tx.exec(sql);
       }
@@ -154,6 +157,66 @@ DROP TRIGGER IF EXISTS maintenance_occurrences_no_update ON maintenance_occurren
 CREATE TRIGGER maintenance_occurrences_no_update BEFORE UPDATE ON maintenance_occurrences FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
 DROP TRIGGER IF EXISTS maintenance_occurrences_no_delete ON maintenance_occurrences;
 CREATE TRIGGER maintenance_occurrences_no_delete BEFORE DELETE ON maintenance_occurrences FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+`;
+
+const POSTGRES_PARITY = `
+ALTER TABLE agreement_versions ALTER COLUMN base_rent_cents TYPE BIGINT;
+ALTER TABLE agreement_versions ALTER COLUMN deposit_cents TYPE BIGINT;
+ALTER TABLE journal_lines ALTER COLUMN debit_cents TYPE BIGINT;
+ALTER TABLE journal_lines ALTER COLUMN credit_cents TYPE BIGINT;
+ALTER TABLE charges ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE payments ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE payment_allocations ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE credit_events ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE expenses ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE bill_payments ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE deposit_events ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE bank_imports ALTER COLUMN opening_balance_cents TYPE BIGINT;
+ALTER TABLE bank_imports ALTER COLUMN closing_balance_cents TYPE BIGINT;
+ALTER TABLE bank_statement_lines ALTER COLUMN amount_cents TYPE BIGINT;
+ALTER TABLE reconciliations ALTER COLUMN opening_balance_cents TYPE BIGINT;
+ALTER TABLE reconciliations ALTER COLUMN closing_balance_cents TYPE BIGINT;
+ALTER TABLE work_orders ALTER COLUMN estimated_cost_cents TYPE BIGINT;
+ALTER TABLE cois ALTER COLUMN coverage_amount_cents TYPE BIGINT;
+CREATE OR REPLACE FUNCTION atlas_version_close_only()
+RETURNS trigger AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'asset_spatial_versions' THEN
+    IF OLD.effective_to IS NULL AND NEW.effective_to IS NOT NULL
+       AND NEW.id IS NOT DISTINCT FROM OLD.id
+       AND NEW.asset_id IS NOT DISTINCT FROM OLD.asset_id
+       AND NEW.version_number IS NOT DISTINCT FROM OLD.version_number
+       AND NEW.pin_geojson IS NOT DISTINCT FROM OLD.pin_geojson
+       AND NEW.boundary_geojson IS NOT DISTINCT FROM OLD.boundary_geojson
+       AND NEW.effective_from IS NOT DISTINCT FROM OLD.effective_from
+       AND NEW.actor_user_id IS NOT DISTINCT FROM OLD.actor_user_id
+       AND NEW.reason IS NOT DISTINCT FROM OLD.reason
+       AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at THEN
+      RETURN NEW;
+    END IF;
+  ELSIF TG_TABLE_NAME = 'space_spatial_versions' THEN
+    IF OLD.effective_to IS NULL AND NEW.effective_to IS NOT NULL
+       AND NEW.id IS NOT DISTINCT FROM OLD.id
+       AND NEW.space_id IS NOT DISTINCT FROM OLD.space_id
+       AND NEW.version_number IS NOT DISTINCT FROM OLD.version_number
+       AND NEW.parent_space_id IS NOT DISTINCT FROM OLD.parent_space_id
+       AND NEW.area_sq_ft IS NOT DISTINCT FROM OLD.area_sq_ft
+       AND NEW.is_exclusive IS NOT DISTINCT FROM OLD.is_exclusive
+       AND NEW.geometry_geojson IS NOT DISTINCT FROM OLD.geometry_geojson
+       AND NEW.floorplan_id IS NOT DISTINCT FROM OLD.floorplan_id
+       AND NEW.floorplan_geometry_json IS NOT DISTINCT FROM OLD.floorplan_geometry_json
+       AND NEW.effective_from IS NOT DISTINCT FROM OLD.effective_from
+       AND NEW.change_kind IS NOT DISTINCT FROM OLD.change_kind
+       AND NEW.operation_id IS NOT DISTINCT FROM OLD.operation_id
+       AND NEW.actor_user_id IS NOT DISTINCT FROM OLD.actor_user_id
+       AND NEW.reason IS NOT DISTINCT FROM OLD.reason
+       AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  RAISE EXCEPTION 'append-only table';
+END;
+$$ LANGUAGE plpgsql;
 `;
 
 async function widenAuditCategories(tx: DbAdapter): Promise<void> {

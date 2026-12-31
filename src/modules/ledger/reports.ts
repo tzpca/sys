@@ -6,6 +6,7 @@ import { todayIso } from "./dates.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
 import { utcToday } from "../atlas/dates.js";
+import { addCents } from "../../money.js";
 
 export interface ReportFilters {
   from?: string;
@@ -250,8 +251,8 @@ export async function trialBalance(db: DbAdapter, actor: AuthUser, filters: Repo
     const net = account.debit - account.credit;
     const debitCents = net > 0 ? net : 0;
     const creditCents = net < 0 ? -net : 0;
-    bucket.debitCents += debitCents;
-    bucket.creditCents += creditCents;
+    bucket.debitCents = addCents(bucket.debitCents, debitCents);
+    bucket.creditCents = addCents(bucket.creditCents, creditCents);
     bucket.accounts.push({ accountId, code: account.code, name: account.name, debitCents, creditCents, entryIds: account.entryIds });
   }
   return { basis: "as_posted", asOf, totalsByCurrency };
@@ -263,7 +264,7 @@ export async function generalLedger(db: DbAdapter, actor: AuthUser, filters: Rep
   const lines = await loadLines(db, actor, filters);
   let running = 0;
   const items = lines.map((line) => {
-    running += Number(line.debit_cents) - Number(line.credit_cents);
+    running = addCents(addCents(running, Number(line.debit_cents)), -Number(line.credit_cents));
     return {
       entryId: line.entry_id,
       postingDate: line.posting_date,
@@ -316,9 +317,9 @@ export async function overviewFinancials(db: DbAdapter, actor: AuthUser) {
   for (const agreement of agreements) {
     const rec = await agreementReceivable(db, agreement.id, today);
     const bucket = ensure(agreement.currency);
-    bucket.outstandingReceivablesCents += rec.outstandingCents;
-    bucket.overdueReceivablesCents += rec.overdueCents;
-    bucket.depositsHeldCents += rec.depositHeldCents;
+    bucket.outstandingReceivablesCents = addCents(bucket.outstandingReceivablesCents, rec.outstandingCents);
+    bucket.overdueReceivablesCents = addCents(bucket.overdueReceivablesCents, rec.overdueCents);
+    bucket.depositsHeldCents = addCents(bucket.depositsHeldCents, rec.depositHeldCents);
   }
   const noi = await noiReport(db, actor, { from: yearStart, to: today });
   for (const [currency, bucket] of Object.entries(noi.totalsByCurrency)) {

@@ -40,6 +40,7 @@ first administrator on the First-Admin Setup screen, or run
 | `SYS_DB_PATH` | `data/sys-v2.sqlite` | SQLite database path (`:memory:` in unit tests) |
 | `SYS_DB_DRIVER` | `sqlite` | `sqlite` or `postgres` |
 | `SYS_PG_URL` | unset | PostgreSQL connection string when `SYS_DB_DRIVER=postgres` |
+| `SYS_REQUIRE_POSTGRES` | unset | Set to `1` to fail closed unless the process is using PostgreSQL |
 | `SYS_COOKIE_SECURE` | unset | Set to `1` to mark the session cookie `Secure` |
 | `SYS_ATLAS_STREET_TILE_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Street tile URL template (`{z}`, `{x}`, `{y}`) |
 | `SYS_ATLAS_STREET_ATTRIBUTION` | `© OpenStreetMap contributors` | Street attribution |
@@ -78,6 +79,26 @@ To reset a local demo database, stop the server, delete the local SQLite file
 (`data/sys-v2.sqlite` unless `SYS_DB_PATH` is set) and the local Vault directory
 (`data/vault` unless `SYS_VAULT_DIR` is set), rebuild with `npm run build`, then
 run `npm run seed`. Seeding never overwrites a database that already has data.
+
+Monetary amounts are integer minor units in the JavaScript safe-integer range
+(`Number.MIN_SAFE_INTEGER` through `Number.MAX_SAFE_INTEGER`). SQLite remains the
+default database. PostgreSQL stores money in `BIGINT` columns.
+
+Apply migrations without starting the server:
+
+```bash
+npm run build
+npm run migrate
+```
+
+To run the unit and integration suite against a local PostgreSQL database:
+
+```bash
+SYS_DB_DRIVER=postgres SYS_PG_URL=postgresql://sys_ci@127.0.0.1:5432/sys_ci SYS_REQUIRE_POSTGRES=1 npm run migrate
+SYS_DB_DRIVER=postgres SYS_PG_URL=postgresql://sys_ci@127.0.0.1:5432/sys_ci SYS_REQUIRE_POSTGRES=1 npm run test:postgres
+```
+
+GitHub Actions runs the same PostgreSQL checks in the `postgres-test` job.
 
 ## Test
 

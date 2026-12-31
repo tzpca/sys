@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { toSqlParams, type DbAdapter, type RunResult } from "./adapter.js";
+import { normalizeSqlRow, toSqlParams, type DbAdapter, type RunResult } from "./adapter.js";
 import { AsyncMutex } from "./mutex.js";
 
 export class SqliteAdapter implements DbAdapter {
@@ -46,11 +46,16 @@ export class SqliteAdapter implements DbAdapter {
   }
 
   async get<T>(sql: string, params: unknown[] = []): Promise<T | undefined> {
-    return this.serialized(async () => this.db.prepare(sql).get(...toSqlParams(params)) as T | undefined);
+    return this.serialized(async () => {
+      const row = this.db.prepare(sql).get(...toSqlParams(params)) as T | undefined;
+      return row === undefined ? undefined : normalizeSqlRow(row);
+    });
   }
 
   async all<T>(sql: string, params: unknown[] = []): Promise<T[]> {
-    return this.serialized(async () => this.db.prepare(sql).all(...toSqlParams(params)) as T[]);
+    return this.serialized(async () =>
+      (this.db.prepare(sql).all(...toSqlParams(params)) as T[]).map((row) => normalizeSqlRow(row)),
+    );
   }
 
   async run(sql: string, params: unknown[] = []): Promise<RunResult> {

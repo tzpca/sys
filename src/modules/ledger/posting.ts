@@ -7,6 +7,7 @@ import { writeAudit } from "../audit/service.js";
 import { requireBook, type LedgerBook } from "./books.js";
 import { assertIsoDate } from "./dates.js";
 import { currencyMismatch } from "./money-parse.js";
+import { addCents } from "../../money.js";
 import type { SourceType } from "./defaults.js";
 
 export interface JournalLineInput {
@@ -69,7 +70,7 @@ export interface PostedEntry {
 }
 
 function asIntAmount(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw apiError(400, "unbalanced_entry", `${field} must be a non-negative integer`);
   }
   return value;
@@ -168,8 +169,8 @@ export async function validatePosting(db: DbAdapter, book: LedgerBook, input: Po
     if ((debitCents > 0 && creditCents > 0) || (debitCents === 0 && creditCents === 0)) {
       throw apiError(400, "unbalanced_entry", "Each line must have exactly one of debit or credit");
     }
-    debit += debitCents;
-    credit += creditCents;
+    debit = addCents(debit, debitCents);
+    credit = addCents(credit, creditCents);
     const account = await db.get<Record<string, unknown>>("SELECT * FROM ledger_accounts WHERE id = ?", [line.accountId]);
     if (!account) throw badRequest("Unknown account");
     if (account.book_id !== book.id) {

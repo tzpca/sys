@@ -10,6 +10,7 @@ import { daysBetween } from "./dates.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { ensureBook } from "./books.js";
+import { assertSignedCents } from "./money-parse.js";
 
 async function loadLine(db: DbAdapter, actor: AuthUser, id: string) {
   const row = await db.get<Record<string, unknown>>("SELECT * FROM bank_statement_lines WHERE id = ?", [id]);
@@ -305,6 +306,8 @@ export async function createReconciliation(
   correlationId: string,
 ) {
   requireLedgerCapability(actor.role, "bank_reconcile");
+  assertSignedCents(input.openingBalanceCents, "openingBalanceCents");
+  assertSignedCents(input.closingBalanceCents, "closingBalanceCents");
   const bank = await getBankAccount(db, actor, input.bankAccountId);
   const id = newId();
   await db.run(

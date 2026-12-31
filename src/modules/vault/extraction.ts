@@ -175,7 +175,7 @@ async function finishAttempt(
   );
   await db.run(
     `UPDATE triage_items SET extraction_state = ?, detected_category = COALESCE(detected_category, ?),
-       suggested_links_json = ?, sensitivity = CASE WHEN selected_category IS NULL AND ? IS NOT NULL THEN ? ELSE sensitivity END,
+       suggested_links_json = ?, sensitivity = CASE WHEN selected_category IS NULL AND CAST(? AS TEXT) IS NOT NULL THEN ? ELSE sensitivity END,
        updated_at = ? WHERE id = ? AND review_state = 'awaiting_review'`,
     [
       extractionState,

@@ -55,8 +55,10 @@ export function parseAmount(text: string): { amountCents: number; currency: stri
   if (!match) return null;
   const currency = match[2] ? match[1].toUpperCase() : "CAD";
   const raw = (match[2] ?? match[1]).replaceAll(",", "");
-  const cents = Math.round(Number(raw) * 100);
-  if (!Number.isFinite(cents) || cents <= 0) return null;
+  const [major, frac = "00"] = raw.split(".");
+  const centsBig = BigInt(major) * 100n + BigInt(frac.padEnd(2, "0").slice(0, 2));
+  if (centsBig <= 0n || centsBig > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  const cents = Number(centsBig);
   return { amountCents: cents, currency: currency === "USD" || currency === "CAD" ? currency : "CAD" };
 }
 

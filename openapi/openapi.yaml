@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Project Sys API
   version: 2.0.0
-  description: Versioned REST API for Project Sys v2 Phase 4 Triage Inbox, Document Vault, and Operations. Error codes include invalid_input, invalid_geometry, geometry_outside_parent, geometry_overlap_sibling, effective_date_backdated, effective_date_future, use_spatial_endpoint, area_not_conserved, child_assignment_required, merge_not_adjacent, occupancy_conflict, space_retired, space_not_effective, space_code_conflict, stale_version, unsupported_floorplan_type, floorplan_too_large, idempotency_key_required, and idempotency_key_reused.
+  description: Versioned REST API for Project Sys v2 Phase 4 Triage Inbox, Document Vault, and Operations. Monetary amounts are JSON integers in minor units within the JavaScript safe-integer range. Error codes include invalid_input, invalid_geometry, geometry_outside_parent, geometry_overlap_sibling, effective_date_backdated, effective_date_future, use_spatial_endpoint, area_not_conserved, child_assignment_required, merge_not_adjacent, occupancy_conflict, space_retired, space_not_effective, space_code_conflict, stale_version, unsupported_floorplan_type, floorplan_too_large, idempotency_key_required, and idempotency_key_reused.
 servers:
   - url: /api/v1
 paths:

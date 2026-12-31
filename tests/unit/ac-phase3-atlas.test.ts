@@ -4,17 +4,18 @@ import { describe, it } from "node:test";
 import SwaggerParser from "@apidevtools/swagger-parser";
 import { parse as parseYaml } from "yaml";
 import { migrate } from "../../src/db/migrate.js";
-import { openSqlite } from "../../src/db/sqlite.js";
 import { openApiYamlPath } from "../../src/paths.js";
 import { publicAtlasConfig } from "../../src/modules/atlas/config.js";
 import { setAtlasInjectedFailure } from "../../src/modules/atlas/split-merge.js";
 import {
   ADMIN_PASSWORD,
   bootstrapAdmin,
+  copyMigrations,
   createTestApp,
   createUser,
   json,
   login,
+  openTestDatabase,
   seedPortfolio,
 } from "./helpers.js";
 
@@ -41,8 +42,8 @@ async function setup() {
 
 describe("AC-1 Phase 3 migration and backfill", () => {
   it("applies 0003 idempotently, backfills versions and footprints, and leaves ledger rows unchanged", async () => {
-    const db = openSqlite(":memory:");
-    await migrate(db);
+    const db = await openTestDatabase();
+    await migrate(db, copyMigrations(["0001_v2_core.sql", "0002_v2_ledger.sql"]));
     const entityId = "entity-phase3";
     const assetId = "asset-phase3";
     const spaceId = "space-phase3";
@@ -68,17 +69,9 @@ describe("AC-1 Phase 3 migration and backfill", () => {
       [agreementId, entityId],
     );
     await db.run("INSERT INTO agreement_spaces (agreement_id, space_id) VALUES (?, ?)", [agreementId, spaceId]);
-    await db.run("DELETE FROM schema_migrations WHERE id = '0003_v2_atlas.sql'");
-    await db.exec("DROP TABLE IF EXISTS agreement_space_footprints");
-    await db.exec("DROP TABLE IF EXISTS floorplan_versions");
-    await db.exec("DROP TABLE IF EXISTS floorplans");
-    await db.exec("DROP TABLE IF EXISTS space_lineage_continuity");
-    await db.exec("DROP TABLE IF EXISTS space_lineage");
-    await db.exec("DROP TABLE IF EXISTS space_operations");
-    await db.exec("DROP TABLE IF EXISTS space_spatial_versions");
-    await db.exec("DROP TABLE IF EXISTS asset_spatial_versions");
     const ran = await migrate(db);
-    assert.deepEqual(ran, ["0003_v2_atlas.sql"]);
+    assert.equal(ran.includes("0003_v2_atlas.sql"), true);
+    assert.deepEqual(ran, ["0003_v2_atlas.sql", "0004_v2_vault_operations.sql", "0005_postgres_parity.sql"]);
     const again = await migrate(db);
     assert.deepEqual(again, []);
     assert.equal(await db.foreignKeysEnabled(), true);
