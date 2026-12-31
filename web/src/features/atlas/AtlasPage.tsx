@@ -159,7 +159,13 @@ export function AtlasPage({ user }: { user: AuthUser }) {
     const props = selection.preview;
     setPreview(props);
     if (props.kind === "space" && props.id) {
-      api.get(`/api/v1/spaces/${props.id}`).then((space: any) => setPreview({ ...props, ...space })).catch(() => undefined);
+      api.get(`/api/v1/spaces/${props.id}`).then((space: any) => setPreview({
+        ...props,
+        ...space,
+        occupancy: (props as any).occupancy,
+        tenantSummary: (props as any).tenantSummary ?? space.tenantSummary,
+        tenant: (props as any).tenant ?? space.tenant,
+      })).catch(() => undefined);
     }
   }, [selected, atlas, hierarchy, selection.openPreview, selection.unlocatedMessage, selection.preview?.id, selection.preview?.kind]);
 
@@ -200,6 +206,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
 
   return (
     <section className="stack atlas-page">
+      {!editMode ? (
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>Atlas</h1>
         <div className="row">
@@ -208,7 +215,8 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           <Link to="/assets/atlas">Atlas</Link>
         </div>
       </div>
-      {mutate ? (
+      ) : null}
+      {mutate && !editMode ? (
         <ActionsMenu>
           <button type="button" onClick={() => {
             setEditMode(true);

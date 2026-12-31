@@ -112,4 +112,22 @@ describe("AC-17 relative on-land demo seed", () => {
       setClockForTests(null);
     });
   }
+
+  it("seeds visitable Vault documents without demo users", async () => {
+    setClockForTests(() => new Date("2026-06-15T12:00:00Z"));
+    process.env.SYS_DB_PATH = join(mkdtempSync(join(tmpdir(), "sys-seed-vault-")), "demo.sqlite");
+    delete process.env.SYS_SEED_DEMO_PASSWORD;
+    process.env.SYS_VAULT_DIR = mkdtempSync(join(tmpdir(), "sys-seed-vault-files-"));
+    process.env.SYS_VAULT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+    await runSeed();
+    const db = openSqlite(process.env.SYS_DB_PATH);
+    await migrate(db);
+    const vault = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM vault_documents WHERE status = 'active'");
+    const users = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users");
+    assert.ok(Number(vault?.n) >= 2);
+    assert.equal(Number(users?.n), 0);
+    await db.close();
+    process.env.SYS_SEED_DEMO_PASSWORD = "DemoPass12ok";
+    setClockForTests(null);
+  });
 });

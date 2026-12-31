@@ -268,7 +268,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               ["log_payment", "Log a payment"],
               ["save_coi", "Save insurance certificate"],
               ["attach_inspection_file", "Attach to inspection"],
-              ...(exactFile ? [["link_existing_document", "Link to the existing Vault document"]] : []),
+              ["link_existing_document", exactFile ? "Link to the existing Vault document" : "Link existing document"],
             ].map(([value, label]) => (
               <label key={value} className="row">
                 <input type="radio" name="action" checked={actionType === value} onChange={() => setActionType(value)} />

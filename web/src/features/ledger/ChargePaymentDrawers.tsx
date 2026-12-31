@@ -7,23 +7,37 @@ import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
 
 export function SetupLedgerDrawer({
-  open, entityId, onClose, onSaved,
-}: { open: boolean; entityId: string; onClose: () => void; onSaved: () => void }) {
+  open, entityId, entities = [], onClose, onSaved,
+}: { open: boolean; entityId: string; entities?: Array<{ id: string; legalName: string }>; onClose: () => void; onSaved: () => void }) {
   const [periodStart, setPeriodStart] = useState(today());
   const [review, setReview] = useState(false);
-  useEffect(() => { setPeriodStart(today()); setReview(false); }, [entityId, open]);
+  const [selectedEntityId, setSelectedEntityId] = useState(entityId);
+  useEffect(() => {
+    setPeriodStart(today());
+    setReview(false);
+    setSelectedEntityId(entityId || entities[0]?.id || "");
+  }, [entityId, open, entities]);
+  const selectedName = entities.find((entity) => entity.id === selectedEntityId)?.legalName;
   return (
     <Drawer title="Set up ledger" open={open} onClose={onClose}>
       {!review ? (
         <div className="stack">
+          {entities.length > 0 ? (
+            <label>Holding Entity
+              <select value={selectedEntityId} onChange={(e) => setSelectedEntityId(e.target.value)}>
+                <option value="">Select holding entity</option>
+                {entities.map((entity) => <option key={entity.id} value={entity.id}>{entity.legalName}</option>)}
+              </select>
+            </label>
+          ) : null}
           <label>First period start<input type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} /></label>
-          <button type="button" onClick={() => setReview(true)}>Review</button>
+          <button type="button" onClick={() => { if (selectedEntityId) setReview(true); }}>Review</button>
         </div>
       ) : (
         <div className="stack">
-          <p>Create the ledger book and first open period starting {periodStart}.</p>
+          <p>Create the ledger book{selectedName ? ` for ${selectedName}` : ""} and first open period starting {periodStart}.</p>
           <button className="primary" type="button" onClick={async () => {
-            await api.postFinancial("/api/v1/ledger/books", { holdingEntityId: entityId, periodStart });
+            await api.postFinancial("/api/v1/ledger/books", { holdingEntityId: selectedEntityId, periodStart });
             onSaved(); onClose();
           }}>Save</button>
         </div>

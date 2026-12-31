@@ -68,8 +68,8 @@ function HierarchyGroup({
         <td><Link to={`/assets/${group.asset.id}`}>{group.asset.name}</Link></td>
         <td>Property</td>
         <td>{group.asset.totalAreaSqFt != null ? formatArea(group.asset.totalAreaSqFt) : "Area not recorded"}</td>
-        <td className="nowrap">{occupancyText({ occupancy: group.asset.occupancy, status: "active" })}</td>
-        <td>{(group.spaces.flatMap((space) => space.tenantSummary ? [space.tenantSummary] : [])[0]) ?? "—"}</td>
+        <td>{occupancyText({ occupancy: group.asset.occupancy, status: "active", tenantSummary: group.asset.tenantSummary })}</td>
+        <td>{group.asset.tenant ?? group.asset.tenantSummary ?? "—"}</td>
         <td><Link to={`/assets/atlas?select=asset:${group.asset.id}`}>View on map</Link></td>
         {mutate ? <td>—</td> : null}
       </tr>

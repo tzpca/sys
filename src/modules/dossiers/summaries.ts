@@ -7,7 +7,7 @@ import type { AuthUser } from "../auth/types.js";
 import { assetEntityId } from "../assets/service.js";
 import { utcToday } from "../atlas/dates.js";
 import { descendantIds } from "../atlas/lineage.js";
-import { assetAreaSqFt, displayOccupancy, rollupAreaSqFt } from "../atlas/rollups.js";
+import { assetAreaSqFt, assetDisplayOccupancy, displayOccupancy, rollupAreaSqFt } from "../atlas/rollups.js";
 import { agreementReceivable } from "../ledger/statements.js";
 import { hasLedgerCapability } from "../ledger/rbac.js";
 import { getParty } from "../parties/service.js";
@@ -76,18 +76,8 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
     "SELECT * FROM spaces WHERE asset_id = ? AND status != 'retired'",
     [assetId],
   );
-  const roots = spaces.filter((space) => !space.parent_space_id);
-  const rootDisplays = [];
-  for (const root of roots) {
-    rootDisplays.push(await displayOccupancy(db, String(root.id), asOf));
-  }
-  const occupancy =
-    rootDisplays.length === 0 || rootDisplays.every((item) => item.occupancy === "vacant")
-      ? "vacant"
-      : rootDisplays.every((item) => item.occupancy === "occupied" || item.occupancy === "notice")
-        ? "occupied"
-        : "partially_occupied";
-  const occupiedRoots = rootDisplays.filter((item) => item.occupancy !== "vacant").length;
+  const assetOccupancy = await assetDisplayOccupancy(db, assetId, asOf);
+  const occupancy = assetOccupancy.occupancy;
   const agreements = await db.all<Record<string, unknown>>(
     `SELECT DISTINCT a.* FROM agreements a
      JOIN agreement_spaces x ON x.agreement_id = a.id
@@ -155,7 +145,7 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
     address: asset.address,
     totalAreaSqFt: await assetAreaSqFt(db, assetId, asOf),
     occupancy,
-    occupancySummary: `${occupiedRoots} of ${roots.length} spaces occupied`,
+    occupancySummary: assetOccupancy.tenantSummary ?? `${assetOccupancy.occupiedDescendants} of ${assetOccupancy.totalDescendants} spaces occupied`,
     spaceCount: spaces.length,
     tenants: [...tenants.values()],
     monthlyRentByCurrency: monthlyRent,

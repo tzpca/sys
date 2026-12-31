@@ -49,7 +49,7 @@ export function ReportsPanel({
           <DataTable
             columns={[{ key: "metric", label: "Metric" }, { key: "amount", label: "Amount" }]}
             rows={Object.entries(totals)
-              .filter(([, value]) => typeof value === "number")
+              .filter(([metric, value]) => typeof value === "number" && metric !== "noiYearToDateCents")
               .map(([metric, value]) => ({ metric: reportMetricLabel(metric), amount: formatMoney(Number(value), currency) }))}
           />
           {totals.categories ? (

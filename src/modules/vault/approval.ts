@@ -118,9 +118,14 @@ export async function approveTriage(
   const filed = await filedDocumentForSha(db, holdingEntityId, String(file.sha256));
 
   if (input.action.type === "link_existing_document") {
-    if (!filed) throw badRequest("No existing filed document matches this file");
-    const targetId = input.action.existingDocumentId ?? filed.id;
-    if (targetId !== filed.id) throw conflict("Exact duplicate files must link to the existing Vault document", "duplicate_file");
+    const targetId = input.action.existingDocumentId ?? filed?.id;
+    if (!targetId) throw badRequest("Select an existing Vault document");
+    if (filed && targetId !== filed.id) throw conflict("Exact duplicate files must link to the existing Vault document", "duplicate_file");
+    const existing = await db.get<Record<string, unknown>>(
+      "SELECT * FROM vault_documents WHERE id = ? AND holding_entity_id = ? AND status = 'active'",
+      [targetId, holdingEntityId],
+    );
+    if (!existing) throw notFound("Vault document not found");
     const links = input.links ?? [];
     const assetLink = links.find((link) => link.targetType === "asset");
     for (const link of links) {
@@ -128,17 +133,17 @@ export async function approveTriage(
     }
     const now = nowIso();
     for (const link of links) {
-      await insertLink(db, actor, filed.id, holdingEntityId, link, now, newId);
+      await insertLink(db, actor, targetId, holdingEntityId, link, now, newId);
     }
     await db.run(
       `UPDATE triage_items SET review_state = 'approved', vault_document_id = ?, version = version + 1, updated_at = ? WHERE id = ?`,
-      [filed.id, now, id],
+      [targetId, now, id],
     );
     await writeAudit(db, {
       actor, action: "document.triage.approve", targetType: "triage_item", targetId: id,
-      holdingEntityId, category: "document", after: { linkedDocumentId: filed.id, action: "link_existing_document" }, correlationId,
+      holdingEntityId, category: "document", after: { linkedDocumentId: targetId, action: "link_existing_document" }, correlationId,
     });
-    return { triage: await getTriage(db, actor, id), document: await getVaultDocument(db, actor, filed.id) };
+    return { triage: await getTriage(db, actor, id), document: await getVaultDocument(db, actor, targetId) };
   }
 
   if (filed && !item.replacement_for_document_id) {

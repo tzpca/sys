@@ -131,6 +131,7 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
 }
 .menu-btn { display: none; }
 .atlas-map, .atlas-fallback { width: 100%; height: clamp(560px, calc(100vh - 280px), 640px); background: var(--bg-elevated); border: 1px solid var(--border); }
+.atlas-page.stack { gap: 8px; }
 .atlas-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 12px; }
 .atlas-side-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 .atlas-side-row { display: grid; gap: 4px; padding: 6px 8px; border-radius: 8px; }
@@ -138,18 +139,23 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
 .atlas-side-row .badge, .atlas-side-row button, .atlas-side-row a { white-space: nowrap; }
 .atlas-list-pane { min-width: 0; overflow-x: hidden; }
 .atlas-side-summary { overflow-wrap: anywhere; }
-.atlas-edit-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-.atlas-edit-toolbar label { min-width: 7rem; }
-.atlas-edit-toolbar input { width: 7.5rem; }
+.atlas-edit-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.atlas-edit-toolbar .banner { padding: 4px 8px; margin: 0; }
+.atlas-edit-toolbar button { padding: 4px 8px; }
+.atlas-edit-coords { display: flex; gap: 8px; align-items: end; }
+.atlas-edit-toolbar label { min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 4px; font-weight: 600; }
+.atlas-edit-toolbar input { width: 6.5rem; padding: 4px 6px; }
 .split-preview-map { width: 100%; height: 320px; border: 1px solid var(--border); }
 .stepper { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
 .stepper li { padding: 4px 8px; border-radius: 999px; background: var(--badge-bg); }
 .stepper li.current { outline: 2px solid var(--accent); }
 .num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
-.rent-roll td, .rent-roll th { white-space: nowrap; }
+.rent-roll .table-wrap { overflow-x: hidden; max-width: 100%; }
+.rent-roll table { width: 100%; table-layout: fixed; font-size: 13px; }
+.rent-roll td, .rent-roll th { white-space: normal; padding: 4px 6px; overflow-wrap: anywhere; }
 .rent-roll .wrap-name { white-space: normal; }
-.rent-roll td:nth-child(2), .rent-roll td:nth-child(5) { white-space: normal; }
+.rent-roll .nowrap, .rent-roll .num { white-space: nowrap; overflow-wrap: normal; }
 .columns-panel { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); padding: 8px; border-radius: 8px; }
 .picker-list { list-style: none; padding: 0; margin: 0; max-height: 180px; overflow: auto; border: 1px solid var(--border); }
 .actions-menu-panel { position: relative; z-index: 2; background: var(--bg-elevated); border: 1px solid var(--border); padding: 8px; }

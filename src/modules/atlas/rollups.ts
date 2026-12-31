@@ -141,6 +141,50 @@ export async function displayOccupancy(
   };
 }
 
+export async function assetDisplayOccupancy(
+  db: DbAdapter,
+  assetId: string,
+  asOf = utcToday(),
+): Promise<DisplayOccupancy> {
+  const spaces = await db.all<Record<string, unknown>>(
+    "SELECT * FROM spaces WHERE asset_id = ? AND status != 'retired'",
+    [assetId],
+  );
+  const active = spaces.filter((space) =>
+    inHalfOpen(String(space.effective_from), (space.effective_to as string | null) ?? null, asOf),
+  );
+  const leaves = [];
+  for (const space of active) {
+    const children = await activeChildren(db, String(space.id), asOf);
+    if (children.length === 0) leaves.push(space);
+  }
+  let occupied = 0;
+  const parties = new Map<string, { id: string; displayName: string }>();
+  for (const leaf of leaves) {
+    const status = await occupancyStatus(db, String(leaf.id), asOf);
+    if (status !== "vacant") occupied += 1;
+    for (const party of await tenantPartiesForSpace(db, String(leaf.id), asOf)) {
+      parties.set(party.id, party);
+    }
+  }
+  const tenantParties = [...parties.values()];
+  const tenantNames = tenantParties.map((party) => party.displayName);
+  const occupancy = leaves.length === 0 || occupied === 0
+    ? "vacant"
+    : occupied === leaves.length
+      ? "occupied"
+      : "partially_occupied";
+  return {
+    occupancy,
+    directTenant: tenantNames[0] ?? null,
+    occupiedDescendants: occupied,
+    totalDescendants: leaves.length,
+    tenantSummary: tenantSummaryText(occupied, leaves.length, tenantNames, false),
+    tenantNames,
+    tenantParties,
+  };
+}
+
 export async function rollupAreaSqFt(db: DbAdapter, spaceId: string, asOf = utcToday()): Promise<number | null> {
   const space = await db.get<{ area_sq_ft: number | null; status: string; effective_from: string; effective_to: string | null }>(
     "SELECT area_sq_ft, status, effective_from, effective_to FROM spaces WHERE id = ?",

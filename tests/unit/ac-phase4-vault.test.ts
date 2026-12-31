@@ -155,6 +155,17 @@ describe("Phase 4 vault AC-1 to AC-6 and AC-12", () => {
     }, idemHeaders(cookie));
     assert.equal(approved.status, 200);
     const docId = approved.body.document.id;
+    const other = await uploadFile(app, cookie, seeded.entityA.id, "note.pdf", syntheticPdf("Different filing"));
+    const otherItem = await waitForTriage(app, cookie, other.body.id);
+    const linked = await json(app, "POST", `/api/v1/triage/${otherItem.id}/approve`, {
+      expectedVersion: otherItem.version,
+      title: "Linked note",
+      category: "other",
+      links: [{ targetType: "asset", targetId: seeded.assetA.id }],
+      action: { type: "link_existing_document", existingDocumentId: docId },
+    }, idemHeaders(cookie));
+    assert.equal(linked.status, 200);
+    assert.equal(linked.body.document.id, docId);
     const asset = await json(app, "GET", `/api/v1/assets/${seeded.assetA.id}`, undefined, { cookie });
     assert.ok(asset.body.documents.some((doc: { id: string }) => doc.id === docId));
     const replacement = await json(app, "POST", `/api/v1/vault/documents/${docId}/versions`, {

@@ -97,6 +97,8 @@ describe("AC-10 AC-13 AC-15 dossier summaries, occupancy rollup, and search", ()
 
     const summary = await assetSummary(db, adminActor, asset.body.id);
     assert.equal(summary.spaceCount, 3);
+    assert.equal(summary.occupancy, "partially_occupied");
+    assert.match(String(summary.occupancySummary), /1 of 2 spaces occupied/);
     assert.equal(summary.agreements.current.length, 2);
     assert.equal(summary.tenants.some((item) => item.displayName === "Example Guarantor"), false);
     assert.equal(summary.monthlyRentByCurrency.CAD, 150000);

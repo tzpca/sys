@@ -48,8 +48,10 @@ export function EditMode({
       ))}
       <button type="button" onClick={onUndo}>Undo</button>
       <button type="button" onClick={onRedo}>Redo</button>
-      <label>Latitude<input value={lat} onChange={(e) => setLat(e.target.value)} /></label>
-      <label>Longitude<input value={lng} onChange={(e) => setLng(e.target.value)} /></label>
+      <div className="atlas-edit-coords">
+        <label>Latitude<input value={lat} onChange={(e) => setLat(e.target.value)} /></label>
+        <label>Longitude<input value={lng} onChange={(e) => setLng(e.target.value)} /></label>
+      </div>
       {!review ? (
         <>
           <button type="button" onClick={() => setReview(true)} disabled={!dirty}>Save</button>

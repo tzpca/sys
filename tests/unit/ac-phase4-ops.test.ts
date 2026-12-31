@@ -101,6 +101,9 @@ describe("Phase 4 operations AC-7 to AC-11, AC-13, AC-14", () => {
       items: [{ area: "Kitchen", condition: "good" }],
     }, { cookie });
     assert.equal(moveIn.status, 200);
+    const dates = await json(app, "GET", "/api/v1/operations/critical-dates?limit=50", undefined, { cookie });
+    assert.equal(dates.body.items.some((item: { title: string }) => item.title === "Move-in inspection"), true);
+    assert.equal(dates.body.items.some((item: { title: string }) => String(item.title).includes("move_in")), false);
     await json(app, "PATCH", `/api/v1/operations/inspections/${moveIn.body.id}`, { expectedVersion: moveIn.body.version, status: "in_progress" }, { cookie });
     const startedIn = await json(app, "GET", `/api/v1/operations/inspections/${moveIn.body.id}`, undefined, { cookie });
     await json(app, "POST", `/api/v1/operations/inspections/${moveIn.body.id}/complete`, { expectedVersion: startedIn.body.version }, { cookie });

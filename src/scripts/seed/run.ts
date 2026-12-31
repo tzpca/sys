@@ -709,40 +709,40 @@ export async function runSeed(): Promise<void> {
       ) VALUES (?, ?, ?, NULL, 'vendor_invoice', 'vendor_invoice', 'financial', 'extracted', 'awaiting_review', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
       [newId(), entityA, fileId2, now, now],
     );
-    if (actorId) {
-      const { approveTriage } = await import("../../modules/vault/approval.js");
-      const actor = {
-        id: actorId,
-        email: "admin.demo@example.com",
-        fullName: "Demo Admin",
-        role: "owner_admin" as const,
-        isActive: true,
-        mfaEnabled: false,
-        scopes: { holdingEntityIds: [], directHoldingEntityIds: [], portfolioIds: [] },
-      };
-      for (const [name, title, category, targetType, targetId, bytes] of [
-        ["sample-lease.pdf", "Sample lease filing", "lease", "agreement", agreementId, pdfLease],
-        ["sample-coi.pdf", "Sample insurance filing", "coi", "asset", assetA, pdfCoi],
-      ] as Array<[string, string, string, string, string, Buffer]>) {
-        const key = newObjectKey();
-        const stored = await getStorageAdapter().put(key, bytes);
-        const fileId = newId();
-        const triageId = newId();
-        await db.run(
-          `INSERT INTO stored_files (
-            id, holding_entity_id, storage_adapter, object_key, original_filename, content_type, byte_size, sha256,
-            encryption_alg, encryption_key_id, page_count, width_px, height_px, uploaded_by, created_at
-          ) VALUES (?, ?, ?, ?, ?, 'application/pdf', ?, ?, 'AES-256-GCM', ?, 1, NULL, NULL, NULL, ?)`,
-          [fileId, entityA, getStorageAdapter().name, key, name, stored.byteSize, stored.sha256, stored.keyId, now],
-        );
-        await db.run(
-          `INSERT INTO triage_items (
-            id, holding_entity_id, stored_file_id, uploaded_by, detected_category, selected_category, sensitivity,
-            extraction_state, review_state, draft_json, suggested_links_json, rejection_reason, vault_document_id,
-            replacement_for_document_id, suggested_target_json, version, created_at, updated_at
-          ) VALUES (?, ?, ?, NULL, ?, ?, 'general', 'extracted', 'awaiting_review', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
-          [triageId, entityA, fileId, category, category, now, now],
-        );
+    for (const [name, title, category, targetType, targetId, bytes] of [
+      ["sample-lease.pdf", "Sample lease filing", "lease", "agreement", agreementId, pdfLease],
+      ["sample-coi.pdf", "Sample insurance filing", "coi", "asset", assetA, pdfCoi],
+    ] as Array<[string, string, string, string, string, Buffer]>) {
+      const key = newObjectKey();
+      const stored = await getStorageAdapter().put(key, bytes);
+      const fileId = newId();
+      const triageId = newId();
+      await db.run(
+        `INSERT INTO stored_files (
+          id, holding_entity_id, storage_adapter, object_key, original_filename, content_type, byte_size, sha256,
+          encryption_alg, encryption_key_id, page_count, width_px, height_px, uploaded_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'application/pdf', ?, ?, 'AES-256-GCM', ?, 1, NULL, NULL, NULL, ?)`,
+        [fileId, entityA, getStorageAdapter().name, key, name, stored.byteSize, stored.sha256, stored.keyId, now],
+      );
+      await db.run(
+        `INSERT INTO triage_items (
+          id, holding_entity_id, stored_file_id, uploaded_by, detected_category, selected_category, sensitivity,
+          extraction_state, review_state, draft_json, suggested_links_json, rejection_reason, vault_document_id,
+          replacement_for_document_id, suggested_target_json, version, created_at, updated_at
+        ) VALUES (?, ?, ?, NULL, ?, ?, 'general', 'extracted', 'awaiting_review', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
+        [triageId, entityA, fileId, category, category, now, now],
+      );
+      if (actorId) {
+        const { approveTriage } = await import("../../modules/vault/approval.js");
+        const actor = {
+          id: actorId,
+          email: "admin.demo@example.com",
+          fullName: "Demo Admin",
+          role: "owner_admin" as const,
+          isActive: true,
+          mfaEnabled: false,
+          scopes: { holdingEntityIds: [], directHoldingEntityIds: [], portfolioIds: [] },
+        };
         const idem = `seed-approve-${category}`;
         await db.run(
           `INSERT INTO idempotency_keys (id, actor_user_id, route, key, request_hash, response_status, response_json, created_at)
@@ -758,6 +758,30 @@ export async function runSeed(): Promise<void> {
             links: [{ targetType, targetId }],
             action: { type: "file_only" },
           }, "seed", idem),
+        );
+      } else {
+        const documentId = newId();
+        await db.run(
+          `INSERT INTO vault_documents (
+            id, holding_entity_id, title, category, sensitivity, document_date, reference, metadata_json,
+            current_version_number, status, approved_by, approved_at, source_triage_item_id, version, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, 'general', ?, NULL, '{}', 1, 'active', NULL, ?, ?, 1, ?, ?)`,
+          [documentId, entityA, title, category, today, now, triageId, now, now],
+        );
+        await db.run(
+          `INSERT INTO vault_document_versions (
+            id, vault_document_id, version_number, stored_file_id, source_triage_item_id, approved_by, approved_at, reason
+          ) VALUES (?, ?, 1, ?, ?, NULL, ?, NULL)`,
+          [newId(), documentId, fileId, triageId, now],
+        );
+        await db.run(
+          `INSERT INTO document_links (id, vault_document_id, holding_entity_id, target_type, target_id, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+          [newId(), documentId, entityA, targetType, targetId, now],
+        );
+        await db.run(
+          `UPDATE triage_items SET review_state = 'approved', vault_document_id = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+          [documentId, now, triageId],
         );
       }
     }

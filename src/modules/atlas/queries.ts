@@ -10,7 +10,7 @@ import { bboxIntersects, parseOptionalGeometry, type GeoJson } from "./geometry.
 import { utcToday, inHalfOpen } from "./dates.js";
 import { ancestorIds, listPredecessors, listSuccessors } from "./lineage.js";
 import { occupancyStatus } from "./occupancy-lineage.js";
-import { assetAreaSqFt, displayOccupancy, occupancyMatchesFilter, rollupAreaSqFt } from "./rollups.js";
+import { assetAreaSqFt, assetDisplayOccupancy, displayOccupancy, occupancyMatchesFilter, rollupAreaSqFt } from "./rollups.js";
 import { assetVersionAsOf, listAssetVersions, listSpaceVersions, spaceVersionAsOf } from "./versions.js";
 
 export interface AtlasFilters {
@@ -100,14 +100,12 @@ export async function atlasFeatures(db: DbAdapter, actor: AuthUser, page: PageQu
     const layoutSpaces = spaces.filter((space) =>
       inHalfOpen(String(space.effective_from), (space.effective_to as string | null) ?? null, asOf),
     );
-    let assetStatus: "occupied" | "vacant" | "notice" = "vacant";
+    const assetDisplay = await assetDisplayOccupancy(db, String(asset.id), asOf);
+    const assetStatus = assetDisplay.occupancy;
     for (const space of layoutSpaces) {
       if (filters.spaceType && space.space_type !== filters.spaceType) continue;
       const display = await displayOccupancy(db, String(space.id), asOf);
       const status = display.occupancy;
-      if (status === "occupied" || status === "notice" || status === "partially_occupied") {
-        assetStatus = status === "notice" ? "notice" : "occupied";
-      }
       const spaceVersion = await spaceVersionAsOf(db, String(space.id), asOf);
       let geometry: GeoJson | null = null;
       try {
@@ -166,6 +164,10 @@ export async function atlasFeatures(db: DbAdapter, actor: AuthUser, page: PageQu
         holdingEntityId: asset.holding_entity_id,
         status: assetStatus,
         occupancy: assetStatus,
+        occupiedDescendants: assetDisplay.occupiedDescendants,
+        totalDescendants: assetDisplay.totalDescendants,
+        tenantSummary: assetDisplay.tenantSummary,
+        tenant: assetDisplay.tenantNames.length > 1 ? `${assetDisplay.tenantNames.length} tenants` : assetDisplay.directTenant,
         totalAreaSqFt: await assetAreaSqFt(db, String(asset.id), asOf),
         hasLocation: located,
         currency: asset.currency,
@@ -223,18 +225,16 @@ export async function atlasHierarchy(db: DbAdapter, actor: AuthUser, filters: At
         parentSpaceId: space.parent_space_id,
       });
     }
-    const roots = rows.filter((space) => !space.parentSpaceId && space.status !== "retired");
-    const assetOccupancy = roots.length === 0 || roots.every((space) => space.occupancy === "vacant")
-      ? "vacant"
-      : roots.every((space) => space.occupancy === "occupied" || space.occupancy === "notice")
-        ? "occupied"
-        : "partially_occupied";
+    const assetDisplay = await assetDisplayOccupancy(db, String(asset.id), asOf);
     items.push({
       asset: {
         ...mapAsset(asset),
         hasLocation: Boolean(version?.pin || version?.boundary),
         totalAreaSqFt: await assetAreaSqFt(db, String(asset.id), asOf),
-        occupancy: assetOccupancy,
+        occupancy: assetDisplay.occupancy,
+        occupancySummary: assetDisplay.tenantSummary,
+        tenantSummary: assetDisplay.tenantSummary,
+        tenant: assetDisplay.tenantNames.length > 1 ? `${assetDisplay.tenantNames.length} tenants` : assetDisplay.directTenant,
       },
       spaces: rows,
     });

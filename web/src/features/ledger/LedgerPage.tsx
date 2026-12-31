@@ -133,7 +133,7 @@ export function LedgerPage({ user }: { user: AuthUser }) {
             {agreements.map((agreement) => <option key={agreement.id} value={agreement.id}>{agreement.code}</option>)}
           </select>
         </label>
-        {canSetupLedger(user.role) && entities.some((entity) => books[entity.id] !== true && (!entityId || entity.id === entityId)) ? (
+        {canSetupLedger(user.role) && entities.some((entity) => books[entity.id] === false && (!entityId || entity.id === entityId)) ? (
           <button type="button" onClick={() => { setSetupEntityId(entityId || entities.find((entity) => books[entity.id] === false)?.id || ""); setSetupOpen(true); }}>Set up ledger</button>
         ) : null}
         {canPostCharges(user.role) ? <button type="button" onClick={() => setChargeOpen(true)}>Post Charge</button> : null}
@@ -311,7 +311,13 @@ export function LedgerPage({ user }: { user: AuthUser }) {
         />
         </div>
       ) : null}
-      <SetupLedgerDrawer open={setupOpen} entityId={setupEntityId || entityId} onClose={() => setSetupOpen(false)} onSaved={reload} />
+      <SetupLedgerDrawer
+        open={setupOpen}
+        entityId={setupEntityId || entityId}
+        entities={entities.filter((entity) => books[entity.id] === false && (!entityId || entity.id === entityId))}
+        onClose={() => setSetupOpen(false)}
+        onSaved={reload}
+      />
       <PostChargeDrawer open={chargeOpen} agreementId={agreementId} onClose={() => setChargeOpen(false)} onSaved={(id) => navigate(`/ledger/charges/${id}`)} />
       <LogPaymentDrawer open={payOpen} agreementId={agreementId} partyId={partyId} onClose={() => setPayOpen(false)} onSaved={(id) => navigate(`/ledger/payments/${id}`)} />
       <RecordExpenseDrawer open={expenseOpen} entityId={entityId} onClose={() => setExpenseOpen(false)} onSaved={(id) => navigate(`/ledger/expenses/${id}`)} />

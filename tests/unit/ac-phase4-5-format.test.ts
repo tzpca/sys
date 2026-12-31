@@ -7,8 +7,10 @@ import {
   formatFrequency,
   formatMoney,
   formatTimestamp,
+  inspectionTitle,
   labelFor,
   localToday,
+  reportMetricLabel,
   moneyInputError,
   parseMoneyToCents,
   requireMoneyCents,
@@ -38,6 +40,10 @@ describe("AC-1 shared formatters", () => {
 
   it("returns readable enum, role, area, frequency, and clause labels", () => {
     assert.equal(labelFor("partially_paid"), "Partially paid");
+    assert.equal(labelFor("move_in"), "Move-in inspection");
+    assert.equal(inspectionTitle("move_in"), "Move-in inspection");
+    assert.equal(reportMetricLabel("noiCents"), "Net operating income");
+    assert.equal(reportMetricLabel("operatingIncomeCents"), "Income");
     assert.equal(roleLabel("operator_manager"), "Operator / Manager");
     assert.equal(roleLabel("accountant_bookkeeper"), "Accountant / Bookkeeper");
     assert.equal(formatArea(20600), "20,600 sq ft");
