@@ -196,15 +196,22 @@ export function PartyFinancialsPanel({ partyId, summary }: { partyId: string; su
 export function AgreementReceivablesPanel({ agreementId, currency }: { agreementId: string; currency?: string }) {
   const [statement, setStatement] = useState<any>(null);
   const [agreementCurrency, setAgreementCurrency] = useState(currency ?? "");
-  useEffect(() => {
-    api.get(`/api/v1/ledger/statements?agreementId=${agreementId}`).then(setStatement).catch(() => setStatement(null));
-    if (currency) setAgreementCurrency(currency);
-    else {
-      api.get<any>(`/api/v1/agreements/${agreementId}`).then((agreement) => {
+  const [error, setError] = useState<string | null>(null);
+  async function load() {
+    setError(null);
+    try {
+      setStatement(await api.get(`/api/v1/ledger/statements?agreementId=${agreementId}`));
+      if (currency) setAgreementCurrency(currency);
+      else {
+        const agreement = await api.get<any>(`/api/v1/agreements/${agreementId}`);
         setAgreementCurrency(agreement.currentVersion?.currency ?? agreement.currency ?? "");
-      }).catch(() => setAgreementCurrency(""));
+      }
+    } catch {
+      setError("receivables");
     }
-  }, [agreementId, currency]);
+  }
+  useEffect(() => { void load(); }, [agreementId, currency]);
+  if (error) return <ErrorState section="receivables" onRetry={() => void load()} />;
   const item = statement?.items?.[0];
   const moneyCurrency = agreementCurrency || undefined;
   return (
@@ -230,9 +237,17 @@ export function AgreementReceivablesPanel({ agreementId, currency }: { agreement
 
 export function AgreementDepositsPanel({ agreementId }: { agreementId: string }) {
   const [deposits, setDeposits] = useState<any>(null);
-  useEffect(() => {
-    api.get(`/api/v1/ledger/deposits?agreementId=${agreementId}`).then(setDeposits).catch(() => setDeposits(null));
-  }, [agreementId]);
+  const [error, setError] = useState<string | null>(null);
+  async function load() {
+    setError(null);
+    try {
+      setDeposits(await api.get(`/api/v1/ledger/deposits?agreementId=${agreementId}`));
+    } catch {
+      setError("deposits");
+    }
+  }
+  useEffect(() => { void load(); }, [agreementId]);
+  if (error) return <ErrorState section="deposits" onRetry={() => void load()} />;
   return (
     <div className="stack">
       <p>Required {formatMoney(deposits?.requiredCents ?? 0, deposits?.currency)} · held {formatMoney(deposits?.heldCents ?? 0, deposits?.currency)}</p>

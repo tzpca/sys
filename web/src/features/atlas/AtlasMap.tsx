@@ -62,6 +62,7 @@ export function AtlasMap({
   const mapRef = useRef<L.Map | null>(null);
   const fitted = useRef(false);
   const fittedSelection = useRef<string | null>(null);
+  const appliedRetryToken = useRef(0);
   const featuresRef = useRef(features);
   const selectedRef = useRef(selected);
   const highlightsRef = useRef(highlights);
@@ -175,7 +176,7 @@ export function AtlasMap({
         fittedSelection.current = selectionKey;
         fitted.current = true;
       }
-    } else if (!fitted.current && group.getLayers().length > 0) {
+    } else if (!editMode && !fitted.current && group.getLayers().length > 0) {
       map.fitBounds(group.getBounds().pad(0.2));
       fitted.current = true;
     }
@@ -250,7 +251,7 @@ export function AtlasMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (retryToken) {
+    if (retryToken && retryToken !== appliedRetryToken.current && !editMode) {
       const group = L.featureGroup();
       for (const feature of featuresRef.current) {
         if (!feature.geometry) continue;
@@ -268,6 +269,7 @@ export function AtlasMap({
       fittedSelection.current = highlightsRef.current?.length
         ? highlightsRef.current.join("|")
         : selectedRef.current;
+      appliedRetryToken.current = retryToken;
     }
     map.invalidateSize();
   }, [retryToken, editMode]);
