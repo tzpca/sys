@@ -152,10 +152,17 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
 .num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .rent-roll .table-wrap { overflow-x: hidden; max-width: 100%; }
-.rent-roll table { width: 100%; table-layout: fixed; font-size: 13px; }
-.rent-roll td, .rent-roll th { white-space: normal; padding: 4px 6px; overflow-wrap: anywhere; }
+.rent-roll table { width: 100%; table-layout: fixed; font-size: 12px; }
+.rent-roll td, .rent-roll th { white-space: normal; padding: 3px 4px; overflow-wrap: anywhere; }
 .rent-roll .wrap-name { white-space: normal; }
-.rent-roll .nowrap, .rent-roll .num { white-space: nowrap; overflow-wrap: normal; }
+.rent-roll .nowrap, .rent-roll .num, .rent-roll td.num, .rent-roll th.num { white-space: nowrap; overflow-wrap: normal; }
+.rent-roll .term-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+.rent-roll td.col-term, .rent-roll th.col-term { width: 11.75rem; white-space: nowrap; overflow-wrap: normal; }
+.rent-roll td.col-occupancy, .rent-roll th.col-occupancy { width: 7.25rem; }
+.rent-roll td.col-area, .rent-roll th.col-area,
+.rent-roll td.col-rent, .rent-roll th.col-rent,
+.rent-roll td.col-outstanding, .rent-roll th.col-outstanding,
+.rent-roll td.col-held, .rent-roll th.col-held { width: 6.6rem; }
 .columns-panel { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); padding: 8px; border-radius: 8px; }
 .picker-list { list-style: none; padding: 0; margin: 0; max-height: 180px; overflow: auto; border: 1px solid var(--border); }
 .actions-menu-panel { position: relative; z-index: 2; background: var(--bg-elevated); border: 1px solid var(--border); padding: 8px; }

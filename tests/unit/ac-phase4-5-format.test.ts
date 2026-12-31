@@ -10,7 +10,12 @@ import {
   inspectionTitle,
   labelFor,
   localToday,
+  cashFlowMetrics,
+  markLedgerInitialized,
+  rentRollTermParts,
   reportMetricLabel,
+  reportMetricRows,
+  setupLedgerButtonVisible,
   moneyInputError,
   parseMoneyToCents,
   requireMoneyCents,
@@ -44,6 +49,10 @@ describe("AC-1 shared formatters", () => {
     assert.equal(inspectionTitle("move_in"), "Move-in inspection");
     assert.equal(reportMetricLabel("noiCents"), "Net operating income");
     assert.equal(reportMetricLabel("operatingIncomeCents"), "Income");
+    assert.equal(reportMetricLabel("inflowCents"), "Cash inflow");
+    assert.equal(reportMetricLabel("outflowCents"), "Cash outflow");
+    assert.equal(reportMetricLabel("netCashFlowCents"), "Net cash flow");
+    assert.equal(reportMetricLabel("netChangeCents"), "Net cash flow");
     assert.equal(roleLabel("operator_manager"), "Operator / Manager");
     assert.equal(roleLabel("accountant_bookkeeper"), "Accountant / Bookkeeper");
     assert.equal(formatArea(20600), "20,600 sq ft");

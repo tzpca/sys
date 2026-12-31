@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
-import { formatDate, formatMoney, localToday, reportMetricLabel } from "../../format";
+import { formatDate, formatMoney, localToday, reportMetricRows } from "../../format";
 
 export function ReportsPanel({
   entityId, report, setReport, accounts, glAccountId, setGlAccountId,
@@ -48,9 +48,10 @@ export function ReportsPanel({
           <h2>{currency}</h2>
           <DataTable
             columns={[{ key: "metric", label: "Metric" }, { key: "amount", label: "Amount" }]}
-            rows={Object.entries(totals)
-              .filter(([metric, value]) => typeof value === "number" && metric !== "noiYearToDateCents")
-              .map(([metric, value]) => ({ metric: reportMetricLabel(metric), amount: formatMoney(Number(value), currency) }))}
+            rows={reportMetricRows(totals).map((row) => ({
+              metric: row.label,
+              amount: formatMoney(row.cents, currency),
+            }))}
           />
           {totals.categories ? (
             <DataTable

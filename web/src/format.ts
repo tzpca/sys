@@ -317,6 +317,7 @@ export function reportMetricLabel(key: string): string {
     inflowCents: "Cash inflow",
     outflowCents: "Cash outflow",
     netCashFlowCents: "Net cash flow",
+    netChangeCents: "Net cash flow",
     debitCents: "Debits",
     creditCents: "Credits",
     balanceCents: "Balance",
@@ -327,6 +328,68 @@ export function reportMetricLabel(key: string): string {
     days90PlusCents: "Over 90 days",
   };
   return map[key] ?? humanize(key.replace(/Cents$/i, ""));
+}
+
+export interface ReportMetricRow {
+  key: string;
+  label: string;
+  cents: number;
+}
+
+export function isCashFlowTotals(totals: Record<string, unknown> | null | undefined): boolean {
+  return Boolean(totals && typeof totals.categories === "object" && totals.categories !== null);
+}
+
+export function cashFlowMetrics(totals: Record<string, unknown>): ReportMetricRow[] {
+  const inflow = Number(totals.inflowCents ?? 0);
+  const outflow = Number(totals.outflowCents ?? 0);
+  const net = Number(totals.netCashFlowCents ?? totals.netChangeCents ?? inflow - outflow);
+  return [
+    { key: "inflowCents", label: reportMetricLabel("inflowCents"), cents: inflow },
+    { key: "outflowCents", label: reportMetricLabel("outflowCents"), cents: outflow },
+    { key: "netCashFlowCents", label: reportMetricLabel("netCashFlowCents"), cents: net },
+  ];
+}
+
+export function reportMetricRows(totals: Record<string, unknown>): ReportMetricRow[] {
+  if (isCashFlowTotals(totals)) {
+    return cashFlowMetrics(totals);
+  }
+  return Object.entries(totals)
+    .filter(([metric, value]) => typeof value === "number" && metric !== "noiYearToDateCents")
+    .map(([metric, value]) => ({
+      key: metric,
+      label: reportMetricLabel(metric),
+      cents: Number(value),
+    }));
+}
+
+export function rentRollTermParts(
+  code: string | null | undefined,
+  startDate: string | null | undefined,
+  endDate: string | null | undefined,
+): { code: string; dates: string } | null {
+  if (!code) return null;
+  const start = startDate ? formatDate(startDate) : "—";
+  const end = endDate ? formatDate(endDate) : "open";
+  return { code, dates: `${start} → ${end}` };
+}
+
+export function setupLedgerButtonVisible(
+  canSetup: boolean,
+  books: Record<string, boolean | undefined>,
+  entityIds: string[],
+  selectedEntityId: string,
+): boolean {
+  if (!canSetup) return false;
+  return entityIds.some((id) => books[id] === false && (!selectedEntityId || id === selectedEntityId));
+}
+
+export function markLedgerInitialized(
+  books: Record<string, boolean>,
+  entityId: string,
+): Record<string, boolean> {
+  return { ...books, [entityId]: true };
 }
 
 export function occupancyLabel(status: string): string {

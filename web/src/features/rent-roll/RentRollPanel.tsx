@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { StatusBadge } from "../../components/StatusBadge";
-import { formatArea, formatDate, formatMoney, labelFor } from "../../format";
+import { formatArea, formatMoney, labelFor, rentRollTermParts } from "../../format";
 
 interface Row {
   spaceId: string;
@@ -125,38 +125,46 @@ export function RentRollPanel() {
       ) : null}
       <DataTable
         columns={columns}
-        rows={rows.map((row) => ({
-          entity: <Link to={`/entities/${row.holdingEntityId}`}>{row.holdingEntityName}</Link>,
-          place: (
-            <span className="wrap-name">
-              <Link to={`/assets/${row.assetId}`}>{row.assetName}</Link>
-              {" · "}
-              <Link className="nowrap" to={`/spaces/${row.spaceId}`}>{row.spaceCode} {row.spaceName}</Link>
-              {` (${labelFor(row.spaceType)})`}
-            </span>
-          ),
-          area: <span className="nowrap num">{row.areaSqFt != null ? formatArea(row.areaSqFt) : "—"}</span>,
-          occupancy: (
-            <span>
-              <StatusBadge status={row.occupancy} occupancy />
-              {row.tenantSummary ? <span className="muted"> {row.tenantSummary}</span> : null}
-            </span>
-          ),
-          parties: row.parties.length > 0
-            ? row.parties.map((party) => (
-              <Link key={party.id} to={`/parties/${party.id}`}>{party.displayName} </Link>
-            ))
-            : (row.tenantSummary ?? "—"),
-          term: row.agreementId ? <Link className="nowrap" to={`/agreements/${row.agreementId}`}>{row.agreementCode} · {formatDate(row.startDate)} → {row.endDate ? formatDate(row.endDate) : "open"}</Link> : "—",
-          rent: <span className="num">{formatMoney(row.baseRentCents, row.currency)}</span>,
-          escalation: labelFor(row.escalationType ?? "none"),
-          deposit: <span className="num">{formatMoney(row.depositCents, row.currency)}</span>,
-          charged: row.agreementId ? <Link className="num" to={`/agreements/${row.agreementId}`}>{formatMoney(row.chargedCents ?? 0, row.currency)}</Link> : "—",
-          paid: <span className="num">{formatMoney(row.paidCents ?? 0, row.currency)}</span>,
-          outstanding: <span className="num">{formatMoney(row.outstandingCents ?? 0, row.currency)}</span>,
-          overdue: <span className="num">{formatMoney(row.overdueCents ?? 0, row.currency)}</span>,
-          held: <span className="num">{formatMoney(row.depositHeldCents ?? 0, row.currency)}</span>,
-        }))}
+        rows={rows.map((row) => {
+          const term = rentRollTermParts(row.agreementCode, row.startDate, row.endDate);
+          return {
+            entity: <Link to={`/entities/${row.holdingEntityId}`}>{row.holdingEntityName}</Link>,
+            place: (
+              <span className="wrap-name">
+                <Link to={`/assets/${row.assetId}`}>{row.assetName}</Link>
+                {" · "}
+                <Link className="nowrap" to={`/spaces/${row.spaceId}`}>{row.spaceCode} {row.spaceName}</Link>
+                {` (${labelFor(row.spaceType)})`}
+              </span>
+            ),
+            area: <span className="nowrap num">{row.areaSqFt != null ? formatArea(row.areaSqFt) : "—"}</span>,
+            occupancy: (
+              <span>
+                <StatusBadge status={row.occupancy} occupancy />
+                {row.tenantSummary ? <span className="muted"> {row.tenantSummary}</span> : null}
+              </span>
+            ),
+            parties: row.parties.length > 0
+              ? row.parties.map((party) => (
+                <Link key={party.id} to={`/parties/${party.id}`}>{party.displayName} </Link>
+              ))
+              : (row.tenantSummary ?? "—"),
+            term: row.agreementId && term ? (
+              <Link className="term-stack" to={`/agreements/${row.agreementId}`}>
+                <span className="nowrap">{term.code}</span>
+                <span className="nowrap">{term.dates}</span>
+              </Link>
+            ) : "—",
+            rent: <span className="nowrap num">{formatMoney(row.baseRentCents, row.currency)}</span>,
+            escalation: labelFor(row.escalationType ?? "none"),
+            deposit: <span className="nowrap num">{formatMoney(row.depositCents, row.currency)}</span>,
+            charged: row.agreementId ? <Link className="nowrap num" to={`/agreements/${row.agreementId}`}>{formatMoney(row.chargedCents ?? 0, row.currency)}</Link> : "—",
+            paid: <span className="nowrap num">{formatMoney(row.paidCents ?? 0, row.currency)}</span>,
+            outstanding: <span className="nowrap num">{formatMoney(row.outstandingCents ?? 0, row.currency)}</span>,
+            overdue: <span className="nowrap num">{formatMoney(row.overdueCents ?? 0, row.currency)}</span>,
+            held: <span className="nowrap num">{formatMoney(row.depositHeldCents ?? 0, row.currency)}</span>,
+          };
+        })}
       />
     </div>
   );

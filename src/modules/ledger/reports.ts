@@ -185,10 +185,20 @@ export async function cashFlowReport(db: DbAdapter, actor: AuthUser, filters: Re
   requireLedgerCapability(actor.role, "ledger_view");
   if (!filters.from || !filters.to) throw badRequest("from and to dates are required");
   const lines = await loadLines(db, actor, filters);
-  const totalsByCurrency: Record<string, { netChangeCents: number; categories: Record<string, number>; entryIds: string[] }> = {};
+  const totalsByCurrency: Record<string, {
+    inflowCents: number;
+    outflowCents: number;
+    netCashFlowCents: number;
+    netChangeCents: number;
+    categories: Record<string, number>;
+    entryIds: string[];
+  }> = {};
   for (const line of lines) {
     if (line.classification !== "cash") continue;
     const bucket = groupCurrency(line.currency, totalsByCurrency, () => ({
+      inflowCents: 0,
+      outflowCents: 0,
+      netCashFlowCents: 0,
       netChangeCents: 0,
       categories: { operating: 0, deposits: 0, financing_owner: 0, investing_capital: 0, other: 0 },
       entryIds: [],
@@ -201,7 +211,10 @@ export async function cashFlowReport(db: DbAdapter, actor: AuthUser, filters: Re
       [line.entry_id],
     );
     const category = cashFlowCategory(line.source_type, counterparts.map((row) => row.classification));
+    if (change > 0) bucket.inflowCents += change;
+    else if (change < 0) bucket.outflowCents += -change;
     bucket.netChangeCents += change;
+    bucket.netCashFlowCents += change;
     bucket.categories[category] += change;
     if (!bucket.entryIds.includes(line.entry_id)) bucket.entryIds.push(line.entry_id);
   }

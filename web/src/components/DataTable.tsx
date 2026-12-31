@@ -18,7 +18,7 @@ export function DataTable({
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} className={NUMERIC_KEYS.has(column.key) ? "num" : undefined}>{column.label}</th>
+              <th key={column.key} className={[NUMERIC_KEYS.has(column.key) ? "num" : "", `col-${column.key}`].filter(Boolean).join(" ")}>{column.label}</th>
             ))}
           </tr>
         </thead>
@@ -26,7 +26,7 @@ export function DataTable({
           {rows.map((row, index) => (
             <tr key={index}>
               {columns.map((column) => (
-                <td key={column.key} className={NUMERIC_KEYS.has(column.key) ? "num" : undefined}>{row[column.key]}</td>
+                <td key={column.key} className={[NUMERIC_KEYS.has(column.key) ? "num" : "", `col-${column.key}`].filter(Boolean).join(" ")}>{row[column.key]}</td>
               ))}
             </tr>
           ))}

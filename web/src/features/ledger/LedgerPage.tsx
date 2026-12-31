@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
-import { formatDate, formatMoney, labelFor } from "../../format";
+import { formatDate, formatMoney, labelFor, markLedgerInitialized, setupLedgerButtonVisible } from "../../format";
 import { ReportsPanel } from "./LedgerReports";
 import {
   canClosePeriod, canFullPost, canLogPayments, canManageDeposits, canPostCharges,
@@ -133,7 +133,7 @@ export function LedgerPage({ user }: { user: AuthUser }) {
             {agreements.map((agreement) => <option key={agreement.id} value={agreement.id}>{agreement.code}</option>)}
           </select>
         </label>
-        {canSetupLedger(user.role) && entities.some((entity) => books[entity.id] === false && (!entityId || entity.id === entityId)) ? (
+        {setupLedgerButtonVisible(canSetupLedger(user.role), books, entities.map((entity) => entity.id), entityId) ? (
           <button type="button" onClick={() => { setSetupEntityId(entityId || entities.find((entity) => books[entity.id] === false)?.id || ""); setSetupOpen(true); }}>Set up ledger</button>
         ) : null}
         {canPostCharges(user.role) ? <button type="button" onClick={() => setChargeOpen(true)}>Post Charge</button> : null}
@@ -317,8 +317,11 @@ export function LedgerPage({ user }: { user: AuthUser }) {
         entities={entities.filter((entity) => books[entity.id] === false && (!entityId || entity.id === entityId))}
         onClose={() => setSetupOpen(false)}
         onSaved={(initializedId) => {
-          if (initializedId) setEntityId(initializedId);
-          else void reload();
+          if (initializedId) {
+            setBooks((current) => markLedgerInitialized(current, initializedId));
+            setEntityId(initializedId);
+          }
+          void reload();
         }}
       />
       <PostChargeDrawer open={chargeOpen} agreementId={agreementId} onClose={() => setChargeOpen(false)} onSaved={(id) => navigate(`/ledger/charges/${id}`)} />
