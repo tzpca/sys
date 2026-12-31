@@ -47,24 +47,40 @@ export async function openPeriodDate(page: Page): Promise<string> {
   return open!.startDate;
 }
 
+async function waitForLedgerReady(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { name: "Ledger" })).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+}
+
 export async function setupLedger(page: Page, periodStart = OPEN_PERIOD_START): Promise<void> {
   await ensureOwnerAdmin(page);
   await openLedger(page);
+  await waitForLedgerReady(page);
   const existing = await page.request.get("/api/v1/ledger/accounts?limit=1");
   expect(existing.ok()).toBeTruthy();
   const existingBody = (await existing.json()) as { total: number };
   const setup = page.getByRole("button", { name: "Set up ledger" });
-  if (existingBody.total === 0 && (await setup.isVisible())) {
+  if (existingBody.total === 0) {
+    await expect(setup).toBeVisible();
     await setup.click();
     const panel = drawer(page);
     await expect(panel.getByRole("heading", { name: "Set up ledger" })).toBeVisible();
+    const entitySelect = panel.getByLabel("Holding Entity");
+    if (await entitySelect.count()) {
+      const current = await entitySelect.inputValue();
+      if (!current) {
+        await entitySelect.selectOption({ index: 1 });
+      }
+    }
     await panel.getByLabel("First period start").fill(periodStart);
     await panel.getByRole("button", { name: "Review" }).click();
     await expect(panel.getByRole("button", { name: /Save|Post|Set up/ })).toBeVisible();
     await panel.getByRole("button", { name: /Save|Post|Set up/ }).click();
     await expect(panel).toBeHidden();
+    await waitForLedgerReady(page);
   }
   await openLedgerTab(page, "Chart of Accounts");
+  await waitForLedgerReady(page);
   await expect(page.getByRole("link", { name: "1000" })).toBeVisible();
 }
 
@@ -104,7 +120,7 @@ export async function fillChargeDetails(
   await panel.getByLabel("Service end").fill(options.serviceEnd ?? date);
   await panel.getByLabel("Due date").fill(options.dueDate ?? date);
   if (options.overrideCents) {
-    await panel.getByLabel("Amount override (cents)").fill(options.overrideCents);
+    await panel.getByLabel("Amount override (CAD)").fill(options.overrideCents);
     await panel.getByLabel("Override reason").fill(options.overrideReason ?? "Synthetic QA override");
   }
 }

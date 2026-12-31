@@ -68,7 +68,7 @@ test.describe("AC-16 Accountant receipt, cheque, ledger attach, and duplicate wa
     const expenseDoc = await vaultDocumentByTitle(page.request, receiptTitle);
     await page.goto(`/vault/documents/${expenseDoc.id}`);
     await waitForWorkspace(page);
-    const expenseLink = page.getByRole("link", { name: /^expense / });
+    const expenseLink = page.getByRole("link", { name: /Expense/i }).first();
     await expect(expenseLink).toBeVisible();
     await expenseLink.click();
     await waitForWorkspace(page);
@@ -108,8 +108,8 @@ test.describe("AC-16 Accountant receipt, cheque, ledger attach, and duplicate wa
     await page.getByLabel("Method").selectOption({ label: "Cheque" });
     const allocation = page.getByLabel(/Allocate to /).first();
     await expect(allocation, "cheque approval shows allocation preview").toBeVisible();
-    await allocation.fill("10000");
-    await expect(page.getByText(/Allocated 10000 cents/)).toBeVisible();
+    await allocation.fill("100.00");
+    await expect(page.getByText(/Allocated CAD 100.00/)).toBeVisible();
     await continueReview(page);
     await approveCurrentReview(page, /Approve and log payment/);
     expect(await journalCount(page.request)).toBe(beforePayment + 1);
@@ -117,7 +117,7 @@ test.describe("AC-16 Accountant receipt, cheque, ledger attach, and duplicate wa
     const paymentDoc = await vaultDocumentByTitle(page.request, chequeTitle);
     await page.goto(`/vault/documents/${paymentDoc.id}`);
     await waitForWorkspace(page);
-    await page.getByRole("link", { name: /^payment / }).click();
+    await page.getByRole("link", { name: /Payment/i }).first().click();
     await waitForWorkspace(page);
     await expect(page.getByRole("link", { name: chequeTitle })).toBeVisible();
 
@@ -147,7 +147,7 @@ test.describe("AC-16 Accountant receipt, cheque, ledger attach, and duplicate wa
     const attached = await vaultDocumentByTitle(page.request, attachTitle);
     await page.goto(`/vault/documents/${attached.id}`);
     await waitForWorkspace(page);
-    await expect(page.getByRole("link", { name: /^expense / })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Expense/i }).first()).toBeVisible();
 
     await page.goto("/vault");
     await waitForWorkspace(page);

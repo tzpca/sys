@@ -18,7 +18,7 @@ test("AC-16 receive deposit, settle with deduction application and refund, block
   await page.getByRole("button", { name: "Receive deposit" }).click();
   const depositDrawer = page.locator(".drawer");
   await expect(depositDrawer).toBeVisible();
-  await depositDrawer.getByLabel("Amount (cents)").fill("250000");
+  await depositDrawer.getByLabel("Amount (CAD)").fill("2500.00");
   await depositDrawer.getByRole("button", { name: "Review" }).click();
   await expect(depositDrawer.getByText(/2100/)).toBeVisible();
   await depositDrawer.getByRole("button", { name: "Cancel" }).click();
@@ -28,7 +28,7 @@ test("AC-16 receive deposit, settle with deduction application and refund, block
   expect(heldBefore.heldCents).toBe(0);
 
   await page.getByRole("button", { name: "Receive deposit" }).click();
-  await depositDrawer.getByLabel("Amount (cents)").fill("250000");
+  await depositDrawer.getByLabel("Amount (CAD)").fill("2500.00");
   await depositDrawer.getByRole("button", { name: "Review" }).click();
   await depositDrawer.getByRole("button", { name: "Post" }).click();
   await expect(depositDrawer).toBeHidden();
@@ -49,7 +49,7 @@ test("AC-16 receive deposit, settle with deduction application and refund, block
   await page.getByRole("button", { name: "Settle deposit" }).click();
   const settleDrawer = page.locator(".drawer");
   await expect(settleDrawer.getByRole("heading", { name: /Move-Out & Deposit Settlement/ })).toBeVisible();
-  await settleDrawer.getByLabel("Deduction (cents)").fill("300000");
+  await settleDrawer.getByLabel("Deduction (CAD)").fill("3000.00");
   await settleDrawer.getByLabel("Deduction reason").fill("Synthetic damage deduction exceeding held");
   await settleDrawer.getByRole("button", { name: "Review" }).click();
   await expect(page.getByText(/exceed|held|cannot|blocked|deposit_exceeded|invalid/i).first()).toBeVisible();
@@ -62,11 +62,11 @@ test("AC-16 receive deposit, settle with deduction application and refund, block
   }
 
   await page.getByRole("button", { name: "Settle deposit" }).click();
-  await settleDrawer.getByLabel("Apply to charge id").fill(chargeId);
-  await settleDrawer.getByLabel("Application (cents)").fill("50000");
-  await settleDrawer.getByLabel("Deduction (cents)").fill("25000");
+  await settleDrawer.getByLabel("Apply to charge").selectOption(chargeId);
+  await settleDrawer.getByLabel("Application (CAD)").fill("500.00");
+  await settleDrawer.getByLabel("Deduction (CAD)").fill("250.00");
   await settleDrawer.getByLabel("Deduction reason").fill("Synthetic carpet deduction");
-  await settleDrawer.getByLabel("Refund (cents)").fill("175000");
+  await settleDrawer.getByLabel("Refund (CAD)").fill("1750.00");
   await settleDrawer.getByRole("button", { name: "Review" }).click();
   await expect(settleDrawer.getByText(/2100/).first()).toBeVisible();
   await settleDrawer.getByRole("button", { name: "Cancel" }).click();
@@ -76,11 +76,11 @@ test("AC-16 receive deposit, settle with deduction application and refund, block
   expect(stillHeld.heldCents).toBe(250000);
 
   await page.getByRole("button", { name: "Settle deposit" }).click();
-  await settleDrawer.getByLabel("Apply to charge id").fill(chargeId);
-  await settleDrawer.getByLabel("Application (cents)").fill("50000");
-  await settleDrawer.getByLabel("Deduction (cents)").fill("25000");
+  await settleDrawer.getByLabel("Apply to charge").selectOption(chargeId);
+  await settleDrawer.getByLabel("Application (CAD)").fill("500.00");
+  await settleDrawer.getByLabel("Deduction (CAD)").fill("250.00");
   await settleDrawer.getByLabel("Deduction reason").fill("Synthetic carpet deduction");
-  await settleDrawer.getByLabel("Refund (cents)").fill("175000");
+  await settleDrawer.getByLabel("Refund (CAD)").fill("1750.00");
   await settleDrawer.getByRole("button", { name: "Review" }).click();
   await settleDrawer.getByRole("button", { name: "Post" }).click();
   await expect(settleDrawer).toBeHidden();

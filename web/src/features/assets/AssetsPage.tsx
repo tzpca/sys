@@ -124,7 +124,7 @@ export function AssetsPage({ user }: { user: AuthUser }) {
         ]}
         rows={assets.map((asset) => ({
           name: <Link to={`/assets/${asset.id}`}>{asset.name}</Link>,
-          class: asset.assetClass,
+          class: asset.assetClass.replaceAll("_", " "),
           address: asset.address ?? "—",
         }))}
       />
@@ -211,7 +211,7 @@ function SpaceDrawer({
           <label>Type
             <select value={spaceType} onChange={(e) => setSpaceType(e.target.value)}>
               {["residential", "commercial", "industrial", "land", "parking", "storage"].map((type) => (
-                <option key={type}>{type}</option>
+                <option key={type} value={type}>{type.charAt(0).toUpperCase() + type.slice(1)}</option>
               ))}
             </select>
           </label>

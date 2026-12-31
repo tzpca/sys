@@ -24,11 +24,15 @@ export function coiStatus(row: Record<string, unknown>, today = todayUtc()): str
   return "valid";
 }
 
-function mapCoi(row: Record<string, unknown>) {
+async function mapCoi(db: DbAdapter, row: Record<string, unknown>) {
+  const party = row.insured_party_id
+    ? await db.get<{ display_name: string }>("SELECT display_name FROM parties WHERE id = ?", [row.insured_party_id])
+    : undefined;
   return {
     id: row.id,
     holdingEntityId: row.holding_entity_id,
     insuredPartyId: row.insured_party_id,
+    insuredPartyName: party?.display_name ?? null,
     holderName: row.holder_name,
     assetId: row.asset_id,
     spaceId: row.space_id,
@@ -77,11 +81,13 @@ export async function listCois(db: DbAdapter, actor: AuthUser, page: PageQuery, 
     `SELECT * FROM cois WHERE ${where} ORDER BY expiry_date LIMIT ? OFFSET ?`,
     [...params, page.limit, page.offset],
   );
-  return pageResult(rows.map(mapCoi), Number(total?.n ?? 0), page);
+  const items = [];
+  for (const row of rows) items.push(await mapCoi(db, row));
+  return pageResult(items, Number(total?.n ?? 0), page);
 }
 
 export async function getCoi(db: DbAdapter, actor: AuthUser, id: string) {
-  return mapCoi(await loadCoi(db, actor, id));
+  return mapCoi(db, await loadCoi(db, actor, id));
 }
 
 async function insertCoi(

@@ -27,11 +27,19 @@ test.describe("AC-17 OCR failure, manual filing, cancel, and unapproved drafts",
     const manualSaved = page.waitForResponse(
       (response) => response.url().includes("/api/v1/triage/") && response.request().method() === "PATCH" && response.ok(),
     );
+    const manualReloaded = page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        /\/api\/v1\/triage\/[0-9a-f-]+$/i.test(new URL(response.url()).pathname) &&
+        response.ok(),
+    );
     await page.getByRole("button", { name: "Enter details manually" }).click();
     await manualSaved;
+    await manualReloaded;
     await waitForWorkspace(page);
     const manualTitle = uniqueLabel("QA Manual Receipt");
     await expect(page.getByLabel("Title")).toBeVisible();
+    await expect(page.getByLabel("Title")).toHaveValue(manualName);
     await expect(page.getByRole("button", { name: "Save draft and return to inbox" })).toBeVisible();
     await fillExtractedDetails(page, {
       title: manualTitle,

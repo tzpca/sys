@@ -5,6 +5,9 @@ import { api, type AuthUser, type Page } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Stepper } from "../../components/Stepper";
 import { extractionLabel } from "./labels";
+import { ConfirmDrawer } from "../../components/ConfirmDrawer";
+import { RecordPicker } from "../../components/RecordPicker";
+import { centsToInput, formatDate, formatMoney, labelFor, localToday, moneyInputError, requireMoneyCents, tryParseCents } from "../../format";
 import { DuplicateWarning } from "./DuplicateWarning";
 import { TriageCoiFields, TriageLedgerPreview, TriagePaymentFields } from "./TriageActionFields";
 import { TriageDetailsStep, TriageLinksStep } from "./TriageReviewSteps";
@@ -27,6 +30,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const [conflict, setConflict] = useState(false);
   const [done, setDone] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [rejectOpen, setRejectOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"file" | "fields">("fields");
   const [accounts, setAccounts] = useState<any[]>([]);
   const [agreements, setAgreements] = useState<any[]>([]);
@@ -35,11 +39,11 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const [payments, setPayments] = useState<any[]>([]);
   const [accountId, setAccountId] = useState("");
   const [paidNow, setPaidNow] = useState(true);
-  const [expenseDate, setExpenseDate] = useState("2026-01-15");
-  const [dueDate, setDueDate] = useState("2026-01-31");
+  const [expenseDate, setExpenseDate] = useState(localToday());
+  const [dueDate, setDueDate] = useState(localToday());
   const [agreementId, setAgreementId] = useState("");
   const [partyId, setPartyId] = useState("");
-  const [paymentDate, setPaymentDate] = useState("2026-01-16");
+  const [paymentDate, setPaymentDate] = useState(localToday());
   const [method, setMethod] = useState("cheque");
   const [charges, setCharges] = useState<any[]>([]);
   const [allocs, setAllocs] = useState<Record<string, string>>({});
@@ -65,7 +69,8 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
     setCategory(data.selectedCategory ?? data.detectedCategory ?? field("category") ?? "other");
     setDocumentDate(field("documentDate"));
     setReference(field("reference"));
-    setAmountCents(field("amountCents"));
+    const extractedAmount = field("amountCents");
+    setAmountCents(extractedAmount === "" || extractedAmount == null ? "" : centsToInput(Number(extractedAmount)));
     if (Array.isArray(draft.links)) setLinks(draft.links.map((link: any) => ({ ...link, label: (data.suggestedLinks ?? []).find((suggested: any) => suggested.targetId === link.targetId)?.label ?? link.label })));
     setInsurer(draft.insurer ?? field("insurer"));
     setPolicyNumber(draft.policyNumber ?? field("policyNumber") ?? field("reference"));
@@ -93,8 +98,8 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
     api.get<Page<any>>(`/api/v1/ledger/charges?agreementId=${agreementId}&limit=200`).then((page) => {
       const openCharges = page.items.filter((charge) => Number(charge.openCents) > 0 && charge.status !== "reversed");
       setCharges(openCharges);
-      const fifo = fifoAllocations(openCharges.map((charge) => ({ id: charge.id, openCents: Number(charge.openCents) })), Number(amountCents || 0));
-      setAllocs(Object.fromEntries(openCharges.map((charge) => [charge.id, String(fifo.find((item) => item.chargeId === charge.id)?.amountCents ?? 0)])));
+      const fifo = fifoAllocations(openCharges.map((charge) => ({ id: charge.id, openCents: Number(charge.openCents) })), tryParseCents(amountCents));
+      setAllocs(Object.fromEntries(openCharges.map((charge) => [charge.id, centsToInput(fifo.find((item) => item.chargeId === charge.id)?.amountCents ?? 0)])));
     }).catch(() => { setCharges([]); setAllocs({}); });
   }, [actionType, agreementId, amountCents]);
 
@@ -103,16 +108,23 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const original = (name: string) => extracted.find((field: any) => field.name === name)?.value;
   const selectedParty = links.find((link) => link.targetType === "party")?.targetId ?? partyId;
   const exactFile = (item.duplicates ?? []).find((dup: any) => dup.kind === "exact_file" && dup.vaultDocumentId);
-  const paymentAllocations = allocationsFromInputs(charges, allocs);
+  const allocationError = Object.values(allocs).map((value) => moneyInputError(value || "0", false)).find(Boolean) ?? null;
+  const amountError = (actionType === "record_expense" || actionType === "log_payment") ? moneyInputError(amountCents) : moneyInputError(amountCents, false);
+  const paymentAllocations = allocationsFromInputs(
+    charges,
+    Object.fromEntries(Object.entries(allocs).map(([id, value]) => [id, String(value ? tryParseCents(value) : 0)])),
+  );
 
   function approveBody() {
+    if (amountError) throw new Error(amountError);
+    if (actionType === "log_payment" && allocationError) throw new Error(allocationError);
     const action: any = { type: actionType };
     if (actionType === "record_expense") {
       action.expense = {
         holdingEntityId: item.holdingEntityId,
         vendorPartyId: selectedParty || undefined,
         accountId,
-        amountCents: Number(amountCents),
+        amountCents: requireMoneyCents(amountCents),
         expenseDate,
         dueDate: paidNow ? undefined : dueDate,
         paidNow,
@@ -124,7 +136,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       action.payment = {
         partyId: selectedParty,
         agreementId,
-        amountCents: Number(amountCents),
+        amountCents: requireMoneyCents(amountCents),
         paymentDate,
         method,
         reference: reference || undefined,
@@ -156,7 +168,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       category,
       documentDate: documentDate || null,
       reference: reference || null,
-      metadata: { amountCents: amountCents ? Number(amountCents) : undefined, currency: "CAD" },
+      metadata: { amountCents: amountCents ? requireMoneyCents(amountCents) : undefined, currency: "CAD" },
       links: sanitizeApprovalLinks(links),
       action,
       duplicateOverrideReason: overrideReason || undefined,
@@ -169,7 +181,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
         expectedVersion: item.version,
         selectedCategory: category,
         draft: {
-          title, documentDate, reference, amountCents,
+          title, documentDate, reference, amountCents: amountCents ? requireMoneyCents(amountCents) : "",
           links: sanitizeApprovalLinks(links),
           insurer, policyNumber, insuredPartyId, effectiveDate, expiryDate,
         },
@@ -256,7 +268,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               ["log_payment", "Log a payment"],
               ["save_coi", "Save insurance certificate"],
               ["attach_inspection_file", "Attach to inspection"],
-              ...(exactFile ? [["link_existing_document", "Link to the existing Vault document"]] : []),
+              ["link_existing_document", exactFile ? "Link to the existing Vault document" : "Link existing document"],
             ].map(([value, label]) => (
               <label key={value} className="row">
                 <input type="radio" name="action" checked={actionType === value} onChange={() => setActionType(value)} />
@@ -271,9 +283,9 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
                     {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
                   </select>
                 </label>
-                <label>Expense date<input value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
+                <label>Expense date<input type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
                 <label className="row"><input type="checkbox" checked={paidNow} onChange={(event) => setPaidNow(event.target.checked)} /> Paid now</label>
-                {!paidNow ? <label>Due date<input value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label> : null}
+                {!paidNow ? <label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label> : null}
               </div>
             ) : null}
             {actionType === "log_payment" ? (
@@ -324,26 +336,27 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
                   <select value={ledgerId} onChange={(event) => setLedgerId(event.target.value)}>
                     <option value="">Select record</option>
                     {(ledgerType === "expense" ? expenses : payments).map((row) => (
-                      <option key={row.id} value={row.id}>{row.reference ?? row.id} · {row.amountCents}</option>
+                      <option key={row.id} value={row.id}>{row.reference ?? row.entryNumber ?? "Record"} · {formatDate(row.expenseDate ?? row.paymentDate)} · {formatMoney(row.amountCents, row.currency)}</option>
                     ))}
                   </select>
                 </label>
               </div>
             ) : null}
             {actionType === "link_existing_document" ? (
-              <label>Existing document ID<input value={existingDocumentId || exactFile?.vaultDocumentId || ""} onChange={(event) => setExistingDocumentId(event.target.value)} /></label>
+              <RecordPicker label="Existing document" targetType="vault_document" value={existingDocumentId || exactFile?.vaultDocumentId || ""} onChange={setExistingDocumentId} holdingEntityId={item.holdingEntityId} />
             ) : null}
             <button type="button" onClick={() => setStep(1)}>Back</button>
+            {amountError || allocationError ? <p role="alert">{amountError || allocationError}</p> : null}
             <button type="button" className="primary" onClick={() => void loadPreview()}>Preview approval</button>
           </div>
         ) : null}
         {step === 3 ? (
           <div className="stack">
             <p>
-              File this {category.replaceAll("_", " ")} in the Document Vault
+              File this {labelFor(category)} in the Document Vault
               {links[0] ? `, link it to ${links[0].label ?? links[0].targetId}` : ""}
-              {actionType === "record_expense" ? `, and record an expense of CAD ${(Number(amountCents) / 100).toFixed(2)}` : ""}
-              {actionType === "log_payment" ? `, and log a payment of CAD ${(Number(amountCents) / 100).toFixed(2)}` : ""}
+              {actionType === "record_expense" ? `, and record an expense of ${formatMoney(tryParseCents(amountCents))}` : ""}
+              {actionType === "log_payment" ? `, and log a payment of ${formatMoney(tryParseCents(amountCents))}` : ""}
               {actionType === "save_coi" ? `, and save insurance certificate ${policyNumber || "without a policy number"}` : ""}.
             </p>
             {actionType === "save_coi" ? (
@@ -383,12 +396,21 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
         ) : null}
       </Stepper>
       {item.reviewState === "awaiting_review" ? (
-        <div className="stack">
-          <label>Reject reason<input value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} /></label>
-          <button type="button" onClick={async () => { await api.post(`/api/v1/triage/${id}/reject`, { expectedVersion: item.version, reason: rejectReason || "Rejected" }); navigate("/vault?section=rejected"); }}>Reject file</button>
-          <p>The file will not be added to the Vault.</p>
-        </div>
+        <button type="button" onClick={() => setRejectOpen(true)}>Reject</button>
       ) : null}
+      <ConfirmDrawer
+        title="Reject"
+        open={rejectOpen}
+        onClose={() => setRejectOpen(false)}
+        summary="The file will not be added to the Vault."
+        confirmLabel="Reject"
+        onConfirm={async () => {
+          await api.post(`/api/v1/triage/${id}/reject`, { expectedVersion: item.version, reason: rejectReason || "Rejected" });
+          navigate("/vault?section=rejected");
+        }}
+      >
+        <label>Reject reason<input value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} /></label>
+      </ConfirmDrawer>
       {item.reviewState === "rejected" && user.role !== "viewer" ? <button type="button" onClick={() => api.post(`/api/v1/triage/${id}/restore`, { expectedVersion: item.version }).then(reload)}>Restore to inbox</button> : null}
     </section>
   );

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { FilePreview } from "./FilePreview";
+import { MoneyField } from "../../components/MoneyField";
 
 export function TriageDetailsStep({
   id,
@@ -45,11 +46,11 @@ export function TriageDetailsStep({
       </div>
       <div className={mobileTab === "file" ? "stack mobile-hide" : "stack"}>
         <label>Title<input value={title} onChange={(event) => onTitle(event.target.value)} /></label>
-        <label>Document date<input value={documentDate} onChange={(event) => onDocumentDate(event.target.value)} /></label>
+        <label>Document date<input type="date" value={documentDate} onChange={(event) => onDocumentDate(event.target.value)} /></label>
         {original("documentDate") && original("documentDate") !== documentDate ? <p className="muted">Extracted value: {original("documentDate")}</p> : null}
         <label>Reference<input value={reference} onChange={(event) => onReference(event.target.value)} /></label>
         {original("reference") && original("reference") !== reference ? <p className="muted">Extracted value: {original("reference")}</p> : null}
-        <label>Amount (cents)<input value={amountCents} onChange={(event) => onAmountCents(event.target.value)} /></label>
+        <MoneyField label="Amount" value={amountCents} onChange={onAmountCents} />
         {!original("amountCents") ? <p className="muted">Amount was missing from extraction</p> : null}
         <button type="button" onClick={onSaveDraft}>Save draft and return to inbox</button>
         <button type="button" className="primary" onClick={onContinue}>Continue</button>
@@ -81,7 +82,7 @@ export function TriageLinksStep({
         Category
         <select value={category} onChange={(event) => onCategory(event.target.value)}>
           {["cheque", "receipt", "vendor_invoice", "bank_statement", "lease", "coi", "inspection_maintenance", "correspondence", "other"].map((value) => (
-            <option key={value} value={value}>{value}</option>
+            <option key={value} value={value}>{value === "vendor_invoice" ? "Vendor invoice" : value === "bank_statement" ? "Bank statement" : value === "coi" ? "Insurance certificate" : value === "inspection_maintenance" ? "Inspection / maintenance" : value.charAt(0).toUpperCase() + value.slice(1)}</option>
           ))}
         </select>
       </label>

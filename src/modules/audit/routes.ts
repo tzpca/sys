@@ -331,6 +331,11 @@ export async function registerAuditRoutes(app: FastifyInstance, db: DbAdapter): 
   app.get("/api/v1/search", async (request) => {
     const { searchRecords } = await import("../search/service.js");
     const query = request.query as Record<string, unknown>;
-    return searchRecords(db, actor(request), typeof query.q === "string" ? query.q : "");
+    return searchRecords(
+      db,
+      actor(request),
+      typeof query.q === "string" ? query.q : "",
+      query.includeRetired === "true" || query.includeRetired === true,
+    );
   });
 }

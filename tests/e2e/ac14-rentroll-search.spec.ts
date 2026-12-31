@@ -54,7 +54,8 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
 
     await page.getByLabel("Space Type").selectOption("All");
     await page.getByLabel("Occupancy").selectOption({ label: "Vacant" });
-    await expect(table.getByText(/occupied/i)).toHaveCount(0);
+    await expect(table.getByText(/^Occupied$/)).toHaveCount(0);
+    await expect(table.getByText(/Partially occupied/)).toHaveCount(0);
     await expect(table.getByText(/vacant/i).first()).toBeVisible();
 
     await page.getByLabel("Occupancy").selectOption({ label: "Occupied" });
@@ -69,12 +70,12 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
     await page.goto("/agreements");
     await page.getByRole("button", { name: "Live Rent Roll" }).click();
     await page.getByLabel("Occupancy").selectOption({ label: "Occupied" });
-    await page.getByRole("link", { name: PARTY_A }).click();
+    await page.getByRole("link", { name: PARTY_A }).first().click();
     await expect(page).toHaveURL(/\/parties\//);
     await page.goto("/agreements");
     await page.getByRole("button", { name: "Live Rent Roll" }).click();
     await page.getByLabel("Occupancy").selectOption({ label: "Occupied" });
-    await page.getByRole("link", { name: /2026-01-01/ }).click();
+    await page.getByRole("link", { name: /AGR-0001/ }).click();
     await expect(page).toHaveURL(/\/agreements\//);
     await expect(page.getByText(AGREEMENT_A).first()).toBeVisible();
   });
@@ -144,7 +145,7 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
     await openRentRoll(page);
     await page.getByLabel("Holding Entity").selectOption({ label: entityName });
     await expect(page.getByRole("row", { name: new RegExp(spaceCode) })).toContainText(/occupied/i);
-    await expect(page.getByRole("row", { name: new RegExp(spaceCode) })).toContainText("CAD 1400.00");
+    await expect(page.getByRole("row", { name: new RegExp(spaceCode) })).toContainText("CAD 1,400.00");
 
     const amended = await page.request.post(`/api/v1/agreements/${agreement.id}/amend`, {
       data: {
@@ -157,7 +158,7 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
     expect(amended.ok(), await amended.text()).toBeTruthy();
     await openRentRoll(page);
     await page.getByLabel("Holding Entity").selectOption({ label: entityName });
-    await expect(page.getByRole("row", { name: new RegExp(spaceCode) })).toContainText("CAD 1500.00");
+    await expect(page.getByRole("row", { name: new RegExp(spaceCode) })).toContainText("CAD 1,500.00");
 
     const terminated = await page.request.post(`/api/v1/agreements/${agreement.id}/terminate`, {
       data: { moveOutDate: "2026-08-01", reason: "QA rent roll terminate" },

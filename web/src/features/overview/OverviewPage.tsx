@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
-import { formatMoney } from "../../format";
+import { formatDate, formatMoney, labelFor } from "../../format";
 
 interface Overview {
   totalAssets: number;
@@ -54,18 +54,18 @@ export function OverviewPage() {
         </div>
       )) : null}
       {data.phase4 ? (
-        <div className="stack">
-          <p><Link to="/vault?section=triage">{data.phase4.filesWaitingLabel}</Link></p>
-          <p><Link to="/operations?section=work-orders">{data.phase4.overdueWorkOrdersLabel}</Link></p>
-          <p><Link to="/operations?section=insurance">{data.phase4.expiringOrExpiredCoisLabel}</Link></p>
-          <p><Link to="/operations?section=insurance">{data.phase4.upcomingCriticalDatesLabel}</Link></p>
+        <div className="kpis">
+          <Link className="kpi" to="/vault?section=triage"><div className="muted">{data.phase4.filesWaitingLabel}</div><strong>{data.phase4.filesWaitingForReview}</strong></Link>
+          <Link className="kpi" to="/operations?section=work-orders"><div className="muted">{data.phase4.overdueWorkOrdersLabel}</div><strong>{data.phase4.overdueWorkOrders}</strong></Link>
+          <Link className="kpi" to="/operations?section=insurance"><div className="muted">{data.phase4.expiringOrExpiredCoisLabel}</div><strong>{data.phase4.expiringOrExpiredCois}</strong></Link>
+          <Link className="kpi" to="/operations?section=insurance"><div className="muted">{data.phase4.upcomingCriticalDatesLabel}</div><strong>{data.phase4.upcomingCriticalDates}</strong></Link>
         </div>
       ) : null}
       <h2>Upcoming expirations, renewals, and escalations</h2>
       <ul>
         {data.upcoming.map((item) => (
           <li key={item.agreementId}>
-            <Link to={`/agreements/${item.agreementId}`}>{item.code}</Link> · {item.kind} · {item.endDate}
+            <Link to={`/agreements/${item.agreementId}`}>{item.code}</Link> · {labelFor(item.kind)} · {formatDate(item.endDate)}
           </li>
         ))}
       </ul>

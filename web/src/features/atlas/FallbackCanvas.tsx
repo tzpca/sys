@@ -19,17 +19,23 @@ function positionsOf(geometry: Feature["geometry"]): Array<[number, number]> {
 export function FallbackCanvas({
   features,
   selected,
+  highlights,
   onSelect,
 }: {
   features: Feature[];
   selected: string | null;
+  highlights?: string[];
   onSelect: (id: string) => void;
 }) {
   const located = features.filter((feature) => positionsOf(feature.geometry).length > 0);
   if (located.length === 0) {
     return <p>No mapped locations yet.</p>;
   }
-  const points = located.flatMap((feature) => positionsOf(feature.geometry));
+  const highlightSet = new Set(highlights?.length ? highlights : selected ? [selected] : []);
+  const focused = highlightSet.size > 0
+    ? located.filter((feature) => highlightSet.has(`${feature.properties?.kind ?? "asset"}:${feature.properties?.id ?? feature.id}`))
+    : [];
+  const points = (focused.length > 0 ? focused : located).flatMap((feature) => positionsOf(feature.geometry));
   const xs = points.map((point) => point[0]);
   const ys = points.map((point) => point[1]);
   const minX = Math.min(...xs);
@@ -64,7 +70,7 @@ export function FallbackCanvas({
               key={selectId}
               cx={x}
               cy={y}
-              r={selected === selectId ? 2.4 : 1.8}
+              r={highlightSet.has(selectId) ? 2.4 : 1.8}
               fill={color}
               tabIndex={0}
               onClick={() => onSelect(selectId)}
@@ -77,8 +83,8 @@ export function FallbackCanvas({
             points={pts.map(project).join(" ")}
             fill={color}
             fillOpacity={0.35}
-            stroke={selected === selectId ? "#111" : color}
-            strokeWidth={selected === selectId ? 0.8 : 0.4}
+            stroke={highlightSet.has(selectId) ? "#111" : color}
+            strokeWidth={highlightSet.has(selectId) ? 0.8 : 0.4}
             tabIndex={0}
             onClick={() => onSelect(selectId)}
           />

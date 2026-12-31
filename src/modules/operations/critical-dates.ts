@@ -131,7 +131,7 @@ async function derivedDates(db: DbAdapter, actor: AuthUser): Promise<CriticalDat
     items.push({
       id: `derived:inspection:${inspection.id}:${inspection.scheduled_date}`,
       holdingEntityId: String(inspection.holding_entity_id),
-      title: `${inspection.type} inspection`,
+      title: inspection.type === "move_in" ? "Move-in inspection" : inspection.type === "move_out" ? "Move-out inspection" : "Inspection",
       type: "inspection",
       dueDate: String(inspection.scheduled_date),
       reason: "Inspection scheduled",

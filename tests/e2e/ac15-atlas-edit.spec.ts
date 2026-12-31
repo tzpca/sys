@@ -78,6 +78,8 @@ test.describe("AC-15 Manager edit mode, location, draw, undo/redo, discard, and 
     await expect(page.getByText(/After: 4 boundary vertices/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Discard" }).click();
+    await page.locator(".drawer").getByRole("button", { name: "Review" }).click();
+    await page.locator(".drawer").getByRole("button", { name: "Discard" }).click();
     await expect(page.getByText("Editing map boundaries")).toHaveCount(0);
 
     const afterDiscard = await page.request.get(`/api/v1/assets/${asset.id}/spatial-history`);

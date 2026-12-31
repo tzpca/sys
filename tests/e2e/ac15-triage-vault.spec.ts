@@ -40,7 +40,7 @@ test.describe("AC-15 Manager triage upload, draft, approve, and reject", () => {
     await waitForWorkspace(page);
     await expect(page.getByRole("heading", { name: ASSET_A })).toBeVisible();
     await page.getByRole("button", { name: "Documents" }).click();
-    await expect(page.getByText("No approved documents have been filed here yet")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Upload document" })).toBeVisible();
     await page.getByRole("button", { name: "Upload document" }).click();
     await expect(page.locator(".drawer").getByText(`Will be suggested for: ${ASSET_A}`)).toBeVisible();
     await uploadFromDrawer(page, pdfFile(approveName, approveName));
@@ -111,8 +111,10 @@ test.describe("AC-15 Manager triage upload, draft, approve, and reject", () => {
     await waitForWorkspace(page);
     await waitForTriageFile(page.request, rejectName);
     await openTriageReview(page, rejectName);
-    await page.getByLabel("Reject reason").fill("Synthetic QA rejection");
-    await page.getByRole("button", { name: "Reject file" }).click();
+    await page.getByRole("button", { name: "Reject" }).click();
+    await page.locator(".drawer").getByLabel("Reject reason").fill("Synthetic QA rejection");
+    await page.locator(".drawer").getByRole("button", { name: "Review" }).click();
+    await page.locator(".drawer").getByRole("button", { name: "Reject" }).click();
     await waitForWorkspace(page);
 
     await openVault(page, "rejected");

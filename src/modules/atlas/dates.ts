@@ -1,5 +1,7 @@
-export function utcToday(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+import { todayUtc } from "../../clock.js";
+
+export function utcToday(now?: Date): string {
+  return now ? now.toISOString().slice(0, 10) : todayUtc();
 }
 
 export function inHalfOpen(effectiveFrom: string, effectiveTo: string | null | undefined, asOf: string): boolean {

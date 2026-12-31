@@ -11,6 +11,7 @@ import {
   patchAsset,
 } from "./service.js";
 import { createSpace, getSpace, listSpaces, patchSpace, spaceTree } from "./spaces.js";
+import { assetSummary, spaceSummary } from "../dossiers/summaries.js";
 
 function actor(request: { user: AuthUser | null }): AuthUser {
   if (!request.user) {
@@ -37,6 +38,11 @@ export async function registerAssetRoutes(app: FastifyInstance, db: DbAdapter): 
   app.get("/api/v1/assets/:id", async (request) => {
     const { id } = request.params as { id: string };
     return getAsset(db, actor(request), id);
+  });
+
+  app.get("/api/v1/assets/:id/summary", async (request) => {
+    const { id } = request.params as { id: string };
+    return assetSummary(db, actor(request), id);
   });
 
   app.patch("/api/v1/assets/:id", async (request) => {
@@ -71,6 +77,11 @@ export async function registerAssetRoutes(app: FastifyInstance, db: DbAdapter): 
   app.get("/api/v1/spaces/:id", async (request) => {
     const { id } = request.params as { id: string };
     return getSpace(db, actor(request), id);
+  });
+
+  app.get("/api/v1/spaces/:id/summary", async (request) => {
+    const { id } = request.params as { id: string };
+    return spaceSummary(db, actor(request), id);
   });
 
   app.patch("/api/v1/spaces/:id", async (request) => {

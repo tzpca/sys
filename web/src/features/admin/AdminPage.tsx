@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
-import { canAdmin } from "../../format";
+import { canAdmin, formatTimestamp, labelFor } from "../../format";
 
 const ROLES = ["owner_admin", "operator_manager", "accountant_bookkeeper", "viewer", "partner_portal", "occupant_portal"];
 
@@ -39,9 +39,9 @@ function AuditTable({ items }: { items: any[] }) {
       ]}
       rows={items.map((item) => ({
         action: item.action,
-        actor: item.actorRole ?? "—",
-        target: `${item.targetType} ${item.targetId ?? ""}`,
-        when: item.occurredAt,
+        actor: labelFor(item.actorRole ?? ""),
+        target: labelFor(item.targetType ?? ""),
+        when: formatTimestamp(item.occurredAt),
       }))}
     />
   );
@@ -89,7 +89,7 @@ function AdminOwner() {
         rows={users.map((item) => ({
           name: item.fullName,
           email: item.email,
-          role: item.role,
+          role: labelFor(item.role),
           scopes: (
             <span className="row">
               {(item.scopes?.directHoldingEntityIds?.length ?? 0)} direct / {(item.scopes?.holdingEntityIds?.length ?? 0)} effective
@@ -169,7 +169,7 @@ function UserDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
           <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           <label>Role
             <select value={role} onChange={(e) => setRole(e.target.value)}>
-              {ROLES.map((item) => <option key={item}>{item}</option>)}
+              {ROLES.map((item) => <option key={item} value={item}>{labelFor(item)}</option>)}
             </select>
           </label>
           <button type="button" onClick={() => setReview(true)}>Review</button>
@@ -222,7 +222,7 @@ function UserEditDrawer({ user, onClose }: { user: any; onClose: () => void }) {
         <div className="stack">
           <label>Role
             <select value={role} onChange={(e) => setRole(e.target.value)}>
-              {ROLES.map((item) => <option key={item}>{item}</option>)}
+              {ROLES.map((item) => <option key={item} value={item}>{labelFor(item)}</option>)}
             </select>
           </label>
           <label>New password (optional)<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
@@ -230,7 +230,7 @@ function UserEditDrawer({ user, onClose }: { user: any; onClose: () => void }) {
         </div>
       ) : (
         <div className="stack">
-          <p>Update role to {role}{password ? " and change password" : ""}?</p>
+          <p>Update role to {labelFor(role)}{password ? " and change password" : ""}?</p>
           <button className="primary" type="button" onClick={async () => {
             await api.patch(`/api/v1/admin/users/${user.id}`, { role, ...(password ? { password } : {}) });
             onClose();

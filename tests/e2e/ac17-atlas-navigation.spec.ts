@@ -33,7 +33,7 @@ test.describe("AC-17 bi-directional Atlas navigation and URL state", () => {
       "displayName",
       PARTY_A,
     );
-    const prairie = await findByName<{ id: string; name: string }>(
+    const prairie = await findByName<{ id: string; name: string; holdingEntityId: string }>(
       page,
       "/api/v1/assets?limit=200",
       "name",
@@ -42,9 +42,9 @@ test.describe("AC-17 bi-directional Atlas navigation and URL state", () => {
 
     await page.goto(`/assets/atlas?select=space:${space.id}`);
     await expect(page.getByRole("heading", { name: "Atlas" })).toBeVisible();
-    await expect(page.locator("tr.highlight")).toContainText("STE-100");
-    await expect(page.getByRole("link", { name: "Open dossier" })).toBeVisible();
-    await page.getByRole("link", { name: "Open dossier" }).click();
+    await expect(page.locator(".highlight")).toContainText("STE-100");
+    await expect(page.getByRole("link", { name: "Open dossier" }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Open dossier" }).first().click();
     await expect(page.getByRole("heading", { name: SPACE_A })).toBeVisible();
     await page.getByRole("button", { name: "Current & Past Agreements" }).click();
     await page.getByRole("link", { name: AGREEMENT_A }).click();
@@ -58,44 +58,50 @@ test.describe("AC-17 bi-directional Atlas navigation and URL state", () => {
     await page.getByRole("link", { name: SPACE_A }).click();
     await page.getByRole("link", { name: "View on map" }).click();
     await expect(page).toHaveURL(new RegExp(`/assets/atlas\\?select=space:${space.id}`));
-    await expect(page.locator("tr.highlight")).toContainText("STE-100");
+    await expect(page.locator(".highlight")).toContainText("STE-100");
 
     await page.goto("/assets?view=hierarchy");
     await page.getByRole("row", { name: /STE-100/ }).getByRole("link", { name: "View on map" }).click();
     await expect(page).toHaveURL(new RegExp(`select=space:${space.id}`));
-    await expect(page.locator("tr.highlight")).toContainText("STE-100");
+    await expect(page.locator(".highlight")).toContainText("STE-100");
 
     await page.goto(`/assets/atlas?select=space:${space.id}`);
-    await expect(page.getByRole("link", { name: "Open dossier" })).toBeVisible();
-    await page.getByRole("button", { name: "Show in hierarchy" }).click();
+    await expect(page.getByRole("link", { name: "Open dossier" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Show in hierarchy" }).first().click();
     await expect(page).toHaveURL(/view=hierarchy/);
-    await expect(page.locator("tr.highlight")).toContainText("STE-100");
+    await expect(page.locator(".highlight")).toContainText("STE-100");
 
-    await page.goto(`/assets/${prairie.id}`);
+    const unlocatedName = `QA Unlocated ${Date.now()}`;
+    const created = await page.request.post("/api/v1/assets", {
+      data: { holdingEntityId: prairie.holdingEntityId, name: unlocatedName, assetClass: "industrial" },
+    });
+    expect(created.ok()).toBeTruthy();
+    const unlocated = (await created.json()) as { id: string };
+    await page.goto(`/assets/${unlocated.id}`);
     await page.getByRole("link", { name: "View on map" }).click();
-    await expect(page.getByText(`${ASSET_B} has no map location yet.`)).toBeVisible();
+    await expect(page.getByText(`${unlocatedName} has no map location yet.`)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Without a map location" })).toBeVisible();
-    await expect(page.getByRole("list").getByRole("link", { name: ASSET_B })).toBeVisible();
+    await expect(page.getByRole("list").getByRole("link", { name: unlocatedName }).first()).toBeVisible();
 
     const shared = `/assets/atlas?select=space:${space.id}&occupancy=occupied&asOf=2026-12-31&layer=street`;
     await page.goto(shared);
     await expect(page.getByLabel("Occupancy")).toHaveValue("occupied");
     await expect(page.getByLabel("As of")).toHaveValue("2026-12-31");
-    await expect(page.locator("tr.highlight")).toContainText("STE-100");
-    await expect(page.getByRole("link", { name: "Open dossier" })).toBeVisible();
+    await expect(page.locator(".highlight")).toContainText("STE-100");
+    await expect(page.getByRole("link", { name: "Open dossier" }).first()).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/occupancy=occupied/);
     await expect(page).toHaveURL(/asOf=2026-12-31/);
     await expect(page).toHaveURL(new RegExp(`select=space:${space.id}`));
     await expect(page.getByLabel("Occupancy")).toHaveValue("occupied");
-    await expect(page.locator("tr.highlight")).toContainText("STE-100");
-    await expect(page.getByRole("link", { name: "Open dossier" })).toBeVisible();
+    await expect(page.locator(".highlight")).toContainText("STE-100");
+    await expect(page.getByRole("link", { name: "Open dossier" }).first()).toBeVisible();
 
-    await page.getByRole("table").getByRole("link", { name: ASSET_A }).click();
+    await page.getByRole("link", { name: ASSET_A }).click();
     await expect(page.getByRole("heading", { name: ASSET_A })).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/occupancy=occupied/);
-    await expect(page.locator("tr.highlight")).toContainText("STE-100");
+    await expect(page.locator(".highlight")).toContainText("STE-100");
 
     await page.goto(`/parties/${party.id}`);
     await page.getByRole("link", { name: "View on map" }).click();

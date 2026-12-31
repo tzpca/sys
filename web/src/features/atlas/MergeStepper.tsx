@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
+import { formatDate } from "../../format";
 import { utcToday } from "./atlasState";
 
 export function MergeStepper({
@@ -45,6 +46,7 @@ export function MergeStepper({
   return (
     <Drawer title="Merge spaces" open={open} onClose={onClose}>
       <Stepper steps={["Review", "Define", "Review", "Confirm"]} current={step}>
+        {step > 0 ? <button type="button" onClick={() => setStep(step - 1)}>Back</button> : null}
         {error ? <p role="alert">{error}</p> : null}
         {step === 0 ? (
           <div className="stack">
@@ -90,7 +92,7 @@ export function MergeStepper({
         ) : null}
         {step === 2 ? (
           <div className="stack">
-            <p>Merge into {code} {name} on {effectiveDate}.</p>
+            <p>Merge into {code} {name} on {formatDate(effectiveDate)}.</p>
             {preview?.blockingConflicts?.map((item: any) => (
               <p key={item.id}>Occupancy conflict: <a href={`/agreements/${item.id}`}>{item.code}</a></p>
             ))}

@@ -6,20 +6,27 @@ export function DossierHeader({
   status,
   kpis,
   actions,
+  mapAction,
+  occupancy,
 }: {
   title: string;
-  status: string;
+  status?: string;
   kpis: Array<{ label: string; value: string }>;
   actions?: ReactNode;
+  mapAction?: ReactNode;
+  occupancy?: boolean;
 }) {
   return (
     <header className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <div>
           <h1>{title}</h1>
-          <StatusBadge status={status} />
+          {status ? <StatusBadge status={status} occupancy={occupancy} /> : null}
         </div>
-        {actions}
+        <div className="row">
+          {mapAction}
+          {actions}
+        </div>
       </div>
       <div className="kpis">
         {kpis.map((kpi) => (

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { canUpload } from "./labels";
+import { labelFor } from "../../format";
 
 export function DocumentsPanel({
   documents,
@@ -33,7 +34,7 @@ export function DocumentsPanel({
           {items.map((doc) => (
             <li key={doc.id}>
               <Link to={`/vault/documents/${doc.id}`}>{doc.title}</Link>
-              {doc.category ? ` · ${doc.category}` : ""}
+              {doc.category ? ` · ${labelFor(doc.category)}` : ""}
             </li>
           ))}
         </ul>

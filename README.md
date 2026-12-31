@@ -67,6 +67,11 @@ npm run seed
 Demo sign-in accounts are created only when `SYS_SEED_DEMO_PASSWORD` is set.
 No default credentials are committed.
 
+To reset a local demo database, stop the server, delete the local SQLite file
+(`data/sys-v2.sqlite` unless `SYS_DB_PATH` is set) and the local Vault directory
+(`data/vault` unless `SYS_VAULT_DIR` is set), rebuild with `npm run build`, then
+run `npm run seed`. Seeding never overwrites a database that already has data.
+
 ## Test
 
 ```bash

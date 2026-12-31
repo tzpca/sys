@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { StatusBadge } from "../../components/StatusBadge";
-import { canMutate, formatMoney } from "../../format";
+import { canMutate, formatDate, formatMoney, labelFor } from "../../format";
 import { RentRollPanel } from "../rent-roll/RentRollPanel";
 import { AgreementStepper } from "./AgreementStepper";
 
@@ -61,7 +61,7 @@ export function AgreementsPage({ user }: { user: AuthUser }) {
           rows={agreements.map((item) => ({
             code: <Link to={`/agreements/${item.id}`}>{item.code}</Link>,
             status: <StatusBadge status={item.status} />,
-            term: `${item.startDate} → ${item.endDate ?? "open"}`,
+            term: `${formatDate(item.startDate)} → ${item.endDate ? formatDate(item.endDate) : "open"}`,
             rent: formatMoney(item.currentVersion?.baseRentCents, item.currentVersion?.currency),
           }))}
         />
@@ -71,9 +71,9 @@ export function AgreementsPage({ user }: { user: AuthUser }) {
         <ul>
           {upcoming.map((item) => (
             <li key={item.id}>
-              <Link to={`/agreements/${item.id}`}>{item.code}</Link> ends {item.endDate}
+              <Link to={`/agreements/${item.id}`}>{item.code}</Link> ends {formatDate(item.endDate)}
               {item.currentVersion?.escalationType && item.currentVersion.escalationType !== "none"
-                ? ` · escalation ${item.currentVersion.escalationType}`
+                ? ` · escalation ${labelFor(item.currentVersion.escalationType)}`
                 : ""}
             </li>
           ))}

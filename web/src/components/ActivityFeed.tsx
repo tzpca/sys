@@ -1,3 +1,5 @@
+import { formatTimestamp } from "../format";
+
 export function ActivityFeed({
   items,
 }: {
@@ -8,15 +10,18 @@ export function ActivityFeed({
   }
   return (
     <ol>
-      {items.map((item) => (
-        <li key={item.id}>
-          <strong>{item.summary}</strong>
-          <div className="muted">
-            {item.occurredAt}
-            {item.source ? ` · ${item.source}` : ""}
-          </div>
-        </li>
-      ))}
+      {items.map((item) => {
+        const stamp = formatTimestamp(item.occurredAt);
+        return (
+          <li key={item.id}>
+            <strong>{item.summary}</strong>
+            <div className="muted">
+              <time dateTime={item.occurredAt} title={stamp} tabIndex={0}>{stamp}</time>
+              {item.source ? ` · ${item.source}` : ""}
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 }

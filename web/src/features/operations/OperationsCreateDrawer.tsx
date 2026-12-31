@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
+import { formatDate } from "../../format";
 
 export function OperationsCreateDrawer({
   user,
@@ -135,7 +136,7 @@ export function OperationsCreateDrawer({
               <label>Compare to move-in inspection
                 <select value={form.compareToInspectionId ?? ""} onChange={(event) => setForm({ ...form, compareToInspectionId: event.target.value })}>
                   <option value="">Select move-in inspection</option>
-                  {inspections.map((item) => <option key={item.id} value={item.id}>{item.scheduledDate ?? item.id} · {item.status}</option>)}
+                  {inspections.map((item) => <option key={item.id} value={item.id}>{formatDate(item.scheduledDate)} · Move-in inspection</option>)}
                 </select>
               </label>
             ) : null}

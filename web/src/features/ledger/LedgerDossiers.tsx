@@ -5,7 +5,7 @@ import { ActionsMenu } from "../../components/ActionsMenu";
 import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
-import { formatMoney } from "../../format";
+import { formatDate, formatMoney, labelFor, localToday } from "../../format";
 import { DocumentsPanel } from "../vault/DocumentsPanel";
 import { canFullPost, canLogPayments, canManageCoa, canReconcile, canRecordExpenses, canRefundCredits, canReopen } from "./permissions";
 import {
@@ -36,7 +36,7 @@ export function JournalEntryDossier({ user }: { user: AuthUser }) {
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: data.entryNumber }]} />
       <DossierHeader title={data.entryNumber} status={data.sourceType} kpis={[
-        { label: "Date", value: data.postingDate },
+        { label: "Date", value: formatDate(data.postingDate) },
         { label: "Currency", value: data.currency },
         { label: "Reference", value: data.reference ?? "—" },
       ]} actions={canFullPost(user.role) ? (
@@ -52,7 +52,7 @@ export function JournalEntryDossier({ user }: { user: AuthUser }) {
       </div>
       {tab === "Lines" ? (
         <ul>{data.lines?.map((line: any) => (
-          <li key={line.id}>{line.accountCode} {line.accountName}: debit {line.debitCents} / credit {line.creditCents}</li>
+          <li key={line.id}>{line.accountCode} {line.accountName}: debit {formatMoney(line.debitCents, data.currency)} / credit {formatMoney(line.creditCents, data.currency)}</li>
         ))}</ul>
       ) : null}
       {tab === "Links" ? (
@@ -100,7 +100,7 @@ export function PaymentDossier({ user }: { user: AuthUser }) {
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: "Payment" }]} />
-      <DossierHeader title="Payment" status={data.method} kpis={[
+      <DossierHeader title={data.reference ? `Payment · ${data.reference}` : `Payment · ${formatDate(data.paymentDate)} · ${formatMoney(data.amountCents, data.currency)}`} status={data.method} kpis={[
         { label: "Amount", value: formatMoney(data.amountCents, data.currency) },
         { label: "Unallocated", value: formatMoney(data.unallocatedCents, data.currency) },
         { label: "Reference", value: data.reference ?? "—" },
@@ -111,8 +111,8 @@ export function PaymentDossier({ user }: { user: AuthUser }) {
           {canFullPost(user.role) && data.journalEntryId ? <button type="button" onClick={() => setReverseOpen(true)}>Reverse</button> : null}
         </ActionsMenu>
       ) : null} />
-      <p><Link to={`/agreements/${data.agreementId}`}>Agreement</Link> · <Link to={`/parties/${data.partyId}`}>Party</Link></p>
-      {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
+      <p><Link to={`/agreements/${data.agreementId}`}>{data.agreementCode ?? "Agreement"}</Link> · <Link to={`/parties/${data.partyId}`}>{data.partyName ?? "Party"}</Link></p>
+      {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>{data.entryNumber ?? "Journal entry"}</Link> : null}
       <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="payment" role={user.role} />
       <ActivityFeed items={activity} />
       <AllocatePaymentDrawer open={allocateOpen} paymentId={data.id} agreementId={data.agreementId} onClose={() => setAllocateOpen(false)} onSaved={reload} />
@@ -141,17 +141,17 @@ export function ChargeDossier({ user }: { user: AuthUser }) {
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: "Charge" }]} />
-      <DossierHeader title={data.chargeType} status={data.status} kpis={[
+      <DossierHeader title={`${labelFor(data.chargeType)} · ${formatDate(data.dueDate)}`} status={data.status} kpis={[
         { label: "Amount", value: formatMoney(data.amountCents, data.currency) },
         { label: "Open", value: formatMoney(data.openCents, data.currency) },
-        { label: "Due", value: data.dueDate },
+        { label: "Due", value: formatDate(data.dueDate) },
       ]} actions={canFullPost(user.role) ? (
         <ActionsMenu>
           {data.journalEntryId ? <button type="button" onClick={() => setReverseOpen(true)}>Reverse</button> : null}
         </ActionsMenu>
       ) : null} />
-      <p><Link to={`/agreements/${data.agreementId}`}>Agreement</Link></p>
-      {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
+      <p><Link to={`/agreements/${data.agreementId}`}>{data.agreementCode ?? "Agreement"}</Link></p>
+      {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>{data.entryNumber ?? "Journal entry"}</Link> : null}
       <ActivityFeed items={activity} />
       <ReverseEntryDrawer
         open={reverseOpen}
@@ -183,14 +183,14 @@ export function ExpenseDossier({ user }: { user: AuthUser }) {
       <DossierHeader title="Expense" status={data.paymentStatus} kpis={[
         { label: "Amount", value: formatMoney(data.amountCents, data.currency) },
         { label: "Open", value: formatMoney(data.openCents, data.currency) },
-        { label: "Date", value: data.expenseDate },
+        { label: "Date", value: formatDate(data.expenseDate) },
       ]} actions={showActions ? (
         <ActionsMenu>
           {canRecordExpenses(user.role) && data.openCents > 0 ? <button type="button" onClick={() => setPayOpen(true)}>Pay bill</button> : null}
           {canFullPost(user.role) && data.journalEntryId ? <button type="button" onClick={() => setReverseOpen(true)}>Reverse</button> : null}
         </ActionsMenu>
       ) : null} />
-      {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
+      {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>{data.entryNumber ?? "Journal entry"}</Link> : null}
       <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="expense" role={user.role} />
       <ActivityFeed items={activity} />
       <PayBillDrawer open={payOpen} expense={data} onClose={() => setPayOpen(false)} onSaved={reload} />
@@ -219,7 +219,7 @@ export function AccountDossier({ user }: { user: AuthUser }) {
     const account = await api.get<any>(`/api/v1/ledger/accounts/${id}`);
     setData(account);
     const from = "2000-01-01";
-    const to = new Date().toISOString().slice(0, 10);
+    const to = localToday();
     const gl = await api.get<{ items: any[] }>(`/api/v1/ledger/reports/general-ledger?accountId=${id}&from=${from}&to=${to}`).catch(() => ({ items: [] }));
     setEntries(gl.items ?? []);
   }
@@ -229,8 +229,8 @@ export function AccountDossier({ user }: { user: AuthUser }) {
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: data.code }]} />
       <DossierHeader title={`${data.code} ${data.name}`} status={data.isActive ? "active" : "inactive"} kpis={[
-        { label: "Type", value: data.type },
-        { label: "Classification", value: data.classification },
+        { label: "Type", value: labelFor(data.type) },
+        { label: "Classification", value: labelFor(data.classification) },
         { label: "System key", value: data.systemKey ?? "—" },
       ]} actions={canManageCoa(user.role) ? (
         <ActionsMenu>
@@ -243,7 +243,7 @@ export function AccountDossier({ user }: { user: AuthUser }) {
       <h2>Journal entries</h2>
       <ul>{entries.map((item) => (
         <li key={`${item.entryId}-${item.postingDate}-${item.debitCents}-${item.creditCents}`}>
-          <Link to={`/ledger/entries/${item.entryId}`}>{item.postingDate}</Link> debit {item.debitCents} / credit {item.creditCents}
+          <Link to={`/ledger/entries/${item.entryId}`}>{item.entryNumber ?? "Journal entry"} · {formatDate(item.postingDate)}</Link> debit {formatMoney(item.debitCents, data.currency)} / credit {formatMoney(item.creditCents, data.currency)}
         </li>
       ))}</ul>
       <ActivityFeed items={activity} />
@@ -292,7 +292,7 @@ export function BankAccountDossier({ user }: { user: AuthUser }) {
       ) : null} />
       <ul>{lines.map((line) => (
         <li key={line.id}>
-          {line.postedDate} {line.description} {line.amountCents} ({line.status})
+          {formatDate(line.postedDate)} {line.description} {formatMoney(line.amountCents, line.currency)} ({labelFor(line.status)})
           {canReconcile(user.role) && line.status === "unmatched" ? (
             <span className="row">
               <button type="button" onClick={() => setMatchLine(line.id)}>Suggestions</button>
@@ -339,9 +339,9 @@ export function ReconciliationDossier({ user }: { user: AuthUser }) {
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: "Reconciliation" }]} />
       <DossierHeader title="Bank reconciliation" status={data.status} kpis={[
-        { label: "Opening", value: String(data.openingBalanceCents) },
-        { label: "Closing", value: String(data.closingBalanceCents) },
-        { label: "Difference", value: String(data.differenceCents) },
+        { label: "Opening", value: formatMoney(data.openingBalanceCents, data.currency) },
+        { label: "Closing", value: formatMoney(data.closingBalanceCents, data.currency) },
+        { label: "Difference", value: formatMoney(data.differenceCents, data.currency) },
       ]} actions={showActions ? (
         <ActionsMenu>
           {canReconcile(user.role) && data.status === "open" ? (
@@ -358,7 +358,7 @@ export function ReconciliationDossier({ user }: { user: AuthUser }) {
       {data.differenceCents !== 0 ? <p>The difference must be zero before this reconciliation can be completed.</p> : null}
       <h2>Outstanding ledger items</h2>
       <ul>{data.outstandingItems?.map((item: any) => (
-        <li key={item.journalLineId}>{item.entryNumber} {item.postingDate} {item.amountCents}</li>
+        <li key={item.journalLineId}>{item.entryNumber} {formatDate(item.postingDate)} {formatMoney(item.amountCents, data.currency)}</li>
       ))}</ul>
       <ActivityFeed items={activity} />
       <ManualMatchDrawer

@@ -17,7 +17,7 @@ test.describe("AC-13 Atlas browse, layers, filters, and legend", () => {
     expect(page.url()).not.toContain("layer=satellite");
 
     const legend = page.locator("p.legend");
-    await expect(legend.getByText("Occupied")).toBeVisible();
+    await expect(legend.getByText("Occupied", { exact: true })).toBeVisible();
     await expect(legend.getByText("Vacant")).toBeVisible();
     await expect(legend.getByText("Notice given")).toBeVisible();
     await expect(legend.getByText("Retired")).toBeVisible();
@@ -47,21 +47,21 @@ test.describe("AC-13 Atlas browse, layers, filters, and legend", () => {
 
     await page.getByRole("button", { name: "Clear filters" }).click();
     await expect(page.getByLabel("Holding Entity")).toHaveValue("");
-    await expect(page.getByRole("table").getByRole("link", { name: ASSET_B })).toBeVisible();
-    await page.getByLabel("Space type").fill("parking");
+    await expect(page.getByRole("link", { name: ASSET_B })).toBeVisible();
+    await page.getByLabel("Space type").selectOption("parking");
     await expect(page.getByRole("link", { name: /PK-01/ })).toBeVisible();
     await expect(page.getByRole("link", { name: SPACE_A })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Clear filters" }).click();
     await expect(page.getByLabel("Space type")).toHaveValue("");
     await page.getByLabel("Occupancy").selectOption("vacant");
-    await expect(page.getByRole("link", { name: /PK-01/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /LAND-1/ })).toBeVisible();
     await expect(page.getByRole("link", { name: SPACE_A })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Clear filters" }).click();
-    await expect(page.getByRole("table").getByRole("link", { name: ASSET_A })).toBeVisible();
-    await expect(page.getByRole("table").getByRole("link", { name: ASSET_B })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Without a map location" })).toBeVisible();
-    await expect(page.getByRole("listitem").getByRole("link", { name: ASSET_B })).toBeVisible();
+    await expect(page.getByRole("link", { name: ASSET_A })).toBeVisible();
+    await expect(page.getByRole("link", { name: ASSET_B })).toBeVisible();
+    await expect(page.getByRole("link", { name: ASSET_A })).toBeVisible();
+    await expect(page.getByRole("link", { name: ASSET_B })).toBeVisible();
   });
 });

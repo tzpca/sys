@@ -48,10 +48,10 @@ test("AC-14 financial dossiers open by shareable URL with chrome and no inline e
   await page.getByRole("button", { name: "Log Payment" }).click();
   const paymentDrawer = page.locator(".drawer");
   const chargeId = await firstChargeId(page, "rent");
-  await paymentDrawer.getByLabel("Amount (cents)").fill("100000");
+  await paymentDrawer.getByLabel("Amount (CAD)").fill("1000.00");
   await paymentDrawer.getByLabel("Date").fill(date);
   await paymentDrawer.getByLabel("Reference / cheque number").fill("CHQ-AC14");
-  await paymentDrawer.getByLabel(/Allocate to rent/).last().fill("100000");
+  await paymentDrawer.getByLabel(/Allocate to Rent/i).last().fill("1000.00");
   await paymentDrawer.getByRole("button", { name: "Review" }).click();
   await paymentDrawer.getByRole("button", { name: "Post" }).click();
   await expect(paymentDrawer).toBeHidden();
@@ -60,7 +60,7 @@ test("AC-14 financial dossiers open by shareable URL with chrome and no inline e
   await page.getByRole("button", { name: "Record Expense" }).click();
   const expenseDrawer = page.locator(".drawer");
   await expenseDrawer.getByLabel("Expense account").selectOption({ index: 0 });
-  await expenseDrawer.getByLabel("Amount (cents)").fill("4500");
+  await expenseDrawer.getByLabel("Amount (CAD)").fill("45.00");
   await expenseDrawer.getByLabel("Date").fill(date);
   await expenseDrawer.getByRole("button", { name: "Review" }).click();
   await expenseDrawer.getByRole("button", { name: "Post" }).click();
@@ -74,8 +74,8 @@ test("AC-14 financial dossiers open by shareable URL with chrome and no inline e
   await expect(reconDrawer).toBeVisible();
   await reconDrawer.getByLabel("Statement start").fill(date);
   await reconDrawer.getByLabel("Statement end").fill(date);
-  await reconDrawer.getByLabel("Opening balance (cents)").fill("0");
-  await reconDrawer.getByLabel("Closing balance (cents)").fill("0");
+  await reconDrawer.getByLabel("Opening balance (CAD)").fill("0.00");
+  await reconDrawer.getByLabel("Closing balance (CAD)").fill("0.00");
   await reconDrawer.getByRole("button", { name: "Review" }).click();
   await reconDrawer.getByRole("button", { name: "Post" }).click();
   await expect(reconDrawer).toBeHidden();

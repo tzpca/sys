@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { ActionsMenu } from "../../components/ActionsMenu";
-import { canMutate, formatMoney } from "../../format";
+import { canMutate, formatArea, formatMoney, labelFor, occupancyIcon, occupancyLabel } from "../../format";
 import {
   emptyDraftHistory,
   holdingEntityFilterId,
@@ -15,11 +15,11 @@ import {
 } from "../../../../src/modules/atlas/atlas-ui";
 import { AtlasMap, draftPolygon, type AtlasConfig } from "./AtlasMap";
 import { polygonVertices, type LatLng } from "./atlasDraw";
-import { STATUS_ICON, STATUS_LABEL, utcToday } from "./atlasState";
+import { utcToday } from "./atlasState";
 import { EditMode } from "./EditMode";
 import { FallbackCanvas } from "./FallbackCanvas";
 import { FloorplanLayer } from "./FloorplanLayer";
-import { HierarchyTable } from "./HierarchyTable";
+import { AtlasSideList } from "./AtlasSideList";
 import { MergeStepper } from "./MergeStepper";
 import { SplitStepper } from "./SplitStepper";
 
@@ -116,16 +116,19 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   });
 
   useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      setHighlights([]);
+      return;
+    }
     const [kind, id] = selected.split(":");
     if (kind === "party" || kind === "agreement") {
       api.get<any>(`/api/v1/atlas/locate?type=${kind}&id=${id}`).then((result) => {
         const ids = (result.targets ?? []).map((target: any) => `space:${target.id}`);
         setHighlights(ids);
-        const first = result.targets?.[0];
-        if (first?.id) update({ select: `space:${first.id}` });
-      }).catch(() => undefined);
+      }).catch(() => setHighlights([]));
+      return;
     }
+    setHighlights([]);
   }, [selected]);
 
   const reshapeStatus = reshapeDraftDecision(selectedFeature?.geometry, draftPoints);
@@ -156,7 +159,13 @@ export function AtlasPage({ user }: { user: AuthUser }) {
     const props = selection.preview;
     setPreview(props);
     if (props.kind === "space" && props.id) {
-      api.get(`/api/v1/spaces/${props.id}`).then((space: any) => setPreview({ ...props, ...space })).catch(() => undefined);
+      api.get(`/api/v1/spaces/${props.id}`).then((space: any) => setPreview({
+        ...props,
+        ...space,
+        occupancy: (props as any).occupancy,
+        tenantSummary: (props as any).tenantSummary ?? space.tenantSummary,
+        tenant: (props as any).tenant ?? space.tenant,
+      })).catch(() => undefined);
     }
   }, [selected, atlas, hierarchy, selection.openPreview, selection.unlocatedMessage, selection.preview?.id, selection.preview?.kind]);
 
@@ -197,6 +206,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
 
   return (
     <section className="stack atlas-page">
+      {!editMode ? (
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>Atlas</h1>
         <div className="row">
@@ -205,7 +215,8 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           <Link to="/assets/atlas">Atlas</Link>
         </div>
       </div>
-      {mutate ? (
+      ) : null}
+      {mutate && !editMode ? (
         <ActionsMenu>
           <button type="button" onClick={() => {
             setEditMode(true);
@@ -258,13 +269,11 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           }}
           onSave={() => { void saveLocation(); }}
           onDiscard={() => {
-            if (!lat && !lng && draftPoints.length === 0) { setEditMode(false); return; }
-            if (window.confirm("Discard unsaved map changes?")) {
-              setLat(""); setLng(""); setDraftHistory(emptyDraftHistory([])); setEditMode(false);
-            }
+            setLat(""); setLng(""); setDraftHistory(emptyDraftHistory([])); setEditMode(false);
           }}
         />
       ) : null}
+      {!editMode ? (
       <div className="row">
         <button type="button" className={layer === "street" ? "primary" : ""} onClick={() => update({ layer: "street" })}>Street</button>
         {config?.satellite.enabled ? (
@@ -277,6 +286,8 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           {mobilePane === "map" ? "List" : "Map"}
         </button>
       </div>
+      ) : null}
+      {!editMode ? (
       <div className="row atlas-filters">
         <label>Holding Entity
           <select
@@ -289,11 +300,19 @@ export function AtlasPage({ user }: { user: AuthUser }) {
             ))}
           </select>
         </label>
-        <label>Space type<input value={params.get("spaceType") ?? ""} onChange={(e) => update({ spaceType: e.target.value || null })} /></label>
+        <label>Space type
+          <select value={params.get("spaceType") ?? ""} onChange={(e) => update({ spaceType: e.target.value || null })}>
+            <option value="">All types</option>
+            {["residential", "commercial", "industrial", "land", "parking", "storage"].map((type) => (
+              <option key={type} value={type}>{labelFor(type)}</option>
+            ))}
+          </select>
+        </label>
         <label>Occupancy
           <select value={params.get("occupancy") ?? ""} onChange={(e) => update({ occupancy: e.target.value || null })}>
             <option value="">All</option>
             <option value="occupied">Occupied</option>
+            <option value="partially_occupied">Partially occupied</option>
             <option value="vacant">Vacant</option>
             <option value="notice">Notice given</option>
           </select>
@@ -302,9 +321,10 @@ export function AtlasPage({ user }: { user: AuthUser }) {
         <label>As of<input type="date" value={asOf} onChange={(e) => update({ asOf: e.target.value })} /></label>
         <button type="button" onClick={() => setParams(new URLSearchParams())}>Clear filters</button>
       </div>
+      ) : null}
       <p className="legend">
-        {Object.entries(STATUS_LABEL).map(([key, label]) => (
-          <span key={key}>{STATUS_ICON[key]} {label}</span>
+        {["occupied", "partially_occupied", "vacant", "notice", "retired"].map((key) => (
+          <span key={key}><span aria-hidden="true">{occupancyIcon(key)}</span> <span>{occupancyLabel(key)}</span></span>
         ))}
       </p>
       {unlocatedMessage ? <p role="status">{unlocatedMessage}</p> : null}
@@ -317,7 +337,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       <div className={`atlas-layout ${mobilePane}`}>
         <div className="atlas-map-pane">
           {failed || !config ? (
-            <FallbackCanvas features={features} selected={highlights[0] ?? selected} onSelect={(id) => { setHighlights([]); update({ select: id }); }} />
+            <FallbackCanvas features={features} selected={selected} highlights={highlights} onSelect={(id) => { setHighlights([]); update({ select: id }); }} />
           ) : (
             <AtlasMap
               config={config}
@@ -348,26 +368,33 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           {preview ? (
             <div className="card atlas-preview">
               <h2>{preview.name ?? preview.code}</h2>
-              <p>{preview.spaceType ?? "Property"} · {preview.areaSqFt ?? "—"} sq ft</p>
-              <p>{STATUS_ICON[preview.status] ?? "○"} {STATUS_LABEL[preview.status] ?? preview.status ?? preview.occupancy}</p>
+              <p>{labelFor(preview.spaceType ?? "Property")} · {preview.totalAreaSqFt != null || preview.areaSqFt != null ? formatArea(preview.totalAreaSqFt ?? preview.areaSqFt) : "Area not recorded"}</p>
+              <p>{occupancyIcon(preview.occupancy ?? preview.status)} {occupancyLabel(preview.occupancy ?? preview.status)}</p>
+              {preview.tenantSummary ? <p>{preview.tenantSummary}</p> : null}
               <p>Tenant: {preview.tenant ?? "—"}</p>
               {preview.baseRentCents != null ? <p>{formatMoney(preview.baseRentCents, preview.currency)}</p> : null}
-              {preview.kind === "space" || preview.assetId ? (
-                <Link to={preview.kind === "asset" ? `/assets/${preview.id}` : `/spaces/${preview.id}`}>Open dossier</Link>
-              ) : (
-                <Link to={`/assets/${preview.id}`}>Open dossier</Link>
-              )}
-              <button type="button" onClick={() => navigate(`/assets?view=hierarchy&select=${selected ?? ""}`)}>Show in hierarchy</button>
+              <div className="row">
+                {preview.kind === "space" || preview.assetId ? (
+                  <Link to={preview.kind === "asset" ? `/assets/${preview.id}` : `/spaces/${preview.id}`}>Open dossier</Link>
+                ) : (
+                  <Link to={`/assets/${preview.id}`}>Open dossier</Link>
+                )}
+                <button type="button" onClick={() => navigate(`/assets?view=hierarchy&select=${selected ?? ""}`)}>Show in hierarchy</button>
+              </div>
             </div>
           ) : null}
-          <h2>Without a map location</h2>
-          <ul>
-            {(atlas?.unlocated ?? []).map((asset: any) => (
-              <li key={asset.id} className={selected === `asset:${asset.id}` ? "highlight" : ""}>
-                <Link to={`/assets/${asset.id}`}>{asset.name}</Link>
-              </li>
-            ))}
-          </ul>
+          {(atlas?.unlocated ?? []).length > 0 ? (
+            <>
+              <h2>Without a map location</h2>
+              <ul>
+                {(atlas?.unlocated ?? []).map((asset: any) => (
+                  <li key={asset.id} className={selected === `asset:${asset.id}` ? "highlight" : ""}>
+                    <Link to={`/assets/${asset.id}`}>{asset.name}</Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           <FloorplanLayer
             assetId={selectedAssetId ?? (selection.kind === "asset" ? selection.id : selectedFeature?.properties?.assetId) ?? null}
             visible={floorplan}
@@ -380,12 +407,10 @@ export function AtlasPage({ user }: { user: AuthUser }) {
             onOverlayChange={setFloorplanOverlay}
           />
           {hierarchy ? (
-            <HierarchyTable
+            <AtlasSideList
               items={hierarchy.items}
-              highlight={selected}
-              role={user.role}
-              onSplit={mutate ? setSplitSpace : undefined}
-              onMerge={mutate ? setMergeSpace : undefined}
+              selected={selected}
+              onShowHierarchy={(id) => navigate(`/assets?view=hierarchy&select=${id}`)}
             />
           ) : null}
         </div>

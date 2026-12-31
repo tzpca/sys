@@ -5,6 +5,8 @@ import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 import { DossierHeader } from "../../components/DossierHeader";
 import { canMutateOps } from "../vault/labels";
+import { ActionsMenu } from "../../components/ActionsMenu";
+import { formatDate, formatFrequency, formatMoney, labelFor } from "../../format";
 
 export function MaintenanceDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
@@ -16,14 +18,15 @@ export function MaintenanceDossier({ user }: { user: AuthUser }) {
     <section className="stack">
       <Breadcrumbs items={[{ label: "Operations", to: "/operations?section=maintenance" }, { label: data.title }]} />
       <DossierHeader title={data.title} status={data.state} kpis={[
-        { label: "Frequency", value: `${data.frequency} / ${data.interval}` },
-        { label: "Next due", value: data.nextDueDate },
-        { label: "Priority", value: data.priority },
-      ]} />
+        { label: "Frequency", value: formatFrequency(data.frequency, Number(data.interval ?? 1)) },
+        { label: "Next due", value: formatDate(data.nextDueDate) },
+        { label: "Priority", value: labelFor(data.priority) },
+      ]} actions={canMutateOps(user.role) && data.state === "active" ? (
+        <ActionsMenu>
+          <button type="button" onClick={() => setPauseOpen(true)}>Pause schedule</button>
+        </ActionsMenu>
+      ) : null} />
       <p>{data.instructions ?? "No instructions."}</p>
-      {canMutateOps(user.role) && data.state === "active" ? (
-        <button type="button" onClick={() => setPauseOpen(true)}>Pause schedule</button>
-      ) : null}
       <ConfirmDrawer
         title="Pause schedule"
         open={pauseOpen}
@@ -53,14 +56,15 @@ export function CoiDossier({ user }: { user: AuthUser }) {
       <Breadcrumbs items={[{ label: "Operations", to: "/operations?section=insurance" }, { label: data.policyNumber }]} />
       <DossierHeader title={data.policyNumber} status={data.status} kpis={[
         { label: "Insurer", value: data.insurer },
-        { label: "Effective", value: data.effectiveDate },
-        { label: "Expires", value: data.expiryDate },
-      ]} />
-      <p>Insured party: <Link to={`/parties/${data.insuredPartyId}`}>{data.insuredPartyId}</Link></p>
+        { label: "Effective", value: formatDate(data.effectiveDate) },
+        { label: "Expires", value: formatDate(data.expiryDate) },
+      ]} actions={canMutateOps(user.role) && data.status !== "superseded" ? (
+        <ActionsMenu>
+          <button type="button" onClick={() => setRenewOpen(true)}>Record renewal certificate</button>
+        </ActionsMenu>
+      ) : null} />
+      <p>Insured party: <Link to={`/parties/${data.insuredPartyId}`}>{data.insuredPartyName ?? data.insuredParty?.displayName ?? "Unavailable record"}</Link></p>
       {data.vaultDocumentId ? <p><Link to={`/vault/documents/${data.vaultDocumentId}`}>Open certificate document</Link></p> : null}
-      {canMutateOps(user.role) && data.status !== "superseded" ? (
-        <button type="button" onClick={() => setRenewOpen(true)}>Record renewal certificate</button>
-      ) : null}
       <ConfirmDrawer
         title="Record renewal certificate"
         open={renewOpen}
@@ -76,8 +80,8 @@ export function CoiDossier({ user }: { user: AuthUser }) {
           navigate(`/operations/coi/${renewed.id}`);
         }}
       >
-        <label>Effective date<input value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} /></label>
-        <label>Expiry date<input value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} /></label>
+        <label>Effective date<input type="date" value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} /></label>
+        <label>Expiry date<input type="date" value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} /></label>
       </ConfirmDrawer>
     </section>
   );

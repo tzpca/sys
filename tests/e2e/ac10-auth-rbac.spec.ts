@@ -58,7 +58,7 @@ test.describe("AC-10 first-admin bootstrap, login/logout, and RBAC UI", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Sign In" })).toBeVisible();
     await signIn(page, OWNER.email, OWNER.password);
-    await expect(page.getByText(/owner admin/i)).toBeVisible();
+    await expect(page.getByText(/Owner \/ Admin/i)).toBeVisible();
 
     const me = await page.request.get("/api/v1/auth/me");
     expect(me.ok()).toBeTruthy();
@@ -82,7 +82,7 @@ test.describe("AC-10 first-admin bootstrap, login/logout, and RBAC UI", () => {
     await expect(page.getByRole("link", { name: "Prairie Sample Yard" })).toBeVisible();
 
     await signIn(page, OPERATOR.email, OPERATOR.password);
-    await expect(page.getByText(/operator manager/i)).toBeVisible();
+    await expect(page.getByText(/Operator \/ Manager/i)).toBeVisible();
     await expect(page.getByRole("link", { name: "Admin & Access" })).toBeVisible();
     await page.goto("/assets");
     await expect(page.getByRole("button", { name: "New Asset" })).toBeVisible();
@@ -106,7 +106,7 @@ test.describe("AC-10 first-admin bootstrap, login/logout, and RBAC UI", () => {
     expect(operatorUsers.status()).toBe(403);
 
     await signIn(page, ACCOUNTANT.email, ACCOUNTANT.password);
-    await expect(page.getByText(/accountant bookkeeper/i)).toBeVisible();
+    await expect(page.getByText(/Accountant \/ Bookkeeper/i)).toBeVisible();
     await expect(page.getByRole("link", { name: "Admin & Access" })).toBeVisible();
     await page.goto("/assets");
     await expect(page.getByRole("button", { name: "New Asset" })).toHaveCount(0);

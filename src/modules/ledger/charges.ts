@@ -258,7 +258,7 @@ export async function listCharges(
   db: DbAdapter,
   actor: AuthUser,
   page: PageQuery,
-  filters: { holdingEntityId?: string; agreementId?: string; partyId?: string; assetId?: string },
+  filters: { holdingEntityId?: string; agreementId?: string; partyId?: string; assetId?: string; spaceId?: string },
 ) {
   requireLedgerCapability(actor.role, "ledger_view");
   const filter = entityFilterSql(actor, "holding_entity_id");
@@ -286,6 +286,16 @@ export async function listCharges(
       )
     )`);
     params.push(filters.assetId, filters.assetId);
+  }
+  if (filters.spaceId) {
+    const { descendantIds } = await import("../atlas/lineage.js");
+    const related = [filters.spaceId, ...(await descendantIds(db, filters.spaceId))];
+    const placeholders = related.map(() => "?").join(", ");
+    clauses.push(`(
+      space_id IN (${placeholders})
+      OR agreement_id IN (SELECT agreement_id FROM agreement_spaces WHERE space_id IN (${placeholders}))
+    )`);
+    params.push(...related, ...related);
   }
   const where = clauses.join(" AND ");
   const total = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM charges WHERE ${where}`, params);

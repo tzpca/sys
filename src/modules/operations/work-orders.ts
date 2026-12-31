@@ -39,17 +39,30 @@ async function actualCost(db: DbAdapter, workOrderId: string): Promise<number> {
 }
 
 async function mapWorkOrder(db: DbAdapter, row: Record<string, unknown>) {
+  const asset = row.asset_id
+    ? await db.get<{ name: string }>("SELECT name FROM assets WHERE id = ?", [row.asset_id])
+    : undefined;
+  const space = row.space_id
+    ? await db.get<{ code: string; name: string }>("SELECT code, name FROM spaces WHERE id = ?", [row.space_id])
+    : undefined;
+  const assignee = row.assignee_user_id
+    ? await db.get<{ full_name: string }>("SELECT full_name FROM users WHERE id = ?", [row.assignee_user_id])
+    : undefined;
   return {
     id: row.id,
     holdingEntityId: row.holding_entity_id,
     number: row.number,
     assetId: row.asset_id,
+    assetName: asset?.name ?? null,
     spaceId: row.space_id,
+    spaceCode: space?.code ?? null,
+    spaceName: space?.name ?? null,
     title: row.title,
     description: row.description,
     category: row.category,
     priority: row.priority,
     assigneeUserId: row.assignee_user_id,
+    assigneeName: assignee?.full_name ?? null,
     vendorPartyId: row.vendor_party_id,
     dueDate: row.due_date,
     estimatedCostCents: row.estimated_cost_cents === null ? null : Number(row.estimated_cost_cents),

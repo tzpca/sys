@@ -61,12 +61,26 @@ export function AtlasMap({
   const node = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const fitted = useRef(false);
+  const fittedSelection = useRef<string | null>(null);
+  const appliedRetryToken = useRef(0);
+  const featuresRef = useRef(features);
+  const selectedRef = useRef(selected);
+  const highlightsRef = useRef(highlights);
+  featuresRef.current = features;
+  selectedRef.current = selected;
+  highlightsRef.current = highlights;
 
   useEffect(() => {
     if (!node.current) return;
     const map = L.map(node.current, { zoomControl: true, attributionControl: true }).setView([20, 0], 2);
     mapRef.current = map;
+    const resize = () => map.invalidateSize();
+    window.addEventListener("resize", resize);
+    const observer = new ResizeObserver(resize);
+    observer.observe(node.current);
     return () => {
+      window.removeEventListener("resize", resize);
+      observer.disconnect();
       map.remove();
       mapRef.current = null;
     };
@@ -135,10 +149,38 @@ export function AtlasMap({
       }
     }
     group.addTo(map);
-    if (!fitted.current && group.getLayers().length > 0) {
+    const selectionKey = highlights?.length ? highlights.join("|") : selected;
+    if (!editMode && selectionKey && selectionKey !== fittedSelection.current) {
+      const focus = L.featureGroup();
+      for (const feature of features) {
+        const props = feature.properties ?? {};
+        const selectId = `${props.kind}:${props.id}`;
+        const wanted = highlights?.length ? highlights.includes(selectId) : selectId === selected;
+        if (!wanted || !feature.geometry) continue;
+        if (feature.geometry.type === "Point") {
+          const [lng, lat] = feature.geometry.coordinates;
+          L.circleMarker([lat, lng]).addTo(focus);
+        } else {
+          L.geoJSON(feature as GeoJSON.GeoJsonObject).addTo(focus);
+        }
+      }
+      if (focus.getLayers().length > 0) {
+        const bounds = focus.getBounds();
+        if (bounds.isValid()) {
+          if (focus.getLayers().length === 1 && features.find((feature) => `${feature.properties?.kind}:${feature.properties?.id}` === selected)?.geometry?.type === "Point") {
+            map.setView(bounds.getCenter(), 17);
+          } else {
+            map.fitBounds(bounds.pad(0.2));
+          }
+        }
+        fittedSelection.current = selectionKey;
+        fitted.current = true;
+      }
+    } else if (!editMode && !fitted.current && group.getLayers().length > 0) {
       map.fitBounds(group.getBounds().pad(0.2));
       fitted.current = true;
     }
+    map.invalidateSize();
     const draftLayer = L.featureGroup();
     if (draftPoints.length > 0) {
       L.polyline(draftPoints.map((point) => [point.lat, point.lng] as [number, number]), { color: "#0f6b5c" }).addTo(draftLayer);
@@ -207,8 +249,30 @@ export function AtlasMap({
   }, [features, selected, highlights, editMode, tool, draftPoints, floorplanOverlay, onSelect, onMapClick, onDraftChange]);
 
   useEffect(() => {
-    fitted.current = false;
-  }, [retryToken]);
+    const map = mapRef.current;
+    if (!map) return;
+    if (retryToken && retryToken !== appliedRetryToken.current && !editMode) {
+      const group = L.featureGroup();
+      for (const feature of featuresRef.current) {
+        if (!feature.geometry) continue;
+        if (feature.geometry.type === "Point") {
+          const [lng, lat] = feature.geometry.coordinates;
+          L.circleMarker([lat, lng]).addTo(group);
+        } else {
+          L.geoJSON(feature as GeoJSON.GeoJsonObject).addTo(group);
+        }
+      }
+      if (group.getLayers().length > 0) {
+        map.fitBounds(group.getBounds().pad(0.2));
+      }
+      fitted.current = true;
+      fittedSelection.current = highlightsRef.current?.length
+        ? highlightsRef.current.join("|")
+        : selectedRef.current;
+      appliedRetryToken.current = retryToken;
+    }
+    map.invalidateSize();
+  }, [retryToken, editMode]);
 
   return <div ref={node} className="atlas-map" role="application" aria-label="Portfolio atlas map" />;
 }

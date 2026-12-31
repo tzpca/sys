@@ -11,6 +11,12 @@ import {
   utcToday,
 } from "./atlas-helpers";
 
+function displayDate(value: string): string {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const [year, month, day] = value.split("-");
+  return `${months[Number(month) - 1]} ${Number(day)}, ${year}`;
+}
+
 test.describe("AC-16 split, merge, cancel, footprints, and lineage", () => {
   test("splits from Map edit mode, merges from a Space Dossier, and keeps historical Agreement footprints", async ({
     page,
@@ -27,7 +33,7 @@ test.describe("AC-16 split, merge, cancel, footprints, and lineage", () => {
 
     await page.goto(`/assets/atlas?select=space:${source.id}`);
     await expect(page.getByRole("heading", { name: "Atlas" })).toBeVisible();
-    await expect(page.locator("tr.highlight")).toContainText(sourceCode);
+    await expect(page.locator(".highlight")).toContainText(sourceCode);
     await enterEditMode(page);
     await page.getByRole("button", { name: "Split boundary" }).click();
     await expect(page.locator(".drawer").getByRole("heading", { name: "Split space" })).toBeVisible();
@@ -36,7 +42,7 @@ test.describe("AC-16 split, merge, cancel, footprints, and lineage", () => {
     expect(((await afterCancel.json()) as { status: string }).status).toBe("active");
 
     await page.goto(`/assets/atlas?select=space:${source.id}`);
-    await expect(page.locator("tr.highlight")).toContainText(sourceCode);
+    await expect(page.locator(".highlight")).toContainText(sourceCode);
     await enterEditMode(page);
     await page.getByRole("button", { name: "Split boundary" }).click();
     const drawer = page.locator(".drawer");
@@ -49,10 +55,10 @@ test.describe("AC-16 split, merge, cancel, footprints, and lineage", () => {
       { code: `${sourceCode}B`, name: "QA Split B", area: "200" },
       "QA map split",
     );
-    await drawer.getByRole("button", { name: "Review" }).click();
-    await expect(drawer.getByText(`Split ${sourceCode} into ${sourceCode}A, ${sourceCode}B on ${utcToday()}.`)).toBeVisible();
+    await drawer.getByRole("button", { name: "Review changes" }).click();
+    await expect(drawer.getByText(`Split ${sourceCode} into ${sourceCode}A, ${sourceCode}B on ${displayDate(utcToday())}.`)).toBeVisible();
     await drawer.getByRole("button", { name: "Confirm" }).click();
-    await drawer.getByRole("button", { name: "Save" }).click();
+    await drawer.getByRole("button", { name: "Save split" }).click();
     await expect(page.getByRole("heading", { name: new RegExp(`${sourceCode}A`) })).toBeVisible();
     await expect(page.getByRole("link", { name: sourceCode })).toBeVisible();
 
@@ -71,7 +77,7 @@ test.describe("AC-16 split, merge, cancel, footprints, and lineage", () => {
     await page.locator(".drawer").getByLabel("Area (sq ft)").fill("400");
     await page.locator(".drawer").getByLabel("Reason").fill("QA dossier merge");
     await page.locator(".drawer").getByRole("button", { name: "Review" }).click();
-    await expect(page.locator(".drawer").getByText(`Merge into ${sourceCode}M QA Merged Space on ${utcToday()}.`)).toBeVisible();
+    await expect(page.locator(".drawer").getByText(`Merge into ${sourceCode}M QA Merged Space on ${displayDate(utcToday())}.`)).toBeVisible();
     await page.locator(".drawer").getByRole("button", { name: "Confirm" }).click();
     await page.locator(".drawer").getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("heading", { name: new RegExp(`${sourceCode}M`) })).toBeVisible();
@@ -79,7 +85,7 @@ test.describe("AC-16 split, merge, cancel, footprints, and lineage", () => {
     await expect(page.getByRole("link", { name: `${sourceCode}B` })).toBeVisible();
 
     await page.goto(`/spaces/${source.id}`);
-    await expect(page.getByText(/Retired/)).toBeVisible();
+    await expect(page.getByText("Retired", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: `${sourceCode}A` })).toBeVisible();
     await expect(page.getByRole("link", { name: `${sourceCode}B` })).toBeVisible();
 
