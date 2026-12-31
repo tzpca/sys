@@ -68,8 +68,13 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await page.getByRole("listitem").filter({ hasText: "Synthetic tenant receipt" }).getByRole("button", { name: "Suggestions" }).click();
   const matchDrawer = page.locator(".drawer");
   await expect(matchDrawer.getByRole("heading", { name: /Confirm suggested match/i })).toBeVisible();
+  const suggestedLine = matchDrawer.getByLabel("Suggested journal line");
+  await expect(suggestedLine).toBeVisible();
+  await expect(suggestedLine.locator("option")).not.toHaveCount(0);
+  await expect(suggestedLine).not.toHaveValue("");
   await matchDrawer.getByRole("button", { name: "Review" }).click();
-  await matchDrawer.getByRole("button", { name: /Post|Confirm|Save/ }).click();
+  await expect(matchDrawer.getByRole("button", { name: "Post" })).toBeVisible();
+  await matchDrawer.getByRole("button", { name: "Post" }).click();
   await expect(matchDrawer).toBeHidden();
 
   await page.getByRole("listitem").filter({ hasText: "Synthetic vendor payment" }).getByRole("button", { name: "Manual match" }).click();
