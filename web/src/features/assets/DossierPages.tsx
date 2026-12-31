@@ -131,6 +131,7 @@ export function AssetDossier({ user }: { user: AuthUser }) {
         { label: "Occupancy", value: summary ? `${labelFor(summary.occupancy)} · ${summary.occupancySummary}` : "—" },
         { label: "Spaces", value: String(summary?.spaceCount ?? spaceCount) },
         { label: "Monthly rent", value: summary?.monthlyRentByCurrency ? Object.entries(summary.monthlyRentByCurrency).map(([currency, cents]) => formatMoney(Number(cents), currency)).join(" · ") || "—" : "—" },
+        { label: "Outstanding", value: summary?.outstandingByCurrency ? Object.entries(summary.outstandingByCurrency).map(([currency, cents]) => formatMoney(Number(cents), currency)).join(" · ") || "—" : "—" },
       ]} mapAction={<Link className="button" to={`/assets/atlas?select=asset:${data.id}`}>View on map</Link>} actions={canMutate(user.role) ? (
         <ActionsMenu>
           <button type="button" onClick={() => setEditOpen(true)}>Edit Asset</button>
@@ -164,7 +165,12 @@ export function AssetDossier({ user }: { user: AuthUser }) {
           )}
         </div>
       ) : null}
-      {tab === "Financials" && id ? <AssetFinancialsPanel assetId={id} summary={summary} /> : null}
+      {tab === "Financials" && id ? (
+        <>
+          {summaryError ? <ErrorState section="financials" onRetry={() => void loadSummary()} /> : null}
+          <AssetFinancialsPanel assetId={id} summary={summary} />
+        </>
+      ) : null}
       {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="property" role={user.role} onUpload={() => setUploadOpen(true)} /> : null}
       {tab === "Operations" ? ((data.operations?.workOrders ?? []).length === 0 ? <EmptyState>No work orders for this asset.</EmptyState> : <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul>) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
@@ -200,7 +206,17 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
   const [siblings, setSiblings] = useState<any[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [summary, setSummary] = useState<any>(null);
+  const [summaryError, setSummaryError] = useState(false);
   const activity = useActivity("space", id);
+  async function loadSummary() {
+    if (!id) return;
+    try {
+      setSummary(await api.get(`/api/v1/spaces/${id}/summary`));
+      setSummaryError(false);
+    } catch {
+      setSummaryError(true);
+    }
+  }
   useEffect(() => {
     if (!id) return;
     api.get(`/api/v1/spaces/${id}`).then((space: any) => {
@@ -214,7 +230,7 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
         setSiblings(page.items.filter((item) => item.id !== space.id && (item.parentSpaceId ?? null) === (space.parentSpaceId ?? null)));
       });
     }).catch(() => setSiblings([]));
-    api.get(`/api/v1/spaces/${id}/summary`).then(setSummary).catch(() => setSummary(null));
+    void loadSummary();
   }, [id]);
   if (!data) return <LoadingState />;
   const related = agreements.filter((item) => item.spaces?.some((space: any) => space.id === id));
@@ -244,10 +260,11 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
           {data.status !== "retired" ? <button type="button" onClick={() => setMergeOpen(true)}>Merge with…</button> : null}
         </ActionsMenu>
       ) : null} />
-      {data.status === "retired" ? <p>Retired {data.retiredAt}</p> : null}
+      {data.status === "retired" ? <p>Retired {formatDate(data.retiredAt)}</p> : null}
       <Tabs tabs={["Overview", "Sub-Spaces", "Current & Past Agreements", "Financials", "Documents", "Operations", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? (
         <div className="stack">
+          {summaryError ? <ErrorState section="overview" onRetry={() => void loadSummary()} /> : null}
           <p>Path: <Link to={`/assets/${data.assetId}`}>{summary?.assetName ?? asset?.name}</Link>{(summary?.parentPath ?? []).map((item: any) => <> · <Link key={item.id} to={`/spaces/${item.id}`}>{item.code} {item.name}</Link></>)}</p>
           <p>Current tenants: {(summary?.tenants ?? []).join(", ") || "—"}</p>
           <p>Current agreement: {summary?.currentAgreement ? <Link to={`/agreements/${summary.currentAgreement.id}`}>{summary.currentAgreement.code}</Link> : "—"} · ends {formatDate(summary?.currentAgreement?.endDate)}</p>
@@ -275,7 +292,12 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
           )}
         </div>
       ) : null}
-      {tab === "Financials" && id ? <SpaceFinancialsPanel spaceId={id} summary={summary} /> : null}
+      {tab === "Financials" && id ? (
+        <>
+          {summaryError ? <ErrorState section="financials" onRetry={() => void loadSummary()} /> : null}
+          <SpaceFinancialsPanel spaceId={id} summary={summary} />
+        </>
+      ) : null}
       {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="space" role={user.role} onUpload={() => setUploadOpen(true)} historicalDocuments={data.historicalDocuments} /> : null}
       {tab === "Operations" ? ((data.operations?.workOrders ?? []).length === 0 ? <EmptyState>No work orders for this space.</EmptyState> : <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul>) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}

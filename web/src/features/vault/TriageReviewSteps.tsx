@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { FilePreview } from "./FilePreview";
+import { MoneyField } from "../../components/MoneyField";
 
 export function TriageDetailsStep({
   id,
@@ -49,7 +50,7 @@ export function TriageDetailsStep({
         {original("documentDate") && original("documentDate") !== documentDate ? <p className="muted">Extracted value: {original("documentDate")}</p> : null}
         <label>Reference<input value={reference} onChange={(event) => onReference(event.target.value)} /></label>
         {original("reference") && original("reference") !== reference ? <p className="muted">Extracted value: {original("reference")}</p> : null}
-        <label>Amount (CAD)<input value={amountCents} onChange={(event) => onAmountCents(event.target.value)} /></label>
+        <MoneyField label="Amount" value={amountCents} onChange={onAmountCents} />
         {!original("amountCents") ? <p className="muted">Amount was missing from extraction</p> : null}
         <button type="button" onClick={onSaveDraft}>Save draft and return to inbox</button>
         <button type="button" className="primary" onClick={onContinue}>Continue</button>

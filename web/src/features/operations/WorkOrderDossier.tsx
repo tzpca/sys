@@ -7,7 +7,8 @@ import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 import { DossierHeader } from "../../components/DossierHeader";
 import { canMutateOps, canRecordWorkOrderExpense } from "../vault/labels";
-import { centsToInput, formatDate, formatMoney, inputToCents, labelFor } from "../../format";
+import { centsToInput, formatDate, formatMoney, inputToCents, labelFor, tryParseCents } from "../../format";
+import { MoneyField } from "../../components/MoneyField";
 import { localToday } from "../../format";
 
 export function WorkOrderDossier({ user }: { user: AuthUser }) {
@@ -115,7 +116,7 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
         title="Record or link expense"
         open={expenseOpen}
         onClose={() => setExpenseOpen(false)}
-        summary={mode === "record" ? `Record a paid expense of ${formatMoney(inputToCents(amountCents || "0"), data.currency)} on ${data.number}.` : `Link ${(() => { const expense = expenses.find((item) => item.id === expenseId); return expense ? `${formatDate(expense.expenseDate)} · ${expense.reference ?? expense.description ?? "Expense"} · ${formatMoney(expense.amountCents, expense.currency)}` : "the selected expense"; })()} to ${data.number}.`}
+        summary={mode === "record" ? `Record a paid expense of ${formatMoney(tryParseCents(amountCents || "0"), data.currency)} on ${data.number}.` : `Link ${(() => { const expense = expenses.find((item) => item.id === expenseId); return expense ? `${formatDate(expense.expenseDate)} · ${expense.reference ?? expense.description ?? "Expense"} · ${formatMoney(expense.amountCents, expense.currency)}` : "the selected expense"; })()} to ${data.number}.`}
         confirmLabel={mode === "record" ? "Record expense" : "Link expense"}
         onConfirm={async () => {
           await api.postFinancial(`/api/v1/operations/work-orders/${id}/expenses`, mode === "record" ? {
@@ -149,7 +150,7 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
                 {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
               </select>
             </label>
-            <label>Amount (CAD)<input value={amountCents} onChange={(event) => setAmountCents(event.target.value)} /></label>
+            <MoneyField label="Amount" currency={data.currency ?? "CAD"} value={amountCents} onChange={setAmountCents} required />
             <label>Expense date<input type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
           </>
         ) : (

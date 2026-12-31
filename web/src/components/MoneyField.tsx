@@ -19,7 +19,7 @@ export function MoneyField({
     <label>
       {label} ({currency})
       <input value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
-      {error && value.trim() ? <span className="muted" role="alert">{error}</span> : null}
+      {error ? <span className="muted" role="alert">{error}</span> : null}
     </label>
   );
 }

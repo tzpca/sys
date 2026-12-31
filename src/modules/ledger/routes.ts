@@ -168,6 +168,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, db: DbAdapter):
       agreementId: queryString(query, "agreementId"),
       partyId: queryString(query, "partyId"),
       assetId: queryString(query, "assetId"),
+      spaceId: queryString(query, "spaceId"),
     });
   });
   app.get("/api/v1/ledger/charges/:id", async (request) => getCharge(db, actor(request), (request.params as { id: string }).id));

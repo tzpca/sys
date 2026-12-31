@@ -44,6 +44,7 @@ async function tenantName(db: DbAdapter, spaceId: string, asOf: string): Promise
      JOIN agreement_parties ap ON ap.agreement_id = a.id
      JOIN parties p ON p.id = ap.party_id
      WHERE x.space_id = ? AND a.status = 'active' AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date >= ?)
+       AND ap.role IN ('occupant', 'co_tenant')
      LIMIT 1`,
     [spaceId, asOf, asOf],
   );
@@ -56,6 +57,7 @@ async function tenantName(db: DbAdapter, spaceId: string, asOf: string): Promise
      JOIN agreement_parties ap ON ap.agreement_id = a.id
      JOIN parties p ON p.id = ap.party_id
      WHERE c.successor_space_id = ? AND a.status = 'active' AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date >= ?)
+       AND ap.role IN ('occupant', 'co_tenant')
      LIMIT 1`,
     [spaceId, asOf, asOf],
   );
@@ -222,10 +224,9 @@ export async function atlasHierarchy(db: DbAdapter, actor: AuthUser, filters: At
       });
     }
     const roots = rows.filter((space) => !space.parentSpaceId && space.status !== "retired");
-    const occupiedRoots = roots.filter((space) => space.occupancy !== "vacant").length;
-    const assetOccupancy = roots.length === 0 || occupiedRoots === 0
+    const assetOccupancy = roots.length === 0 || roots.every((space) => space.occupancy === "vacant")
       ? "vacant"
-      : occupiedRoots === roots.length
+      : roots.every((space) => space.occupancy === "occupied" || space.occupancy === "notice")
         ? "occupied"
         : "partially_occupied";
     items.push({

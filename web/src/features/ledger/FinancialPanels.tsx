@@ -62,17 +62,51 @@ export function AssetFinancialsPanel({ assetId, summary }: { assetId: string; su
 export function SpaceFinancialsPanel({ spaceId, summary }: { spaceId: string; summary?: any }) {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [charges, setCharges] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
   useEffect(() => {
-    api.get<Page<any>>(`/api/v1/ledger/expenses?spaceId=${spaceId}&limit=200`).then((page) => setExpenses(page.items)).catch(() => setExpenses([]));
-    api.get<Page<any>>(`/api/v1/ledger/charges?limit=200`).then((page) => setCharges(page.items.filter((charge) => charge.spaceId === spaceId))).catch(() => setCharges([]));
-  }, [spaceId]);
+    const related: string[] = summary?.relatedSpaceIds ?? [spaceId];
+    Promise.all(related.map((id) => api.get<Page<any>>(`/api/v1/ledger/expenses?spaceId=${id}&limit=200`).catch(() => ({ items: [] }))))
+      .then((pages) => {
+        const seen = new Set<string>();
+        setExpenses(pages.flatMap((page) => page.items).filter((expense) => {
+          if (seen.has(expense.id)) return false;
+          seen.add(expense.id);
+          return true;
+        }));
+      });
+    api.get<Page<any>>(`/api/v1/ledger/charges?spaceId=${spaceId}&limit=200`).then((page) => setCharges(page.items)).catch(() => setCharges([]));
+    const agreementIds = [...(summary?.agreements?.current ?? []), ...(summary?.agreements?.historical ?? [])].map((item: any) => item.id);
+    Promise.all(agreementIds.map((id: string) => api.get<Page<any>>(`/api/v1/ledger/payments?agreementId=${id}&limit=200`).catch(() => ({ items: [] }))))
+      .then((pages) => {
+        const seen = new Set<string>();
+        setPayments(pages.flatMap((page) => page.items).filter((payment) => {
+          if (seen.has(payment.id)) return false;
+          seen.add(payment.id);
+          return true;
+        }));
+      });
+  }, [spaceId, summary]);
   return (
     <div className="stack">
       {summary?.includesDescendants ? <p>Includes sub-spaces</p> : null}
+      {summary?.financials ? Object.entries(summary.financials).map(([currency, bucket]: any) => (
+        <div key={currency} className="kpis">
+          <div className="kpi"><div className="muted">Charges</div><strong>{formatMoney(bucket.chargesCents, currency)}</strong></div>
+          <div className="kpi"><div className="muted">Collections</div><strong>{formatMoney(bucket.collectionsCents, currency)}</strong></div>
+          <div className="kpi"><div className="muted">Outstanding</div><strong>{formatMoney(bucket.outstandingCents, currency)}</strong></div>
+          <div className="kpi"><div className="muted">Expenses</div><strong>{formatMoney(bucket.expensesCents, currency)}</strong></div>
+        </div>
+      )) : null}
       <h2>Charges</h2>
       {charges.length === 0 ? <EmptyState>No charges recorded for this space.</EmptyState> : (
         <ul>{charges.map((charge) => (
           <li key={charge.id}><Link to={`/ledger/charges/${charge.id}`}>{labelFor(charge.chargeType)}</Link> {formatMoney(charge.amountCents, charge.currency)}</li>
+        ))}</ul>
+      )}
+      <h2>Collections</h2>
+      {payments.length === 0 ? <EmptyState>No collections recorded for this space.</EmptyState> : (
+        <ul>{payments.map((payment) => (
+          <li key={payment.id}><Link to={`/ledger/payments/${payment.id}`}>{formatDate(payment.paymentDate)}</Link> {formatMoney(payment.amountCents, payment.currency)}</li>
         ))}</ul>
       )}
       <h2>Expenses</h2>
@@ -164,7 +198,7 @@ export function AgreementDepositsPanel({ agreementId }: { agreementId: string })
   }, [agreementId]);
   return (
     <div className="stack">
-      <p>Required {formatMoney(deposits?.requiredCents ?? 0)} · held {formatMoney(deposits?.heldCents ?? 0)}</p>
+      <p>Required {formatMoney(deposits?.requiredCents ?? 0, deposits?.currency)} · held {formatMoney(deposits?.heldCents ?? 0, deposits?.currency)}</p>
       <ul>{deposits?.history?.map((event: any) => (
         <li key={event.id}>{labelFor(event.eventType)} {formatMoney(event.amountCents, event.currency)} {event.reason ?? ""}</li>
       ))}</ul>

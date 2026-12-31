@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { ActionsMenu } from "../../components/ActionsMenu";
-import { canMutate, formatArea, formatMoney, labelFor } from "../../format";
+import { canMutate, formatArea, formatMoney, labelFor, occupancyIcon, occupancyLabel } from "../../format";
 import {
   emptyDraftHistory,
   holdingEntityFilterId,
@@ -15,7 +15,7 @@ import {
 } from "../../../../src/modules/atlas/atlas-ui";
 import { AtlasMap, draftPolygon, type AtlasConfig } from "./AtlasMap";
 import { polygonVertices, type LatLng } from "./atlasDraw";
-import { STATUS_ICON, STATUS_LABEL, utcToday } from "./atlasState";
+import { utcToday } from "./atlasState";
 import { EditMode } from "./EditMode";
 import { FallbackCanvas } from "./FallbackCanvas";
 import { FloorplanLayer } from "./FloorplanLayer";
@@ -122,8 +122,6 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       api.get<any>(`/api/v1/atlas/locate?type=${kind}&id=${id}`).then((result) => {
         const ids = (result.targets ?? []).map((target: any) => `space:${target.id}`);
         setHighlights(ids);
-        const first = result.targets?.[0];
-        if (first?.id) update({ select: `space:${first.id}` });
       }).catch(() => undefined);
     }
   }, [selected]);
@@ -312,8 +310,8 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       </div>
       ) : null}
       <p className="legend">
-        {Object.entries(STATUS_LABEL).map(([key, label]) => (
-          <span key={key}><span aria-hidden="true">{STATUS_ICON[key]}</span> <span>{label}</span></span>
+        {["occupied", "partially_occupied", "vacant", "notice", "retired"].map((key) => (
+          <span key={key}><span aria-hidden="true">{occupancyIcon(key)}</span> <span>{occupancyLabel(key)}</span></span>
         ))}
       </p>
       {unlocatedMessage ? <p role="status">{unlocatedMessage}</p> : null}
@@ -358,7 +356,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
             <div className="card atlas-preview">
               <h2>{preview.name ?? preview.code}</h2>
               <p>{labelFor(preview.spaceType ?? "Property")} · {preview.totalAreaSqFt != null || preview.areaSqFt != null ? formatArea(preview.totalAreaSqFt ?? preview.areaSqFt) : "Area not recorded"}</p>
-              <p>{STATUS_ICON[preview.occupancy ?? preview.status] ?? "○"} {STATUS_LABEL[preview.occupancy ?? preview.status] ?? labelFor(preview.occupancy ?? preview.status)}</p>
+              <p>{occupancyIcon(preview.occupancy ?? preview.status)} {occupancyLabel(preview.occupancy ?? preview.status)}</p>
               {preview.tenantSummary ? <p>{preview.tenantSummary}</p> : null}
               <p>Tenant: {preview.tenant ?? "—"}</p>
               {preview.baseRentCents != null ? <p>{formatMoney(preview.baseRentCents, preview.currency)}</p> : null}

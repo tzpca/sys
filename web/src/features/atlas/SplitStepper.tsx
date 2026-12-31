@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
@@ -6,10 +6,13 @@ import { Stepper } from "../../components/Stepper";
 import { formatArea, formatDate } from "../../format";
 import { utcToday } from "./atlasState";
 import {
+  allocatedAreaSqFt,
+  geometryFromPieces,
   geometryFromRing,
-  polygonArea,
   ringFromGeometry,
+  ringsFromGeometry,
   splitIssues,
+  splitPiecesByLine,
   splitPolygonByLine,
   type RingPoint,
 } from "./splitGeometry";
@@ -31,11 +34,13 @@ export function SplitStepper({
   ]);
   const [assignments, setAssignments] = useState<Record<string, number>>({});
   const [preview, setPreview] = useState<any>(null);
+  const [detail, setDetail] = useState<any>(null);
   const [resolution, setResolution] = useState<"none" | "continue">("none");
   const [error, setError] = useState("");
   const [line, setLine] = useState<RingPoint[]>([]);
   const [pieces, setPieces] = useState<RingPoint[][]>([]);
-  const [pieceOwner, setPieceOwner] = useState<number[]>([0, 1]);
+  const [pieceOwner, setPieceOwner] = useState<number[]>([]);
+  const [floorplanUrl, setFloorplanUrl] = useState<string | null>(null);
 
   useEffect(() => {
     setStep(0);
@@ -45,28 +50,64 @@ export function SplitStepper({
     setSuccessors([{ code: "", name: "", areaSqFt: "" }, { code: "", name: "", areaSqFt: "" }]);
     setAssignments({});
     setPreview(null);
+    setDetail(null);
     setResolution("none");
     setError("");
     setLine([]);
     setPieces([]);
-    setPieceOwner([0, 1]);
+    setPieceOwner([]);
     if (open && space?.id) {
       api.post(`/api/v1/spaces/${space.id}/split/preview`, { effectiveDate: utcToday() })
         .then(setPreview)
         .catch((err) => setError(err instanceof Error ? err.message : "Unable to preview split"));
-      api.get<any>(`/api/v1/spaces/${space.id}`).then((detail) => {
-        const ring = ringFromGeometry(detail.geometryGeoJson ?? detail.geometry);
-        if (ring.length >= 3) setPieces([]);
-      }).catch(() => undefined);
+      api.get<any>(`/api/v1/spaces/${space.id}`).then((loaded) => {
+        setDetail(loaded);
+        const drawn = (drawnSuccessors ?? []).flatMap((item) => ringsFromGeometry(item.geometry as any));
+        if (drawn.length > 0) {
+          setPieces(drawn);
+          setPieceOwner(drawn.map((_, index) => Math.min(index, 1)));
+        }
+      }).catch((err) => setError(err instanceof Error ? err.message : "Unable to load space"));
     }
   }, [space?.id, open]);
 
-  const parentRing = useMemo(() => ringFromGeometry(space?.geometryGeoJson ?? space?.geometry ?? preview?.geometry), [space, preview]);
+  const source = detail ?? space;
+  const parentRing = useMemo(
+    () => ringFromGeometry(source?.geometryGeoJson ?? source?.geometry ?? preview?.geometry),
+    [source, preview],
+  );
+  useEffect(() => {
+    if (!source?.floorplanId) {
+      setFloorplanUrl(null);
+      return;
+    }
+    let revoked: string | null = null;
+    api.get<any>(`/api/v1/floorplans/${source.floorplanId}`).then(async (plan) => {
+      const version = plan.versions?.find((item: any) => item.versionNumber === plan.currentVersionNumber) ?? plan.versions?.[0];
+      if (!version) return;
+      const blob = await api.getBlob(`/api/v1/floorplans/${plan.id}/versions/${version.id}/image`);
+      revoked = URL.createObjectURL(blob);
+      setFloorplanUrl(revoked);
+    }).catch(() => setFloorplanUrl(null));
+    return () => {
+      if (revoked) URL.revokeObjectURL(revoked);
+    };
+  }, [source?.floorplanId]);
+  const sourceArea = Number(source?.areaSqFt ?? source?.totalAreaSqFt ?? 0) || null;
+
+  const addPoint = useCallback((point: RingPoint) => setLine((current) => [...current, point]), []);
+  const assignPiece = useCallback((index: number) => {
+    setPieceOwner((current) => {
+      const next = [...current];
+      next[index] = ((next[index] ?? 0) + 1) % successors.length;
+      return next;
+    });
+  }, [successors.length]);
 
   function successorPayload() {
     return successors.map((item, index) => {
       const owned = pieces.filter((_, pieceIndex) => (pieceOwner[pieceIndex] ?? 0) === index);
-      const geometry = owned[0] ? geometryFromRing(owned[0]) : drawnSuccessors?.[index]?.geometry;
+      const geometry = owned.length > 0 ? geometryFromPieces(owned) : drawnSuccessors?.[index]?.geometry;
       return {
         code: item.code,
         name: item.name,
@@ -79,6 +120,14 @@ export function SplitStepper({
   const issues = splitIssues(parentRing, pieces);
   const blockingGeometry = issues.outside || issues.overlap;
 
+  function refreshAreas(nextPieces: RingPoint[][], owners: number[]) {
+    setSuccessors((current) => current.map((item, index) => {
+      const owned = nextPieces.filter((_, pieceIndex) => (owners[pieceIndex] ?? 0) === index);
+      const area = owned.reduce((sum, piece) => sum + allocatedAreaSqFt(piece, parentRing, sourceArea), 0);
+      return { ...item, areaSqFt: area ? String(area) : item.areaSqFt };
+    }));
+  }
+
   async function loadPreview() {
     setPreview(await api.post(`/api/v1/spaces/${space.id}/split/preview`, {
       successors: successorPayload(),
@@ -90,21 +139,40 @@ export function SplitStepper({
     }));
   }
 
-  function finishLine() {
+  const finishLine = useCallback(() => {
     if (parentRing.length < 3 || line.length < 2) return;
-    const split = splitPolygonByLine(parentRing, line);
-    if (!split) {
+    const base = pieces.length > 0 ? pieces : [parentRing];
+    const next = pieces.length > 0 ? splitPiecesByLine(base, line) : (splitPolygonByLine(parentRing, line) ?? null);
+    if (!next || (Array.isArray(next) && next.length === base.length && pieces.length > 0 && next === base)) {
+      if (!next) {
+        setError("The split line must cross the parent boundary.");
+        return;
+      }
+    }
+    const resolved = Array.isArray(next) ? next : [];
+    if (resolved.length < 2 && pieces.length === 0) {
       setError("The split line must cross the parent boundary.");
       return;
     }
-    setPieces(split);
-    setPieceOwner([0, 1]);
-    setSuccessors((current) => current.map((item, index) => ({
-      ...item,
-      areaSqFt: item.areaSqFt || String(Math.round(polygonArea(split[index] ?? []) * 1_000_000) || item.areaSqFt),
-    })));
+    if (pieces.length > 0 && resolved.length === pieces.length) {
+      setError("The split line must cross an existing piece.");
+      return;
+    }
+    const owners = resolved.map((_, index) => Math.min(index, successors.length - 1));
+    setPieces(resolved);
+    setPieceOwner(owners);
+    setLine([]);
+    refreshAreas(resolved, owners);
     setError("");
-  }
+  }, [parentRing, line, pieces, successors.length, sourceArea]);
+
+  const labels = successors.map((item, index) => {
+    const owned = pieces.filter((_, pieceIndex) => (pieceOwner[pieceIndex] ?? 0) === index);
+    const area = owned.reduce((sum, piece) => sum + allocatedAreaSqFt(piece, parentRing, sourceArea), 0);
+    return `${item.code || `Successor ${index + 1}`} · ${item.areaSqFt ? formatArea(Number(item.areaSqFt)) : area ? formatArea(area) : "Area not recorded"}`;
+  });
+
+  const showMap = parentRing.length >= 3 || Boolean(source?.floorplanGeometry) || Boolean(floorplanUrl);
 
   return (
     <Drawer title="Split space" open={open} onClose={onClose}>
@@ -112,7 +180,7 @@ export function SplitStepper({
         {error ? <p role="alert">{error}</p> : null}
         {step === 0 ? (
           <div className="stack">
-            <p>{space?.code} {space?.name}</p>
+            <p>{source?.code} {source?.name}</p>
             {preview?.blockingConflicts?.map((item: any) => (
               <p key={item.id}>Occupancy conflict: <a href={`/agreements/${item.id}`}>{item.code}</a></p>
             ))}
@@ -122,23 +190,21 @@ export function SplitStepper({
         ) : null}
         {step === 1 ? (
           <div className="stack">
-            {parentRing.length >= 3 ? (
+            {showMap ? (
               <>
                 <SplitPreviewMap
                   parent={parentRing}
                   pieces={pieces}
-                  labels={successors.map((item, index) => `${item.code || `Successor ${index + 1}`} · ${item.areaSqFt ? formatArea(Number(item.areaSqFt)) : formatArea(Math.round(polygonArea(pieces[index] ?? []) * 1e6))}`)}
+                  labels={pieces.map((_, index) => labels[pieceOwner[index] ?? 0] ?? `Piece ${index + 1}`)}
                   line={line}
-                  onAddPoint={(point) => setLine((current) => [...current, point])}
-                  onAssign={(index) => setPieceOwner((current) => {
-                    const next = [...current];
-                    next[index] = ((next[index] ?? 0) + 1) % successors.length;
-                    return next;
-                  })}
+                  floorplanUrl={parentRing.length < 3 ? floorplanUrl : null}
+                  onAddPoint={addPoint}
+                  onFinishLine={finishLine}
+                  onAssign={assignPiece}
                 />
                 <div className="row">
                   <button type="button" onClick={finishLine}>Finish line</button>
-                  <button type="button" onClick={() => { setLine([]); setPieces([]); }}>Clear line</button>
+                  <button type="button" onClick={() => { setLine([]); setPieces([]); setPieceOwner([]); }}>Clear line</button>
                 </div>
                 {issues.outside ? <p role="alert">A successor lies outside the parent boundary.</p> : null}
                 {issues.overlap ? <p role="alert">Successor areas overlap.</p> : null}
@@ -166,7 +232,7 @@ export function SplitStepper({
                 }} /></label>
               </div>
             ))}
-            {(preview?.children ?? space?.children ?? []).map((child: any) => (
+            {(preview?.children ?? source?.children ?? []).map((child: any) => (
               <label key={child.id}>Assign {child.code}
                 <select value={assignments[child.id] ?? ""} onChange={(e) => setAssignments({ ...assignments, [child.id]: Number(e.target.value) })}>
                   <option value="">Select successor</option>
@@ -207,7 +273,7 @@ export function SplitStepper({
         ) : null}
         {step === 2 ? (
           <div className="stack">
-            <p>Split {space?.code} into {successors.map((item) => item.code).join(", ")} on {formatDate(effectiveDate)}.</p>
+            <p>Split {source?.code} into {successors.map((item) => item.code).join(", ")} on {formatDate(effectiveDate)}.</p>
             {preview?.blockingConflicts?.map((item: any) => (
               <p key={item.id}>Blocked by agreement {item.code}</p>
             ))}
@@ -217,8 +283,8 @@ export function SplitStepper({
         ) : null}
         {step === 3 ? (
           <div className="stack">
-            <p>Source: {space?.code} {space?.name}</p>
-            <ul>{successors.map((item) => <li key={item.code}>{item.code} {item.name} · {item.areaSqFt || "—"} sq ft</li>)}</ul>
+            <p>Source: {source?.code} {source?.name}</p>
+            <ul>{successors.map((item) => <li key={item.code}>{item.code} {item.name} · {item.areaSqFt ? formatArea(Number(item.areaSqFt)) : "—"}</li>)}</ul>
             <p>Effective date: {formatDate(effectiveDate)}</p>
             <p>Reason: {reason || "—"}</p>
             <p>Occupancy resolution: {resolution === "continue" ? "Continue occupancy" : "Keep blocked"}</p>
@@ -228,7 +294,7 @@ export function SplitStepper({
                 const expected: Record<string, number> = {};
                 const history = await api.get<{ versions: Array<{ versionNumber: number }> }>(`/api/v1/spaces/${space.id}/spatial-history`);
                 expected[space.id] = history.versions.at(-1)?.versionNumber ?? 1;
-                for (const child of preview?.children ?? space?.children ?? []) {
+                for (const child of preview?.children ?? source?.children ?? []) {
                   const childHistory = await api.get<{ versions: Array<{ versionNumber: number }> }>(`/api/v1/spaces/${child.id}/spatial-history`);
                   expected[child.id] = childHistory.versions.at(-1)?.versionNumber ?? 1;
                 }
@@ -253,3 +319,5 @@ export function SplitStepper({
     </Drawer>
   );
 }
+
+export { geometryFromRing };

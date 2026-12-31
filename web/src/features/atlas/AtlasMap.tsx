@@ -144,10 +144,6 @@ export function AtlasMap({
     group.addTo(map);
     const selectionKey = highlights?.length ? highlights.join("|") : selected;
     if (!editMode && selectionKey && selectionKey !== fittedSelection.current) {
-      const selectedLayers: L.Layer[] = [];
-      group.eachLayer((layer) => {
-        selectedLayers.push(layer);
-      });
       const focus = L.featureGroup();
       for (const feature of features) {
         const props = feature.properties ?? {};
@@ -246,8 +242,10 @@ export function AtlasMap({
   }, [features, selected, highlights, editMode, tool, draftPoints, floorplanOverlay, onSelect, onMapClick, onDraftChange]);
 
   useEffect(() => {
-    fitted.current = false;
-    fittedSelection.current = null;
+    if (retryToken) {
+      fitted.current = false;
+      fittedSelection.current = null;
+    }
     mapRef.current?.invalidateSize();
   }, [retryToken, editMode]);
 

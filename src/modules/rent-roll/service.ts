@@ -5,7 +5,7 @@ import { entityFilterSql } from "../../scope.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
 import { occupancyStatus } from "../atlas/occupancy-lineage.js";
-import { displayOccupancy, occupancyMatchesFilter } from "../atlas/rollups.js";
+import { displayOccupancy, occupancyMatchesFilter, rollupAreaSqFt } from "../atlas/rollups.js";
 import { inHalfOpen, utcToday } from "../atlas/dates.js";
 
 export interface RentRollFilters {
@@ -67,8 +67,9 @@ export async function deriveRentRoll(
     const agreement = await db.get<Record<string, unknown>>(
       `SELECT ag.id, ag.code, ag.start_date, ag.end_date, ag.current_version_number
        FROM agreement_spaces x JOIN agreements ag ON ag.id = x.agreement_id
-       WHERE x.space_id = ? AND ag.status = 'active' LIMIT 1`,
-      [space.id],
+       WHERE x.space_id = ? AND ag.status = 'active' AND ag.start_date <= ? AND (ag.end_date IS NULL OR ag.end_date >= ?)
+       LIMIT 1`,
+      [space.id, asOfLayout, asOfLayout],
     );
     if (filters.partyId) {
       const partyHit = agreement
@@ -93,18 +94,23 @@ export async function deriveRentRoll(
          JOIN parties p ON p.id = ap.party_id WHERE ap.agreement_id = ?`,
         [agreement.id],
       );
-      parties = partyRows.map((party) => ({
-        id: String(party.id),
-        displayName: String(party.display_name),
-        role: String(party.role),
-      }));
+      parties = partyRows
+        .filter((party) => party.role === "occupant" || party.role === "co_tenant")
+        .map((party) => ({
+          id: String(party.id),
+          displayName: String(party.display_name),
+          role: String(party.role),
+        }));
+    }
+    if (parties.length === 0) {
+      parties = display.tenantParties.map((party) => ({ id: party.id, displayName: party.displayName, role: "occupant" }));
     }
     rows.push({
       spaceId: space.id,
       spaceCode: space.code,
       spaceName: space.name,
       spaceType: space.space_type,
-      areaSqFt: space.area_sq_ft === null ? null : Number(space.area_sq_ft),
+      areaSqFt: await rollupAreaSqFt(db, String(space.id), asOfLayout),
       assetId: space.asset_id,
       assetName: space.asset_name,
       holdingEntityId: space.holding_entity_id,

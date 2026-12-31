@@ -126,7 +126,7 @@ export function OperationsPage({ user }: { user: AuthUser }) {
           {preview ? (
             <div className="stack">
               <p>{preview.total} work orders would be created.</p>
-              <ul>{preview.items?.map((item: any) => <li key={`${item.scheduleId}-${item.occurrenceDate}`}>{item.title} · {item.occurrenceDate}</li>)}</ul>
+              <ul>{preview.items?.map((item: any) => <li key={`${item.scheduleId}-${item.occurrenceDate}`}>{item.title} · {formatDate(item.occurrenceDate)}</li>)}</ul>
               {canMutateOps(user.role) ? <button type="button" className="primary" onClick={async () => { await api.postFinancial("/api/v1/operations/maintenance-schedules/generate"); setPreview(null); await reload(); }}>Create work orders</button> : null}
             </div>
           ) : null}

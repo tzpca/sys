@@ -1,5 +1,6 @@
 import { ReviewLines } from "../ledger/workflowShared";
-import { formatMoney, inputToCents, labelFor } from "../../format";
+import { formatMoney, labelFor, tryParseCents } from "../../format";
+import { MoneyField } from "../../components/MoneyField";
 
 export function TriagePaymentFields({
   agreements,
@@ -26,8 +27,8 @@ export function TriagePaymentFields({
   onMethod: (value: string) => void;
   onAlloc: (chargeId: string, value: string) => void;
 }) {
-  const allocated = charges.reduce((sum, charge) => sum + (allocs[charge.id] ? inputToCents(allocs[charge.id]) : 0), 0);
-  const remainder = (amountCents ? inputToCents(amountCents) : 0) - allocated;
+  const allocated = charges.reduce((sum, charge) => sum + (allocs[charge.id] ? tryParseCents(allocs[charge.id]) : 0), 0);
+  const remainder = tryParseCents(amountCents) - allocated;
   return (
     <div className="stack">
       <label>Agreement
@@ -52,9 +53,12 @@ export function TriagePaymentFields({
           <p>Open charges for this agreement. Adjust allocations before preview.</p>
           {charges.length === 0 ? <p>No open charges. The payment will remain as unapplied credit.</p> : null}
           {charges.map((charge) => (
-            <label key={charge.id}>Allocate to {labelFor(charge.chargeType)} ({formatMoney(charge.openCents, charge.currency)} open)
-              <input value={allocs[charge.id] ?? "0"} onChange={(event) => onAlloc(charge.id, event.target.value)} />
-            </label>
+            <MoneyField
+              key={charge.id}
+              label={`Allocate to ${labelFor(charge.chargeType)} (${formatMoney(charge.openCents, charge.currency)} open)`}
+              value={allocs[charge.id] ?? "0"}
+              onChange={(value) => onAlloc(charge.id, value)}
+            />
           ))}
           <p>Allocated {formatMoney(allocated)}. Unapplied credit remainder: {formatMoney(remainder)}.</p>
         </>

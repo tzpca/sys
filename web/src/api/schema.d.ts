@@ -2722,6 +2722,114 @@ export interface components {
             statusReason?: string;
             notes?: string;
         };
+        OccupancyRollup: {
+            /** @enum {string} */
+            occupancy?: "occupied" | "partially_occupied" | "vacant" | "notice";
+            occupiedDescendants?: number;
+            totalDescendants?: number;
+            tenantSummary?: string | null;
+            tenantNames?: string[];
+            totalAreaSqFt?: number | null;
+        };
+        MoneyBucket: {
+            chargesCents?: number;
+            collectionsCents?: number;
+            outstandingCents?: number;
+            expensesCents?: number;
+            incomeCents?: number;
+            noiCents?: number;
+        };
+        SearchHit: {
+            kind: string;
+            id: string;
+            label: string;
+            sublabel?: string;
+            retired: boolean;
+            href: string;
+            score: number;
+        };
+        SearchResponse: {
+            query?: string;
+            includeRetired?: boolean;
+            results?: components["schemas"]["SearchHit"][];
+            actions?: string[];
+            triageWaitingCount?: number;
+        };
+        AssetSummary: {
+            holdingEntityId?: string;
+            holdingEntityName?: string | null;
+            occupancy?: string;
+            occupancySummary?: string;
+            spaceCount?: number;
+            totalAreaSqFt?: number | null;
+            monthlyRentByCurrency?: {
+                [key: string]: number;
+            };
+            outstandingByCurrency?: {
+                [key: string]: number;
+            };
+            financials?: {
+                [key: string]: components["schemas"]["MoneyBucket"];
+            };
+        };
+        SpaceSummary: {
+            occupancy?: string;
+            occupancySummary?: string | null;
+            totalAreaSqFt?: number | null;
+            includesDescendants?: boolean;
+            financials?: {
+                [key: string]: components["schemas"]["MoneyBucket"];
+            };
+        };
+        PartySummary: {
+            kind?: string;
+            roles?: {
+                id?: string;
+                role?: string;
+                holdingEntityId?: string | null;
+            }[];
+            balancesByCurrency?: {
+                [key: string]: number;
+            };
+        };
+        AgreementSummary: {
+            rentCents?: number | null;
+            currency?: string;
+            balanceDueCents?: number;
+            depositHeldCents?: number;
+            spaces?: {
+                id?: string;
+                code?: string;
+                name?: string;
+            }[];
+        };
+        AtlasHierarchy: {
+            asOf?: string;
+            items?: {
+                asset?: {
+                    id?: string;
+                    name?: string;
+                    occupancy?: string;
+                    totalAreaSqFt?: number | null;
+                };
+                spaces?: components["schemas"]["OccupancyRollup"][];
+            }[];
+        };
+        RentRollPage: {
+            items?: {
+                spaceId?: string;
+                occupancy?: string;
+                tenantSummary?: string | null;
+                areaSqFt?: number | null;
+                parties?: {
+                    id?: string;
+                    displayName?: string;
+                }[];
+            }[];
+            total?: number;
+            limit?: number;
+            offset?: number;
+        };
     };
     responses: {
         /** @description Paginated list */
@@ -3407,7 +3515,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AtlasHierarchy"];
+                };
             };
         };
     };
@@ -4103,7 +4213,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["Page"];
+            /** @description Derived rent roll with occupancy rollups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentRollPage"];
+                };
+            };
         };
     };
     getOverview: {
@@ -4141,7 +4259,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
             };
         };
     };
@@ -4158,6 +4278,15 @@ export interface operations {
         responses: {
             /** @description Read-only asset dossier summary */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetSummary"];
+                };
+            };
+            /** @description Asset not found or outside the actor's holding-entity scope */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4181,6 +4310,15 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["SpaceSummary"];
+                };
+            };
+            /** @description Space not found or outside the actor's holding-entity scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content?: never;
             };
         };
@@ -4201,6 +4339,15 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["PartySummary"];
+                };
+            };
+            /** @description Party not found or outside the actor's holding-entity scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content?: never;
             };
         };
@@ -4218,6 +4365,15 @@ export interface operations {
         responses: {
             /** @description Read-only agreement dossier summary */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementSummary"];
+                };
+            };
+            /** @description Agreement not found or outside the actor's holding-entity scope */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

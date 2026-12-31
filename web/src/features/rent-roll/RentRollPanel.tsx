@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { StatusBadge } from "../../components/StatusBadge";
-import { formatDate, formatMoney, labelFor } from "../../format";
+import { formatArea, formatDate, formatMoney, labelFor } from "../../format";
 
 interface Row {
   spaceId: string;
@@ -135,16 +135,18 @@ export function RentRollPanel() {
               {` (${labelFor(row.spaceType)})`}
             </span>
           ),
-          area: <span className="nowrap">{row.areaSqFt ?? "—"}</span>,
+          area: <span className="nowrap num">{row.areaSqFt != null ? formatArea(row.areaSqFt) : "—"}</span>,
           occupancy: (
             <span>
               <StatusBadge status={row.occupancy} occupancy />
               {row.tenantSummary ? <span className="muted"> {row.tenantSummary}</span> : null}
             </span>
           ),
-          parties: row.parties.map((party) => (
-            <Link key={party.id} to={`/parties/${party.id}`}>{party.displayName} </Link>
-          )),
+          parties: row.parties.length > 0
+            ? row.parties.map((party) => (
+              <Link key={party.id} to={`/parties/${party.id}`}>{party.displayName} </Link>
+            ))
+            : (row.tenantSummary ?? "—"),
           term: row.agreementId ? <Link className="nowrap" to={`/agreements/${row.agreementId}`}>{row.agreementCode} · {formatDate(row.startDate)} → {row.endDate ? formatDate(row.endDate) : "open"}</Link> : "—",
           rent: <span className="num">{formatMoney(row.baseRentCents, row.currency)}</span>,
           escalation: labelFor(row.escalationType ?? "none"),

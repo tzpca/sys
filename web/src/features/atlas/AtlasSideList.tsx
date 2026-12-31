@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
-import { formatArea, labelFor } from "../../format";
-import { STATUS_ICON, STATUS_LABEL } from "./atlasState";
+import { formatArea, occupancyIcon, occupancyLabel } from "../../format";
 
 export function AtlasSideList({
   items,
@@ -66,9 +65,9 @@ function SideRow({
     <div className={`atlas-side-row ${active ? "highlight" : ""}`} style={{ paddingLeft: 8 + depth * 12 }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <Link className="name" to={href} title={label}>{label}</Link>
-        <span className="badge nowrap">{STATUS_ICON[occupancy] ?? "○"} {STATUS_LABEL[occupancy] ?? labelFor(occupancy)}</span>
+        <span className="badge nowrap">{occupancyIcon(occupancy)} {occupancyLabel(occupancy)}</span>
       </div>
-      {summary ? <div className="muted nowrap">{summary}</div> : null}
+      {summary ? <div className="muted atlas-side-summary">{summary}</div> : null}
       {area != null ? <div className="muted">{formatArea(area)}</div> : null}
       {active ? (
         <div className="row">

@@ -10,7 +10,7 @@ import { Stepper } from "../../components/Stepper";
 import { canMutate, formatClauses, formatDate, formatEscalation, formatMoney, labelFor } from "../../format";
 import { MoneyField, moneyCentsOrThrow } from "../../components/MoneyField";
 import { centsToInput } from "../../format";
-import { EmptyState, LoadingState } from "../../components/LoadState";
+import { EmptyState, ErrorState, LoadingState } from "../../components/LoadState";
 import { AgreementDepositsPanel, AgreementReceivablesPanel } from "../ledger/FinancialPanels";
 import { DocumentsPanel } from "../vault/DocumentsPanel";
 import { UploadDrawer } from "../vault/UploadDrawer";
@@ -20,6 +20,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState("Overview");
   const [summary, setSummary] = useState<any>(null);
+  const [summaryError, setSummaryError] = useState(false);
   const [activity, setActivity] = useState<any[]>([]);
   const [amendOpen, setAmendOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
@@ -29,7 +30,12 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
   async function reload() {
     if (!id) return;
     setData(await api.get(`/api/v1/agreements/${id}`));
-    setSummary(await api.get(`/api/v1/agreements/${id}/summary`).catch(() => null));
+    try {
+      setSummary(await api.get(`/api/v1/agreements/${id}/summary`));
+      setSummaryError(false);
+    } catch {
+      setSummaryError(true);
+    }
     const feed = await api.get<{ items: any[] }>(`/api/v1/activity?targetType=agreement&targetId=${id}&agreementId=${id}`);
     setActivity(feed.items);
   }
@@ -64,6 +70,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
       </div>
       {tab === "Overview" ? (
         <div className="stack">
+          {summaryError ? <ErrorState section="overview" onRetry={() => void reload()} /> : null}
           <p>Parties: {(summary?.parties ?? data.parties ?? []).map((party: any) => <span key={`${party.id}-${party.role}`}><Link to={`/parties/${party.id}`}>{party.displayName}</Link> ({labelFor(party.role)}) </span>)}</p>
           <p>Spaces: {(summary?.spaces ?? data.spaces ?? []).map((space: any) => <span key={space.id}><Link to={`/spaces/${space.id}`}>{space.code} {space.name}</Link> · <Link to={`/assets/${space.assetId}`}>{space.assetName}</Link> </span>)}</p>
           <p>Term: {formatDate(data.startDate)} to {data.endDate ? formatDate(data.endDate) : "open"}</p>

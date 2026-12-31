@@ -5,7 +5,7 @@ import { ActionsMenu } from "../../components/ActionsMenu";
 import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
-import { EmptyState, LoadingState } from "../../components/LoadState";
+import { EmptyState, ErrorState, LoadingState } from "../../components/LoadState";
 import { canMutate, formatDate, formatMoney, labelFor } from "../../format";
 import { EditPartyDrawer } from "../assets/EditDrawers";
 import { PartyFinancialsPanel } from "../ledger/FinancialPanels";
@@ -16,6 +16,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
   const [data, setData] = useState<any>(null);
   const [summary, setSummary] = useState<any>(null);
+  const [summaryError, setSummaryError] = useState(false);
   const [tab, setTab] = useState("Profile");
   const [activity, setActivity] = useState<any[]>([]);
   const [editOpen, setEditOpen] = useState(false);
@@ -23,7 +24,12 @@ export function PartyDossier({ user }: { user: AuthUser }) {
   async function reload() {
     if (!id) return;
     setData(await api.get(`/api/v1/parties/${id}`));
-    setSummary(await api.get(`/api/v1/parties/${id}/summary`).catch(() => null));
+    try {
+      setSummary(await api.get(`/api/v1/parties/${id}/summary`));
+      setSummaryError(false);
+    } catch {
+      setSummaryError(true);
+    }
     const feed = await api.get<{ items: any[] }>(`/api/v1/activity?targetType=party&targetId=${id}`);
     setActivity(feed.items);
   }
@@ -48,6 +54,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
       </div>
       {tab === "Profile" ? (
         <div className="stack">
+          {summaryError ? <ErrorState section="profile" onRetry={() => void reload()} /> : null}
           <p>Party kind: {labelFor(data.kind)}</p>
           <p>Phone: {data.phone ?? "None"}</p>
           <p>Address: {data.address ?? "None"}</p>

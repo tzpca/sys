@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, type Page } from "../../api/client";
-import { formatMoney, inputToCents, labelFor } from "../../format";
+import { formatMoney, inputToCents, labelFor, tryParseCents } from "../../format";
 import { Drawer } from "../../components/Drawer";
+import { MoneyField } from "../../components/MoneyField";
 import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
 
@@ -60,7 +61,7 @@ export function PostChargeDrawer({
             <label>Service start<input type="date" value={serviceStart} onChange={(e) => setServiceStart(e.target.value)} /></label>
             <label>Service end<input type="date" value={serviceEnd} onChange={(e) => setServiceEnd(e.target.value)} /></label>
             <label>Due date<input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
-            <label>Amount override (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <MoneyField label="Amount override" value={amount} onChange={setAmount} />
             <label>Override reason<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
             {error ? <p role="alert">{error}</p> : null}
             <button type="button" onClick={async () => {
@@ -122,16 +123,16 @@ export function LogPaymentDrawer({
     }
   }, [agreementId, partyId, open]);
   const allocations = charges
-    .map((charge) => ({ chargeId: charge.id, amountCents: inputToCents(allocs[charge.id] ?? "0") }))
+    .map((charge) => ({ chargeId: charge.id, amountCents: tryParseCents(allocs[charge.id] ?? "0") }))
     .filter((item) => item.amountCents > 0);
   const allocated = allocations.reduce((sum, item) => sum + item.amountCents, 0);
-  const remainder = inputToCents(amount || "0") - allocated;
+  const remainder = tryParseCents(amount || "0") - allocated;
   return (
     <Drawer title="Log Payment" open={open} onClose={onClose}>
       <Stepper steps={["Payment", "Review"]} current={step}>
         {step === 0 ? (
           <div className="stack">
-            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <MoneyField label="Amount" value={amount} onChange={setAmount} required />
             <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
             <label>Method
               <select value={method} onChange={(e) => setMethod(e.target.value)}>
@@ -140,9 +141,12 @@ export function LogPaymentDrawer({
             </label>
             <label>Reference / cheque number<input value={reference} onChange={(e) => setReference(e.target.value)} /></label>
             {charges.map((charge) => (
-              <label key={charge.id}>Allocate to {labelFor(charge.chargeType)} ({formatMoney(charge.openCents, charge.currency)} open)
-                <input value={allocs[charge.id] ?? "0"} onChange={(e) => setAllocs((current) => ({ ...current, [charge.id]: e.target.value }))} />
-              </label>
+              <MoneyField
+                key={charge.id}
+                label={`Allocate to ${labelFor(charge.chargeType)} (${formatMoney(charge.openCents, charge.currency)} open)`}
+                value={allocs[charge.id] ?? "0"}
+                onChange={(value) => setAllocs((current) => ({ ...current, [charge.id]: value }))}
+              />
             ))}
             <p>Unapplied credit remainder: {formatMoney(remainder)}</p>
             {error ? <p role="alert">{error}</p> : null}
@@ -198,7 +202,7 @@ export function AllocatePaymentDrawer({
     }
   }, [agreementId, open, paymentId]);
   const allocations = charges
-    .map((charge) => ({ chargeId: charge.id, amountCents: inputToCents(allocs[charge.id] ?? "0") }))
+    .map((charge) => ({ chargeId: charge.id, amountCents: tryParseCents(allocs[charge.id] ?? "0") }))
     .filter((item) => item.amountCents > 0);
   return (
     <Drawer title="Allocate payment" open={open} onClose={onClose}>
@@ -206,9 +210,12 @@ export function AllocatePaymentDrawer({
         {step === 0 ? (
           <div className="stack">
             {charges.map((charge) => (
-              <label key={charge.id}>Allocate to {labelFor(charge.chargeType)} ({formatMoney(charge.openCents, charge.currency)} open)
-                <input value={allocs[charge.id] ?? "0"} onChange={(e) => setAllocs((current) => ({ ...current, [charge.id]: e.target.value }))} />
-              </label>
+              <MoneyField
+                key={charge.id}
+                label={`Allocate to ${labelFor(charge.chargeType)} (${formatMoney(charge.openCents, charge.currency)} open)`}
+                value={allocs[charge.id] ?? "0"}
+                onChange={(value) => setAllocs((current) => ({ ...current, [charge.id]: value }))}
+              />
             ))}
             <button type="button" onClick={() => { if (allocations.length) setStep(1); }}>Review</button>
           </div>
@@ -262,7 +269,7 @@ export function RecordExpenseDrawer({
                 {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
               </select>
             </label>
-            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <MoneyField label="Amount" value={amount} onChange={setAmount} required />
             <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
             <label>Paid now
               <select value={paidNow ? "yes" : "no"} onChange={(e) => setPaidNow(e.target.value === "yes")}>

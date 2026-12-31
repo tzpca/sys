@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Page } from "../../api/client";
-import { formatDate, formatMoney, inputToCents, labelFor } from "../../format";
+import { formatDate, formatMoney, inputToCents, labelFor, tryParseCents } from "../../format";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
@@ -27,9 +27,9 @@ export function SettlementDrawer({
   const payload = {
     agreementId,
     settlementDate: today(),
-    deductions: inputToCents(deduction || "0") > 0 ? [{ amountCents: inputToCents(deduction || "0"), reason }] : [],
-    applications: chargeId && inputToCents(applyCents || "0") > 0 ? [{ chargeId, amountCents: inputToCents(applyCents || "0") }] : [],
-    refundCents: inputToCents(refund || "0"),
+    deductions: tryParseCents(deduction || "0") > 0 ? [{ amountCents: tryParseCents(deduction || "0"), reason }] : [],
+    applications: chargeId && tryParseCents(applyCents || "0") > 0 ? [{ chargeId, amountCents: tryParseCents(applyCents || "0") }] : [],
+    refundCents: tryParseCents(refund || "0"),
   };
   return (
     <Drawer title="Move-Out & Deposit Settlement" open={open} onClose={onClose}>
@@ -103,7 +103,7 @@ export function CreditDrawer({
           </div>
         ) : (
           <div className="stack">
-            <p>{mode === "allocate" ? "Dr 2200 / Cr 1100" : "Dr 2200 / Cr cash"} for {formatMoney(inputToCents(amount || "0"))}.</p>
+            <p>{mode === "allocate" ? "Dr 2200 / Cr 1100" : "Dr 2200 / Cr cash"} for {formatMoney(tryParseCents(amount || "0"))}.</p>
             <button className="primary" type="button" onClick={async () => {
               if (mode === "allocate") {
                 await api.postFinancial("/api/v1/ledger/credits/allocate", {
@@ -139,7 +139,7 @@ export function DepositReceiptDrawer({
           </div>
         ) : (
           <div className="stack">
-            <p>Dr cash / Cr 2100 Security Deposits Held for {formatMoney(inputToCents(amount || "0"))}.</p>
+            <p>Dr cash / Cr 2100 Security Deposits Held for {formatMoney(tryParseCents(amount || "0"))}.</p>
             <button className="primary" type="button" onClick={async () => {
               await api.postFinancial("/api/v1/ledger/deposits/receipts", {
                 agreementId, amountCents: inputToCents(amount), receiptDate: today(),

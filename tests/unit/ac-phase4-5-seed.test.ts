@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { setClockForTests } from "../../src/clock.js";
 import { migrate } from "../../src/db/migrate.js";
 import { openSqlite } from "../../src/db/sqlite.js";
+import { randomBytes } from "node:crypto";
 import { runSeed } from "../../src/scripts/seed.js";
 
 const CLOCKS = [
@@ -27,6 +28,7 @@ describe("AC-17 relative on-land demo seed", () => {
       process.env.SYS_DB_PATH = join(mkdtempSync(join(tmpdir(), "sys-seed-")), "demo.sqlite");
       process.env.SYS_SEED_DEMO_PASSWORD = "DemoPass12ok";
       process.env.SYS_VAULT_DIR = mkdtempSync(join(tmpdir(), "sys-seed-vault-"));
+      process.env.SYS_VAULT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
       await runSeed();
       const db = openSqlite(process.env.SYS_DB_PATH);
       await migrate(db);
@@ -54,6 +56,46 @@ describe("AC-17 relative on-land demo seed", () => {
       assert.ok(Number(historical?.n) >= 1);
       const charges = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM charges");
       assert.ok(Number(charges?.n) >= 1);
+      const payments = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM payments");
+      const expenses = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM expenses");
+      const linkedExpenses = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM expenses WHERE asset_id IS NOT NULL AND space_id IS NOT NULL");
+      const paid = await db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM charges c WHERE NOT EXISTS (
+           SELECT 1 FROM payment_allocations a WHERE a.charge_id = c.id
+         ) AND c.amount_cents > 0`,
+      );
+      void paid;
+      const fullyPaid = await db.all<{ id: string; amount_cents: number }>("SELECT id, amount_cents FROM charges");
+      let paidCount = 0;
+      for (const charge of fullyPaid) {
+        const alloc = await db.get<{ n: number }>("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payment_allocations WHERE charge_id = ?", [charge.id]);
+        if (Number(alloc?.n) >= Number(charge.amount_cents)) paidCount += 1;
+      }
+      assert.ok(Number(payments?.n) >= 1);
+      assert.ok(Number(expenses?.n) >= 1);
+      assert.ok(Number(linkedExpenses?.n) >= 1);
+      assert.ok(paidCount >= 1);
+      const cross = await db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM agreements a
+         JOIN agreement_spaces x ON x.agreement_id = a.id
+         JOIN spaces s ON s.id = x.space_id
+         JOIN assets t ON t.id = s.asset_id
+         WHERE a.holding_entity_id != t.holding_entity_id`,
+      );
+      assert.equal(Number(cross?.n), 0);
+      const entityBCharges = await db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM charges c JOIN agreements a ON a.id = c.agreement_id
+         JOIN holding_entities e ON e.id = a.holding_entity_id WHERE e.legal_name = 'South Sample Holdings'`,
+      );
+      assert.ok(Number(entityBCharges?.n) >= 1);
+      const matched = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM bank_statement_lines WHERE status = 'matched'");
+      assert.ok(Number(matched?.n) >= 1);
+      const triage = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM triage_items WHERE review_state = 'awaiting_review'");
+      assert.ok(Number(triage?.n) >= 2);
+      const vault = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM vault_documents WHERE status = 'active'");
+      if (process.env.SYS_VAULT_ENCRYPTION_KEY) {
+        assert.ok(Number(vault?.n) >= 2);
+      }
       const unbalanced = await db.all<{ entry_id: string; debit: number; credit: number }>(
         `SELECT entry_id, SUM(debit_cents) AS debit, SUM(credit_cents) AS credit FROM journal_lines GROUP BY entry_id`,
       );

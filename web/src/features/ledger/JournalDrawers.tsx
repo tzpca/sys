@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Page } from "../../api/client";
-import { formatMoney, inputToCents } from "../../format";
+import { formatMoney, inputToCents, tryParseCents } from "../../format";
+import { MoneyField } from "../../components/MoneyField";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
@@ -150,8 +151,8 @@ export function AdjustEntryDrawer({
           <div className="stack">
             <p>Reason: {reason}</p>
             <p>Posting date: {postingDate}</p>
-            <p>Debit {debit?.code} {debit?.name}: {formatMoney(inputToCents(amount || "0"))}</p>
-            <p>Credit {credit?.code} {credit?.name}: {formatMoney(inputToCents(amount || "0"))}</p>
+            <p>Debit {debit?.code} {debit?.name}: {formatMoney(tryParseCents(amount || "0"))}</p>
+            <p>Credit {credit?.code} {credit?.name}: {formatMoney(tryParseCents(amount || "0"))}</p>
             {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {

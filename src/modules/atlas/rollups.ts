@@ -10,18 +10,39 @@ export interface DisplayOccupancy {
   totalDescendants: number;
   tenantSummary: string | null;
   tenantNames: string[];
+  tenantParties: Array<{ id: string; displayName: string }>;
 }
 
-async function tenantNamesForSpace(db: DbAdapter, spaceId: string, asOf: string): Promise<string[]> {
-  const rows = await db.all<{ display_name: string }>(
-    `SELECT DISTINCT p.display_name FROM agreement_spaces x
+async function tenantPartiesForSpace(
+  db: DbAdapter,
+  spaceId: string,
+  asOf: string,
+): Promise<Array<{ id: string; displayName: string }>> {
+  const rows = await db.all<{ id: string; display_name: string }>(
+    `SELECT DISTINCT p.id, p.display_name FROM agreement_spaces x
      JOIN agreements a ON a.id = x.agreement_id
      JOIN agreement_parties ap ON ap.agreement_id = a.id
      JOIN parties p ON p.id = ap.party_id
-     WHERE x.space_id = ? AND a.status = 'active' AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date >= ?)`,
+     WHERE x.space_id = ? AND a.status = 'active' AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date >= ?)
+       AND ap.role IN ('occupant', 'co_tenant')`,
     [spaceId, asOf, asOf],
   );
-  return rows.map((row) => row.display_name);
+  return rows.map((row) => ({ id: row.id, displayName: row.display_name }));
+}
+
+async function tenantNamesForSpace(db: DbAdapter, spaceId: string, asOf: string): Promise<string[]> {
+  return (await tenantPartiesForSpace(db, spaceId, asOf)).map((party) => party.displayName);
+}
+
+function tenantSummaryText(occupied: number, total: number, names: string[], leasedParent: boolean): string | null {
+  const nameText = names.length > 1 ? `${names.length} tenants` : names[0] ?? null;
+  if (total > 0 && !leasedParent) {
+    return nameText ? `${occupied} of ${total} spaces occupied · ${nameText}` : `${occupied} of ${total} spaces occupied`;
+  }
+  if (total > 0 && leasedParent) {
+    return nameText ? `${occupied} of ${total} spaces occupied · ${nameText}` : `${occupied} of ${total} spaces occupied`;
+  }
+  return names.length > 1 ? `${names.length} tenants` : names[0] ?? null;
 }
 
 async function activeChildren(db: DbAdapter, spaceId: string, asOf: string) {
@@ -66,7 +87,8 @@ export async function displayOccupancy(
   asOf = utcToday(),
 ): Promise<DisplayOccupancy> {
   const space = await db.get<Record<string, unknown>>("SELECT * FROM spaces WHERE id = ?", [spaceId]);
-  const directNames = await tenantNamesForSpace(db, spaceId, asOf);
+  const directParties = await tenantPartiesForSpace(db, spaceId, asOf);
+  const directNames = directParties.map((party) => party.displayName);
   const leased = await directLease(db, spaceId, asOf);
   const leafStatus = await occupancyStatus(db, spaceId, asOf);
   const leaves = space ? await leafDescendants(db, spaceId, asOf) : [];
@@ -77,30 +99,34 @@ export async function displayOccupancy(
       directTenant: directNames[0] ?? null,
       occupiedDescendants: occupancy === "vacant" ? 0 : 1,
       totalDescendants: 0,
-      tenantSummary: directNames.length > 1 ? `${directNames.length} tenants` : directNames[0] ?? null,
+      tenantSummary: tenantSummaryText(occupancy === "vacant" ? 0 : 1, 0, directNames, false),
       tenantNames: directNames,
+      tenantParties: directParties,
     };
   }
   let occupied = 0;
-  const names = new Set<string>(directNames);
+  const parties = new Map<string, { id: string; displayName: string }>();
+  for (const party of directParties) parties.set(party.id, party);
   for (const leaf of leaves) {
     const status = await occupancyStatus(db, String(leaf.id), asOf);
     if (status !== "vacant") occupied += 1;
-    for (const name of await tenantNamesForSpace(db, String(leaf.id), asOf)) {
-      names.add(name);
+    for (const party of await tenantPartiesForSpace(db, String(leaf.id), asOf)) {
+      parties.set(party.id, party);
     }
   }
-  const tenantNames = [...names];
-  const tenantSummary = tenantNames.length > 1 ? `${tenantNames.length} tenants` : tenantNames[0] ?? null;
-  if (directNames.length > 0 || leased !== "vacant") {
+  const tenantParties = [...parties.values()];
+  const tenantNames = tenantParties.map((party) => party.displayName);
+  const leasedParent = directNames.length > 0 || leased !== "vacant";
+  if (leasedParent) {
     const occupancy = leased === "notice" ? "notice" : "occupied";
     return {
       occupancy,
       directTenant: directNames[0] ?? null,
       occupiedDescendants: occupied,
       totalDescendants: leaves.length,
-      tenantSummary: `${occupied} of ${leaves.length} spaces occupied`,
+      tenantSummary: tenantSummaryText(occupied, leaves.length, tenantNames, true),
       tenantNames,
+      tenantParties,
     };
   }
   const occupancy = occupied === 0 ? "vacant" : occupied === leaves.length ? "occupied" : "partially_occupied";
@@ -109,8 +135,9 @@ export async function displayOccupancy(
     directTenant: null,
     occupiedDescendants: occupied,
     totalDescendants: leaves.length,
-    tenantSummary: `${occupied} of ${leaves.length} spaces occupied`,
+    tenantSummary: tenantSummaryText(occupied, leaves.length, tenantNames, false),
     tenantNames,
+    tenantParties,
   };
 }
 

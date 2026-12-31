@@ -37,9 +37,9 @@ export function ReportsPanel({
           rows={report.items.map((item: any) => ({
             date: formatDate(item.postingDate),
             entry: <Link to={`/ledger/entries/${item.entryId}`}>{item.entryNumber ?? item.description ?? "Journal entry"}</Link>,
-            debit: formatMoney(item.debitCents),
-            credit: formatMoney(item.creditCents),
-            balance: formatMoney(item.runningBalanceCents),
+            debit: formatMoney(item.debitCents, item.currency ?? report.currency),
+            credit: formatMoney(item.creditCents, item.currency ?? report.currency),
+            balance: formatMoney(item.runningBalanceCents, item.currency ?? report.currency),
           }))}
         />
       ) : null}

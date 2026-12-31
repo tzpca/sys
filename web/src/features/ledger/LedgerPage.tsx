@@ -61,8 +61,10 @@ export function LedgerPage({ user }: { user: AuthUser }) {
   const [agreements, setAgreements] = useState<any[]>([]);
   const [books, setBooks] = useState<Record<string, boolean>>({});
   const [setupEntityId, setSetupEntityId] = useState("");
+  const [loading, setLoading] = useState(true);
 
   async function reload() {
+    setLoading(true);
     const entityQuery = entityId ? `&holdingEntityId=${entityId}` : "";
     setEntries((await api.get<Page<any>>(`/api/v1/ledger/entries?limit=200${entityQuery}`)).items);
     const accountPage = await api.get<Page<any>>(`/api/v1/ledger/accounts?limit=200${entityQuery}`);
@@ -91,6 +93,7 @@ export function LedgerPage({ user }: { user: AuthUser }) {
     if (agreementId) {
       setDeposits(await api.get(`/api/v1/ledger/deposits?agreementId=${agreementId}`).catch(() => null));
     }
+    setLoading(false);
   }
 
   useEffect(() => {
@@ -108,14 +111,16 @@ export function LedgerPage({ user }: { user: AuthUser }) {
     });
   }, []);
 
-  useEffect(() => { reload().catch(() => undefined); }, [entityId, agreementId, entities]);
+  useEffect(() => { reload().catch(() => setLoading(false)); }, [entityId, agreementId, entities]);
 
   return (
     <section className="stack">
       <h1>Ledger</h1>
+      {loading ? <p>Loading…</p> : null}
       <div className="row">
         <label>Holding Entity
           <select value={entityId} onChange={(e) => setEntityId(e.target.value)}>
+            <option value="">All holding entities</option>
             {entities.map((entity) => <option key={entity.id} value={entity.id}>{entity.legalName}</option>)}
           </select>
         </label>

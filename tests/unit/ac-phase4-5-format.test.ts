@@ -26,6 +26,7 @@ describe("AC-1 shared formatters", () => {
     assert.deepEqual(parseMoneyToCents("1500.5"), { cents: 150050 });
     assert.deepEqual(parseMoneyToCents("1,500.00"), { cents: 150000 });
     assert.deepEqual(parseMoneyToCents("CAD 1500.00"), { cents: 150000 });
+    assert.deepEqual(parseMoneyToCents("-CAD 250.00"), { cents: -25000 });
     assert.ok("error" in parseMoneyToCents(""));
     assert.ok("error" in parseMoneyToCents("12.345"));
     assert.ok("error" in parseMoneyToCents("abc"));

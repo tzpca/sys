@@ -7,7 +7,7 @@ import { Stepper } from "../../components/Stepper";
 import { extractionLabel } from "./labels";
 import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 import { RecordPicker } from "../../components/RecordPicker";
-import { centsToInput, formatDate, formatMoney, inputToCents, labelFor, localToday } from "../../format";
+import { centsToInput, formatDate, formatMoney, inputToCents, labelFor, localToday, tryParseCents } from "../../format";
 import { DuplicateWarning } from "./DuplicateWarning";
 import { TriageCoiFields, TriageLedgerPreview, TriagePaymentFields } from "./TriageActionFields";
 import { TriageDetailsStep, TriageLinksStep } from "./TriageReviewSteps";
@@ -98,7 +98,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
     api.get<Page<any>>(`/api/v1/ledger/charges?agreementId=${agreementId}&limit=200`).then((page) => {
       const openCharges = page.items.filter((charge) => Number(charge.openCents) > 0 && charge.status !== "reversed");
       setCharges(openCharges);
-      const fifo = fifoAllocations(openCharges.map((charge) => ({ id: charge.id, openCents: Number(charge.openCents) })), amountCents ? inputToCents(amountCents) : 0);
+      const fifo = fifoAllocations(openCharges.map((charge) => ({ id: charge.id, openCents: Number(charge.openCents) })), tryParseCents(amountCents));
       setAllocs(Object.fromEntries(openCharges.map((charge) => [charge.id, centsToInput(fifo.find((item) => item.chargeId === charge.id)?.amountCents ?? 0)])));
     }).catch(() => { setCharges([]); setAllocs({}); });
   }, [actionType, agreementId, amountCents]);
@@ -110,7 +110,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const exactFile = (item.duplicates ?? []).find((dup: any) => dup.kind === "exact_file" && dup.vaultDocumentId);
   const paymentAllocations = allocationsFromInputs(
     charges,
-    Object.fromEntries(Object.entries(allocs).map(([id, value]) => [id, String(value ? inputToCents(value) : 0)])),
+    Object.fromEntries(Object.entries(allocs).map(([id, value]) => [id, String(value ? tryParseCents(value) : 0)])),
   );
 
   function approveBody() {
@@ -350,8 +350,8 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
             <p>
               File this {labelFor(category)} in the Document Vault
               {links[0] ? `, link it to ${links[0].label ?? links[0].targetId}` : ""}
-              {actionType === "record_expense" ? `, and record an expense of ${formatMoney(amountCents ? inputToCents(amountCents) : 0)}` : ""}
-              {actionType === "log_payment" ? `, and log a payment of ${formatMoney(amountCents ? inputToCents(amountCents) : 0)}` : ""}
+              {actionType === "record_expense" ? `, and record an expense of ${formatMoney(tryParseCents(amountCents))}` : ""}
+              {actionType === "log_payment" ? `, and log a payment of ${formatMoney(tryParseCents(amountCents))}` : ""}
               {actionType === "save_coi" ? `, and save insurance certificate ${policyNumber || "without a policy number"}` : ""}.
             </p>
             {actionType === "save_coi" ? (

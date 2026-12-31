@@ -406,6 +406,10 @@ paths:
       responses:
         "200":
           description: Portfolio-wide property and space hierarchy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AtlasHierarchy"
   /atlas/locate:
     get:
       operationId: locateAtlas
@@ -824,7 +828,11 @@ paths:
             type: string
       responses:
         "200":
-          $ref: "#/components/responses/Page"
+          description: Derived rent roll with occupancy rollups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RentRollPage"
   /overview:
     get:
       operationId: getOverview
@@ -847,6 +855,10 @@ paths:
       responses:
         "200":
           description: Scoped search results and permitted actions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
   /assets/{id}/summary:
     get:
       operationId: getAssetSummary
@@ -859,6 +871,12 @@ paths:
       responses:
         "200":
           description: Read-only asset dossier summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssetSummary"
+        "404":
+          description: Asset not found or outside the actor's holding-entity scope
   /spaces/{id}/summary:
     get:
       operationId: getSpaceSummary
@@ -871,6 +889,12 @@ paths:
       responses:
         "200":
           description: Read-only space dossier summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceSummary"
+        "404":
+          description: Space not found or outside the actor's holding-entity scope
   /parties/{id}/summary:
     get:
       operationId: getPartySummary
@@ -883,6 +907,12 @@ paths:
       responses:
         "200":
           description: Read-only party dossier summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartySummary"
+        "404":
+          description: Party not found or outside the actor's holding-entity scope
   /agreements/{id}/summary:
     get:
       operationId: getAgreementSummary
@@ -895,6 +925,12 @@ paths:
       responses:
         "200":
           description: Read-only agreement dossier summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgreementSummary"
+        "404":
+          description: Agreement not found or outside the actor's holding-entity scope
   /audit:
     get:
       operationId: listAudit
@@ -3158,5 +3194,151 @@ components:
         status: { type: string }
         statusReason: { type: string }
         notes: { type: string }
+    OccupancyRollup:
+      type: object
+      properties:
+        occupancy: { type: string, enum: [occupied, partially_occupied, vacant, notice] }
+        occupiedDescendants: { type: integer }
+        totalDescendants: { type: integer }
+        tenantSummary: { type: [string, "null"] }
+        tenantNames:
+          type: array
+          items: { type: string }
+        totalAreaSqFt: { type: [number, "null"] }
+    MoneyBucket:
+      type: object
+      properties:
+        chargesCents: { type: integer }
+        collectionsCents: { type: integer }
+        outstandingCents: { type: integer }
+        expensesCents: { type: integer }
+        incomeCents: { type: integer }
+        noiCents: { type: integer }
+    SearchHit:
+      type: object
+      required: [kind, id, label, retired, href, score]
+      properties:
+        kind: { type: string }
+        id: { type: string }
+        label: { type: string }
+        sublabel: { type: string }
+        retired: { type: boolean }
+        href: { type: string }
+        score: { type: number }
+    SearchResponse:
+      type: object
+      properties:
+        query: { type: string }
+        includeRetired: { type: boolean }
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchHit"
+        actions:
+          type: array
+          items: { type: string }
+        triageWaitingCount: { type: integer }
+    AssetSummary:
+      type: object
+      properties:
+        holdingEntityId: { type: string }
+        holdingEntityName: { type: [string, "null"] }
+        occupancy: { type: string }
+        occupancySummary: { type: string }
+        spaceCount: { type: integer }
+        totalAreaSqFt: { type: [number, "null"] }
+        monthlyRentByCurrency:
+          type: object
+          additionalProperties: { type: integer }
+        outstandingByCurrency:
+          type: object
+          additionalProperties: { type: integer }
+        financials:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/MoneyBucket"
+    SpaceSummary:
+      type: object
+      properties:
+        occupancy: { type: string }
+        occupancySummary: { type: [string, "null"] }
+        totalAreaSqFt: { type: [number, "null"] }
+        includesDescendants: { type: boolean }
+        financials:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/MoneyBucket"
+    PartySummary:
+      type: object
+      properties:
+        kind: { type: string }
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              role: { type: string }
+              holdingEntityId: { type: [string, "null"] }
+        balancesByCurrency:
+          type: object
+          additionalProperties: { type: integer }
+    AgreementSummary:
+      type: object
+      properties:
+        rentCents: { type: [integer, "null"] }
+        currency: { type: string }
+        balanceDueCents: { type: integer }
+        depositHeldCents: { type: integer }
+        spaces:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              code: { type: string }
+              name: { type: string }
+    AtlasHierarchy:
+      type: object
+      properties:
+        asOf: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              asset:
+                type: object
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  occupancy: { type: string }
+                  totalAreaSqFt: { type: [number, "null"] }
+              spaces:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OccupancyRollup"
+    RentRollPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              spaceId: { type: string }
+              occupancy: { type: string }
+              tenantSummary: { type: [string, "null"] }
+              areaSqFt: { type: [number, "null"] }
+              parties:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    displayName: { type: string }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
 security:
   - cookieAuth: []

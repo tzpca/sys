@@ -26,6 +26,7 @@ export function VaultDossier({ user }: { user: AuthUser }) {
   const [linkId, setLinkId] = useState("");
   const [removeReason, setRemoveReason] = useState("");
   const [removeLinkId, setRemoveLinkId] = useState("");
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [replaceName, setReplaceName] = useState("");
   const [replaceFile, setReplaceFile] = useState<File | null>(null);
 
@@ -65,7 +66,12 @@ export function VaultDossier({ user }: { user: AuthUser }) {
       <h2>Linked records</h2>
       <ul>
         {activeLinks.map((link: any) => (
-          <li key={link.id}><Link to={hrefFor(link)}>{link.label ?? labelFor(link.targetType)}</Link></li>
+          <li key={link.id}>
+            <Link to={hrefFor(link)}>{link.label ?? labelFor(link.targetType)}</Link>
+            {canUpload(user.role) ? (
+              <button type="button" onClick={() => { setRemoveLinkId(link.id); setRemoveReason(""); setRemoveOpen(true); }}>Remove</button>
+            ) : null}
+          </li>
         ))}
       </ul>
       <h2>Versions</h2>
@@ -92,23 +98,34 @@ export function VaultDossier({ user }: { user: AuthUser }) {
           await api.patch(`/api/v1/vault/documents/${id}`, {
             expectedVersion: data.version,
             addLinks: linkId ? [{ targetType: linkType, targetId: linkId }] : [],
-            removeLinks: removeReason && removeLinkId ? [{ targetType: activeLinks.find((link: any) => link.id === removeLinkId)?.targetType, targetId: activeLinks.find((link: any) => link.id === removeLinkId)?.targetId, reason: removeReason }] : [],
+            removeLinks: [],
           });
           await reload();
         }}
       >
         <label>Link type
-          <select value={linkType} onChange={(event) => setLinkType(event.target.value)}>
+          <select value={linkType} onChange={(event) => { setLinkType(event.target.value); setLinkId(""); }}>
             {["holding_entity", "asset", "space", "party", "agreement"].map((value) => <option key={value} value={value}>{labelFor(value)}</option>)}
           </select>
         </label>
         <RecordPicker label="Record" targetType={linkType} value={linkId} onChange={setLinkId} holdingEntityId={data.holdingEntityId} />
-        <label>Remove link
-          <select value={removeLinkId} onChange={(event) => setRemoveLinkId(event.target.value)}>
-            <option value="">None</option>
-            {activeLinks.map((link: any) => <option key={link.id} value={link.id}>{link.label ?? labelFor(link.targetType)}</option>)}
-          </select>
-        </label>
+      </ConfirmDrawer>
+      <ConfirmDrawer
+        title="Remove link"
+        open={removeOpen}
+        onClose={() => setRemoveOpen(false)}
+        summary="Remove this link from the document."
+        confirmLabel="Remove"
+        onConfirm={async () => {
+          if (!removeReason.trim()) throw new Error("A reason is required");
+          const link = activeLinks.find((item: any) => item.id === removeLinkId);
+          await api.patch(`/api/v1/vault/documents/${id}`, {
+            expectedVersion: data.version,
+            removeLinks: [{ targetType: link?.targetType, targetId: link?.targetId, reason: removeReason }],
+          });
+          await reload();
+        }}
+      >
         <label>Remove reason<input value={removeReason} onChange={(event) => setRemoveReason(event.target.value)} /></label>
       </ConfirmDrawer>
       <ConfirmDrawer

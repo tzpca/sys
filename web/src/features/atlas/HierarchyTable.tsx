@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { ActionsMenu } from "../../components/ActionsMenu";
-import { canMutate, formatArea, labelFor } from "../../format";
-import { STATUS_ICON, STATUS_LABEL } from "./atlasState";
+import { canMutate, formatArea, labelFor, occupancyIcon, occupancyLabel } from "../../format";
 
 export function HierarchyTable({
   items,
@@ -51,7 +50,7 @@ export function HierarchyTable({
 function occupancyText(space: any): string {
   const status = space.status === "retired" ? "retired" : space.occupancy ?? space.statusLabel ?? "vacant";
   const summary = space.tenantSummary ? ` · ${space.tenantSummary}` : "";
-  return `${STATUS_ICON[status] ?? "○"} ${STATUS_LABEL[status] ?? labelFor(status)}${summary}`;
+  return `${occupancyIcon(status)} ${occupancyLabel(status)}${summary}`;
 }
 
 function HierarchyGroup({
@@ -69,8 +68,8 @@ function HierarchyGroup({
         <td><Link to={`/assets/${group.asset.id}`}>{group.asset.name}</Link></td>
         <td>Property</td>
         <td>{group.asset.totalAreaSqFt != null ? formatArea(group.asset.totalAreaSqFt) : "Area not recorded"}</td>
-        <td>{group.asset.hasLocation ? "Located" : "Without a map location"}</td>
-        <td>—</td>
+        <td className="nowrap">{occupancyText({ occupancy: group.asset.occupancy, status: "active" })}</td>
+        <td>{(group.spaces.flatMap((space) => space.tenantSummary ? [space.tenantSummary] : [])[0]) ?? "—"}</td>
         <td><Link to={`/assets/atlas?select=asset:${group.asset.id}`}>View on map</Link></td>
         {mutate ? <td>—</td> : null}
       </tr>

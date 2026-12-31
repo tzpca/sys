@@ -42,13 +42,17 @@ function scoreMatch(query: string, ...fields: Array<string | null | undefined>):
 
 function rank(hits: SearchHit[]): SearchHit[] {
   return hits
-    .filter((hit) => hit.score > 0)
+    .map((hit) => ({ ...hit, score: hit.score > 0 ? hit.score : 1 }))
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       const kind = KIND_ORDER.indexOf(a.kind as (typeof KIND_ORDER)[number]) - KIND_ORDER.indexOf(b.kind as (typeof KIND_ORDER)[number]);
       if (kind !== 0) return kind;
       return a.label.localeCompare(b.label);
     });
+}
+
+function takeTop<T>(rows: T[], score: (row: T) => number, limit = 20): T[] {
+  return [...rows].sort((a, b) => score(b) - score(a)).slice(0, limit);
 }
 
 export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, includeRetired = false) {
@@ -78,7 +82,7 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
   const roleFilter = entityFilterSql(actor, "r.holding_entity_id");
   const parties = query
     ? await db.all<Record<string, unknown>>(
-        `SELECT DISTINCT p.id, p.display_name, p.email FROM parties p
+        `SELECT DISTINCT p.id, p.display_name, p.email, r.role FROM parties p
          LEFT JOIN party_roles r ON r.party_id = p.id AND ${roleFilter.sql}
          WHERE LOWER(p.display_name) LIKE ? OR LOWER(COALESCE(p.email, '')) LIKE ?
            OR LOWER(COALESCE(r.role, '')) LIKE ?
@@ -87,7 +91,7 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
       )
     : [];
   const visible = visibleEntityIds(actor);
-  const scopedParties = [];
+  const scopedParties: Array<Record<string, unknown>> = [];
   for (const party of parties) {
     if (visible === null) {
       scopedParties.push(party);
@@ -119,9 +123,13 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
   const workOrders = await searchWorkOrders(db, actor, query, like);
   const cois = await searchCois(db, actor, query, like);
 
+  const rankedAssets = takeTop(assets, (row) => scoreMatch(query, String(row.name), String(row.address ?? "")));
+  const rankedSpaces = takeTop(spaces, (row) => scoreMatch(query, String(row.code), String(row.name), String(row.space_type)));
+  const rankedParties = takeTop(scopedParties, (row) => scoreMatch(query, String(row.display_name), String(row.email ?? ""), String(row.role ?? "")));
+  const rankedAgreements = takeTop(agreements, (row) => scoreMatch(query, String(row.code), String(row.status)));
   const grouped = {
-    assets: assets.slice(0, 20).map((row) => ({ id: row.id, name: row.name, address: row.address, href: `/assets/${row.id}` })),
-    spaces: spaces.slice(0, 20).map((row) => ({
+    assets: rankedAssets.map((row) => ({ id: row.id, name: row.name, address: row.address, href: `/assets/${row.id}` })),
+    spaces: rankedSpaces.map((row) => ({
       id: row.id,
       code: row.code,
       name: row.name,
@@ -131,23 +139,23 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
       href: `/spaces/${row.id}`,
       mapHref: `/assets/atlas?select=space:${row.id}`,
     })),
-    parties: scopedParties.slice(0, 20).map((row) => ({
+    parties: rankedParties.map((row) => ({
       id: row.id,
       displayName: row.display_name,
       email: row.email,
       href: `/parties/${row.id}`,
     })),
-    agreements: agreements.slice(0, 20).map((row) => ({
+    agreements: rankedAgreements.map((row) => ({
       id: row.id,
       code: row.code,
       status: row.status,
       href: `/agreements/${row.id}`,
     })),
-    payments,
-    journalEntries,
-    documents,
-    workOrders,
-    cois,
+    payments: takeTop(payments, (row) => scoreMatch(query, String(row.reference ?? ""), String(row.label))),
+    journalEntries: takeTop(journalEntries, (row) => scoreMatch(query, String(row.entryNumber), String(row.reference ?? ""))),
+    documents: takeTop(documents, (row) => scoreMatch(query, String(row.title), String(row.reference ?? ""), String(row.category ?? ""), String(row.metadata ?? ""))),
+    workOrders: takeTop(workOrders, (row) => scoreMatch(query, String(row.number), String(row.title))),
+    cois: takeTop(cois, (row) => scoreMatch(query, String(row.policyNumber), String(row.insurer ?? ""))),
   };
 
   const results = rank([
@@ -182,7 +190,7 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
       label: String(row.displayName),
       retired: false,
       href: row.href,
-      score: scoreMatch(query, String(row.displayName), String(row.email ?? "")),
+      score: scoreMatch(query, String(row.displayName), String(row.email ?? ""), String((scopedParties.find((party) => party.id === row.id) as { role?: string } | undefined)?.role ?? "")),
     })),
     ...grouped.workOrders.map((row) => ({
       kind: "work_order",
@@ -198,7 +206,7 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
       label: String(row.title || "Untitled file"),
       retired: false,
       href: row.href,
-      score: scoreMatch(query, String(row.title), String(row.reference ?? "")),
+      score: scoreMatch(query, String(row.title), String(row.reference ?? ""), String(row.category ?? ""), String(row.metadata ?? "")),
     })),
     ...grouped.payments.map((row) => ({
       kind: "payment",
@@ -243,6 +251,12 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
   };
 }
 
+function formatCents(cents: number): string {
+  const negative = cents < 0;
+  const abs = Math.abs(Math.trunc(cents));
+  return `${negative ? "-" : ""}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+}
+
 function synonyms(action: string): string[] {
   if (action === "Split space") return ["split"];
   if (action === "Merge spaces") return ["merge"];
@@ -256,16 +270,18 @@ async function searchDocuments(db: DbAdapter, actor: AuthUser, query: string, li
   if (!query) return [];
   const filter = entityFilterSql(actor, "holding_entity_id");
   const rows = await db.all<Record<string, unknown>>(
-    `SELECT id, title, reference, category FROM vault_documents
+    `SELECT id, title, reference, category, metadata_json FROM vault_documents
      WHERE status = 'active' AND ${filter.sql}
-       AND (LOWER(title) LIKE ? OR LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(COALESCE(metadata_json, '')) LIKE ?)
-     ORDER BY title LIMIT 20`,
-    [...filter.params, like, like, like],
+       AND (LOWER(title) LIKE ? OR LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(COALESCE(category, '')) LIKE ? OR LOWER(COALESCE(metadata_json, '')) LIKE ?)
+     ORDER BY title`,
+    [...filter.params, like, like, like, like],
   );
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
     reference: row.reference,
+    category: row.category,
+    metadata: row.metadata_json,
     href: `/vault/documents/${row.id}`,
   }));
 }
@@ -276,7 +292,7 @@ async function searchWorkOrders(db: DbAdapter, actor: AuthUser, query: string, l
   const rows = await db.all<Record<string, unknown>>(
     `SELECT id, number, title FROM work_orders
      WHERE ${filter.sql} AND (LOWER(title) LIKE ? OR LOWER(number) LIKE ?)
-     ORDER BY created_at DESC LIMIT 20`,
+     ORDER BY created_at DESC`,
     [...filter.params, like, like],
   );
   return rows.map((row) => ({ id: row.id, number: row.number, title: row.title, href: `/operations/work-orders/${row.id}` }));
@@ -288,7 +304,7 @@ async function searchCois(db: DbAdapter, actor: AuthUser, query: string, like: s
   const rows = await db.all<Record<string, unknown>>(
     `SELECT id, policy_number, insurer FROM cois
      WHERE ${filter.sql} AND (LOWER(policy_number) LIKE ? OR LOWER(insurer) LIKE ?)
-     ORDER BY expiry_date LIMIT 20`,
+     ORDER BY expiry_date`,
     [...filter.params, like, like],
   );
   return rows.map((row) => ({ id: row.id, policyNumber: row.policy_number, insurer: row.insurer, href: `/operations/coi/${row.id}` }));
@@ -315,7 +331,7 @@ async function searchPayments(db: DbAdapter, actor: AuthUser, query: string, lik
   const rows = await db.all<Record<string, unknown>>(
     `SELECT id, reference, amount_cents, payment_date, currency FROM payments
      WHERE ${filter.sql} AND (LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(payment_date) LIKE ?)
-     ORDER BY payment_date DESC LIMIT 20`,
+     ORDER BY payment_date DESC`,
     [...filter.params, like, like],
   );
   return rows.map((row) => ({
@@ -326,7 +342,7 @@ async function searchPayments(db: DbAdapter, actor: AuthUser, query: string, lik
     currency: row.currency,
     label: row.reference
       ? String(row.reference)
-      : `Payment · ${row.payment_date} · ${row.currency} ${(Number(row.amount_cents) / 100).toFixed(2)}`,
+      : `Payment · ${row.payment_date} · ${row.currency} ${formatCents(Number(row.amount_cents))}`,
     href: `/ledger/payments/${row.id}`,
   }));
 }
@@ -337,7 +353,7 @@ async function searchEntries(db: DbAdapter, actor: AuthUser, query: string, like
   const rows = await db.all<Record<string, unknown>>(
     `SELECT id, entry_number, reference FROM journal_entries
      WHERE ${filter.sql} AND (LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(entry_number) LIKE ?)
-     ORDER BY posting_date DESC LIMIT 20`,
+     ORDER BY posting_date DESC`,
     [...filter.params, like, like],
   );
   return rows.map((row) => ({

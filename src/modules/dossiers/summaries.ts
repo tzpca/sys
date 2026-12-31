@@ -1,7 +1,7 @@
 import type { DbAdapter } from "../../db/adapter.js";
 import { parseJsonColumn } from "../../db/adapter.js";
 import { notFound } from "../../errors.js";
-import { assertEntityVisible } from "../../scope.js";
+import { assertEntityVisible, entityFilterSql } from "../../scope.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
 import { assetEntityId } from "../assets/service.js";
@@ -10,6 +10,9 @@ import { descendantIds } from "../atlas/lineage.js";
 import { assetAreaSqFt, displayOccupancy, rollupAreaSqFt } from "../atlas/rollups.js";
 import { agreementReceivable } from "../ledger/statements.js";
 import { hasLedgerCapability } from "../ledger/rbac.js";
+import { getParty } from "../parties/service.js";
+
+const TENANT_ROLES = new Set(["occupant", "co_tenant"]);
 
 function moneyBucket() {
   return { chargesCents: 0, collectionsCents: 0, outstandingCents: 0, expensesCents: 0, incomeCents: 0, noiCents: 0 };
@@ -23,8 +26,42 @@ async function agreementMoney(db: DbAdapter, agreementId: string, asOf: string) 
   }
 }
 
-async function expensesFor(db: DbAdapter, where: string, params: unknown[]) {
-  return db.all<Record<string, unknown>>(`SELECT * FROM expenses WHERE ${where}`, params);
+function coversAsOf(start: string, end: string | null, asOf: string): boolean {
+  return start <= asOf && (end == null || asOf <= end);
+}
+
+function isCurrentAgreement(agreement: Record<string, unknown>, asOf: string): boolean {
+  const status = String(agreement.status);
+  if (status === "terminated" || status === "ended") return false;
+  const end = (agreement.end_date as string | null) ?? null;
+  if (end && end < asOf) return false;
+  return status === "active" || status === "draft";
+}
+
+function isInForce(agreement: Record<string, unknown>, asOf: string): boolean {
+  return String(agreement.status) === "active" && coversAsOf(String(agreement.start_date), (agreement.end_date as string | null) ?? null, asOf);
+}
+
+function tenantFromParties(parties: Array<{ id?: string; display_name: string; role: string }>) {
+  return parties.find((party) => TENANT_ROLES.has(party.role)) ?? null;
+}
+
+function addMoney(
+  financials: Record<string, ReturnType<typeof moneyBucket>>,
+  currency: string,
+  rec: { chargedCents: number; paidCents: number; outstandingCents: number },
+) {
+  financials[currency] ??= moneyBucket();
+  financials[currency].chargesCents += rec.chargedCents;
+  financials[currency].collectionsCents += rec.paidCents;
+  financials[currency].outstandingCents += rec.outstandingCents;
+}
+
+function finishFinancials(financials: Record<string, ReturnType<typeof moneyBucket>>) {
+  for (const bucket of Object.values(financials)) {
+    bucket.incomeCents = bucket.chargesCents;
+    bucket.noiCents = bucket.incomeCents - bucket.expensesCents;
+  }
 }
 
 export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: string) {
@@ -39,13 +76,18 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
     "SELECT * FROM spaces WHERE asset_id = ? AND status != 'retired'",
     [assetId],
   );
-  const occupancy = { occupied: 0, vacant: 0, partial: 0 };
-  const tenants = new Map<string, { id: string; displayName: string }>();
-  for (const space of spaces) {
-    const display = await displayOccupancy(db, String(space.id), asOf);
-    if (display.occupancy === "vacant") occupancy.vacant += 1;
-    else occupancy.occupied += 1;
+  const roots = spaces.filter((space) => !space.parent_space_id);
+  const rootDisplays = [];
+  for (const root of roots) {
+    rootDisplays.push(await displayOccupancy(db, String(root.id), asOf));
   }
+  const occupancy =
+    rootDisplays.length === 0 || rootDisplays.every((item) => item.occupancy === "vacant")
+      ? "vacant"
+      : rootDisplays.every((item) => item.occupancy === "occupied" || item.occupancy === "notice")
+        ? "occupied"
+        : "partially_occupied";
+  const occupiedRoots = rootDisplays.filter((item) => item.occupancy !== "vacant").length;
   const agreements = await db.all<Record<string, unknown>>(
     `SELECT DISTINCT a.* FROM agreements a
      JOIN agreement_spaces x ON x.agreement_id = a.id
@@ -56,7 +98,8 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
   const current = [];
   const historical = [];
   const financials: Record<string, ReturnType<typeof moneyBucket>> = {};
-  let monthlyRent: Record<string, number> = {};
+  const monthlyRent: Record<string, number> = {};
+  const tenants = new Map<string, { id: string; displayName: string }>();
   const seen = new Set<string>();
   for (const agreement of agreements) {
     if (seen.has(String(agreement.id))) continue;
@@ -73,60 +116,52 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
       `SELECT s.id, s.code, s.name FROM agreement_spaces x JOIN spaces s ON s.id = x.space_id WHERE x.agreement_id = ?`,
       [agreement.id],
     );
+    const tenant = tenantFromParties(parties);
     const row = {
       id: agreement.id,
       code: agreement.code,
       status: agreement.status,
       startDate: agreement.start_date,
       endDate: agreement.end_date,
-      tenant: parties.find((party) => party.role === "occupant")?.display_name ?? parties[0]?.display_name ?? null,
+      tenant: tenant?.display_name ?? null,
       spaces: covered,
       rentCents: version ? Number(version.base_rent_cents) : null,
       currency: version ? String(version.currency) : String(asset.currency),
     };
-    const currentish = agreement.status === "active" || agreement.status === "draft" || String(agreement.start_date) > asOf;
-    if (currentish && agreement.status !== "terminated") current.push(row);
+    if (isCurrentAgreement(agreement, asOf)) current.push(row);
     else historical.push(row);
-    if (agreement.status === "active") {
-      for (const party of parties) tenants.set(party.id, { id: party.id, displayName: party.display_name });
-      const currency = row.currency;
-      monthlyRent[currency] = (monthlyRent[currency] ?? 0) + (row.rentCents ?? 0);
-      if (hasLedgerCapability(actor.role, "ledger_view")) {
-        const rec = await agreementMoney(db, String(agreement.id), asOf);
-        financials[currency] ??= moneyBucket();
-        financials[currency].chargesCents += rec.chargedCents;
-        financials[currency].collectionsCents += rec.paidCents;
-        financials[currency].outstandingCents += rec.outstandingCents;
+    if (isInForce(agreement, asOf)) {
+      for (const party of parties) {
+        if (TENANT_ROLES.has(party.role)) tenants.set(party.id, { id: party.id, displayName: party.display_name });
       }
+      monthlyRent[row.currency] = (monthlyRent[row.currency] ?? 0) + (row.rentCents ?? 0);
+    }
+    if (hasLedgerCapability(actor.role, "ledger_view")) {
+      addMoney(financials, row.currency, await agreementMoney(db, String(agreement.id), asOf));
     }
   }
   if (hasLedgerCapability(actor.role, "ledger_view")) {
-    const expenses = await expensesFor(db, "asset_id = ?", [assetId]);
+    const expenses = await db.all<Record<string, unknown>>("SELECT * FROM expenses WHERE asset_id = ?", [assetId]);
     for (const expense of expenses) {
       const currency = String(expense.currency ?? asset.currency);
       financials[currency] ??= moneyBucket();
       financials[currency].expensesCents += Number(expense.amount_cents);
     }
-    for (const bucket of Object.values(financials)) {
-      bucket.incomeCents = bucket.chargesCents;
-      bucket.noiCents = bucket.incomeCents - bucket.expensesCents;
-    }
+    finishFinancials(financials);
   }
-  const display = spaces[0] ? await displayOccupancy(db, String(spaces.find((space) => !space.parent_space_id)?.id ?? spaces[0].id), asOf) : null;
   return {
     holdingEntityId: entityId,
     holdingEntityName: entity?.legal_name ?? null,
     address: asset.address,
     totalAreaSqFt: await assetAreaSqFt(db, assetId, asOf),
-    occupancy: occupancy.occupied === 0 ? "vacant" : occupancy.vacant === 0 ? "occupied" : "partially_occupied",
-    occupancySummary: `${occupancy.occupied} of ${spaces.length} spaces occupied`,
+    occupancy,
+    occupancySummary: `${occupiedRoots} of ${roots.length} spaces occupied`,
     spaceCount: spaces.length,
     tenants: [...tenants.values()],
     monthlyRentByCurrency: monthlyRent,
     outstandingByCurrency: Object.fromEntries(Object.entries(financials).map(([currency, bucket]) => [currency, bucket.outstandingCents])),
     agreements: { current, historical },
     financials,
-    parentOccupancy: display,
   };
 }
 
@@ -172,44 +207,38 @@ export async function spaceSummary(db: DbAdapter, actor: AuthUser, spaceId: stri
       `SELECT p.display_name, ap.role FROM agreement_parties ap JOIN parties p ON p.id = ap.party_id WHERE ap.agreement_id = ?`,
       [agreement.id],
     );
+    const tenant = tenantFromParties(parties);
     const row = {
       id: agreement.id,
       code: agreement.code,
       status: agreement.status,
       startDate: agreement.start_date,
       endDate: agreement.end_date,
-      tenant: parties.find((party) => party.role === "occupant")?.display_name ?? parties[0]?.display_name ?? null,
+      tenant: tenant?.display_name ?? null,
       rentCents: version ? Number(version.base_rent_cents) : null,
-      currency: version ? String(version.currency) : asset?.currency ?? "CAD",
+      currency: version ? String(version.currency) : String(asset?.currency ?? ""),
       inSpace: String(agreement.covered_space_id) === spaceId ? null : `${coveredSpace?.code ?? ""} ${coveredSpace?.name ?? ""}`.trim(),
     };
-    if (agreement.status === "active" || agreement.status === "draft") current.push(row);
+    if (isCurrentAgreement(agreement, asOf)) current.push(row);
     else historical.push(row);
-    if (agreement.status === "active" && hasLedgerCapability(actor.role, "ledger_view")) {
-      const rec = await agreementMoney(db, String(agreement.id), asOf);
-      const currency = row.currency;
-      financials[currency] ??= moneyBucket();
-      financials[currency].chargesCents += rec.chargedCents;
-      financials[currency].collectionsCents += rec.paidCents;
-      financials[currency].outstandingCents += rec.outstandingCents;
+    if (hasLedgerCapability(actor.role, "ledger_view")) {
+      addMoney(financials, row.currency || String(asset?.currency ?? "CAD"), await agreementMoney(db, String(agreement.id), asOf));
     }
   }
   if (hasLedgerCapability(actor.role, "ledger_view")) {
     const expenses = await db.all<Record<string, unknown>>(
-      `SELECT * FROM expenses WHERE space_id IN (${placeholders}) OR asset_id = ?`,
-      [...relatedIds, space.asset_id],
+      `SELECT * FROM expenses WHERE space_id IN (${placeholders})`,
+      relatedIds,
     );
-    const counted = new Set<string>();
     for (const expense of expenses) {
-      if (counted.has(String(expense.id))) continue;
-      if (expense.space_id && !relatedIds.includes(String(expense.space_id))) continue;
-      counted.add(String(expense.id));
       const currency = String(expense.currency ?? asset?.currency ?? "CAD");
       financials[currency] ??= moneyBucket();
       financials[currency].expensesCents += Number(expense.amount_cents);
     }
+    finishFinancials(financials);
   }
   const occupancy = await displayOccupancy(db, spaceId, asOf);
+  const inForce = current.find((row) => row.status === "active" && coversAsOf(String(row.startDate), (row.endDate as string | null) ?? null, asOf));
   return {
     assetId: space.asset_id,
     assetName: asset?.name ?? null,
@@ -219,36 +248,31 @@ export async function spaceSummary(db: DbAdapter, actor: AuthUser, spaceId: stri
     occupancy: occupancy.occupancy,
     occupancySummary: occupancy.tenantSummary,
     tenants: occupancy.tenantNames,
-    currentAgreement: current[0] ?? null,
+    currentAgreement: inForce ?? current[0] ?? null,
     agreements: { current, historical },
     financials,
+    relatedSpaceIds: relatedIds,
     includesDescendants: descendants.length > 0,
   };
 }
 
 export async function partySummary(db: DbAdapter, actor: AuthUser, partyId: string) {
   requireCapability(actor.role, "view");
+  await getParty(db, actor, partyId);
   const party = await db.get<Record<string, unknown>>("SELECT * FROM parties WHERE id = ?", [partyId]);
   if (!party) throw notFound();
   const asOf = utcToday();
+  const agreementFilter = entityFilterSql(actor, "a.holding_entity_id");
   const agreements = await db.all<Record<string, unknown>>(
-    `SELECT a.*, ap.role FROM agreement_parties ap JOIN agreements a ON a.id = ap.agreement_id WHERE ap.party_id = ?`,
-    [partyId],
+    `SELECT a.*, ap.role FROM agreement_parties ap JOIN agreements a ON a.id = ap.agreement_id
+     WHERE ap.party_id = ? AND ${agreementFilter.sql}`,
+    [partyId, ...agreementFilter.params],
   );
-  const visible = [];
-  for (const agreement of agreements) {
-    try {
-      assertEntityVisible(actor, String(agreement.holding_entity_id));
-      visible.push(agreement);
-    } catch {
-      // scoped out
-    }
-  }
   const current = [];
   const historical = [];
   const spaces = [];
   const balances: Record<string, number> = {};
-  for (const agreement of visible) {
+  for (const agreement of agreements) {
     const version = await db.get<Record<string, unknown>>(
       "SELECT * FROM agreement_versions WHERE agreement_id = ? AND version_number = ?",
       [agreement.id, agreement.current_version_number],
@@ -268,9 +292,9 @@ export async function partySummary(db: DbAdapter, actor: AuthUser, partyId: stri
       rentCents: version ? Number(version.base_rent_cents) : null,
       currency: version ? String(version.currency) : "CAD",
     };
-    if (agreement.status === "active") {
+    if (isCurrentAgreement(agreement, asOf)) {
       current.push(row);
-      spaces.push(...covered);
+      if (isInForce(agreement, asOf)) spaces.push(...covered);
       if (hasLedgerCapability(actor.role, "ledger_view")) {
         const rec = await agreementMoney(db, String(agreement.id), asOf);
         balances[row.currency] = (balances[row.currency] ?? 0) + rec.outstandingCents;
@@ -279,13 +303,23 @@ export async function partySummary(db: DbAdapter, actor: AuthUser, partyId: stri
       historical.push(row);
     }
   }
-  const roles = await db.all<Record<string, unknown>>("SELECT * FROM party_roles WHERE party_id = ?", [partyId]);
+  const roleFilter = entityFilterSql(actor, "holding_entity_id");
+  const roles = await db.all<Record<string, unknown>>(
+    `SELECT * FROM party_roles WHERE party_id = ? AND (holding_entity_id IS NULL AND ? = 1 OR ${roleFilter.sql})`,
+    [partyId, roleFilter.sql === "1=1" ? 1 : 0, ...roleFilter.params],
+  );
+  const expenseFilter = entityFilterSql(actor, "holding_entity_id");
   const expenses = hasLedgerCapability(actor.role, "ledger_view")
-    ? await db.all<Record<string, unknown>>("SELECT * FROM expenses WHERE vendor_party_id = ?", [partyId])
+    ? await db.all<Record<string, unknown>>(
+        `SELECT * FROM expenses WHERE vendor_party_id = ? AND ${expenseFilter.sql}`,
+        [partyId, ...expenseFilter.params],
+      )
     : [];
+  const workFilter = entityFilterSql(actor, "holding_entity_id");
   const workOrders = await db.all<Record<string, unknown>>(
-    "SELECT id, number, title, status FROM work_orders WHERE vendor_party_id = ? AND status NOT IN ('completed', 'cancelled')",
-    [partyId],
+    `SELECT id, number, title, status FROM work_orders
+     WHERE vendor_party_id = ? AND status NOT IN ('completed', 'cancelled') AND ${workFilter.sql}`,
+    [partyId, ...workFilter.params],
   );
   return {
     kind: party.kind,

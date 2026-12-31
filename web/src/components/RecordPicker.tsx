@@ -25,6 +25,12 @@ export function RecordPicker({
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
+    setQuery("");
+    setItems([]);
+    setOpen(false);
+  }, [targetType]);
+
+  useEffect(() => {
     const handle = window.setTimeout(() => {
       void loadRecords(targetType, query, holdingEntityId).then(setItems).catch(() => setItems([]));
     }, 120);
@@ -120,5 +126,7 @@ async function loadRecords(targetType: string, query: string, holdingEntityId?: 
   const search = await api.get<{ results?: Array<{ id: string; label: string; kind: string }> }>(
     `/api/v1/search?q=${encodeURIComponent(query || labelFor(targetType))}`,
   );
-  return (search.results ?? []).map((item) => ({ id: item.id, label: item.label }));
+  return (search.results ?? [])
+    .filter((item) => item.kind === targetType || (targetType === "coi" && item.kind === "coi"))
+    .map((item) => ({ id: item.id, label: item.label }));
 }

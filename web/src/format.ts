@@ -18,16 +18,16 @@ export function parseMoneyToCents(input: string): { cents: number } | { error: s
   if (!raw) {
     return { error: "Enter an amount." };
   }
-  const match = raw.match(/^(?:([A-Za-z]{3})\s+)?(-)?(?:(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{0,2}))?)$/);
+  const match = raw.match(/^(-)?(?:([A-Za-z]{3})\s+)?(-)?(?:(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{0,2}))?)$/);
   if (!match) {
     if (/\.\d{3,}/.test(raw)) {
       return { error: "Use at most two decimal places." };
     }
     return { error: "Enter a valid currency amount." };
   }
-  const negative = Boolean(match[2]);
-  const whole = (match[3] ?? "0").replaceAll(",", "");
-  const fraction = (match[4] ?? "").padEnd(2, "0");
+  const negative = Boolean(match[1] || match[3]);
+  const whole = (match[4] ?? "0").replaceAll(",", "");
+  const fraction = (match[5] ?? "").padEnd(2, "0");
   if (!/^\d+$/.test(whole) || !/^\d{2}$/.test(fraction)) {
     return { error: "Enter a valid currency amount." };
   }
@@ -44,6 +44,14 @@ export function inputToCents(value: string): number {
     throw new Error(parsed.error);
   }
   return parsed.cents;
+}
+
+export function tryParseCents(value: string, fallback = 0): number {
+  if (!value.trim()) {
+    return fallback;
+  }
+  const parsed = parseMoneyToCents(value);
+  return "cents" in parsed ? parsed.cents : fallback;
 }
 
 export function centsToInput(cents: number | null | undefined): string {
