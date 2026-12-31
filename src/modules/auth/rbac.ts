@@ -57,7 +57,7 @@ export function canSeeAdminNav(role: Role): boolean {
 export function permittedActions(role: Role): string[] {
   const actions: string[] = [];
   if (hasCapability(role, "mutate_assets")) {
-    actions.push("New Asset", "New Space", "New Party");
+    actions.push("New Asset", "New Space", "New Party", "Split space", "Merge spaces");
   }
   if (hasCapability(role, "mutate_agreements")) {
     actions.push("New Agreement");

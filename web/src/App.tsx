@@ -7,6 +7,7 @@ import { AgreementDossier } from "./features/agreements/AgreementDossier";
 import { AgreementsPage } from "./features/agreements/AgreementsPage";
 import { AssetsPage } from "./features/assets/AssetsPage";
 import { AssetDossier, EntityDossier, SpaceDossier } from "./features/assets/DossierPages";
+import { AtlasPage } from "./features/atlas/AtlasPage";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { OverviewPage } from "./features/overview/OverviewPage";
 import { PartiesPage } from "./features/parties/PartiesPage";
@@ -154,6 +155,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<OverviewPage />} />
             <Route path="/assets" element={<AssetsPage user={user} />} />
+            <Route path="/assets/atlas" element={<AtlasPage user={user} />} />
             <Route path="/assets/:id" element={<KeyedAssetDossier user={user} />} />
             <Route path="/spaces/:id" element={<KeyedSpaceDossier user={user} />} />
             <Route path="/entities/:id" element={<KeyedEntityDossier user={user} />} />
@@ -186,6 +188,7 @@ export function App() {
           else if (action === "New Party") navigate("/parties?new=1");
           else if (action === "New Holding Entity") navigate("/admin?new=1");
           else if (action === "Log Payment" || action === "Post Charge" || action === "Record Expense") navigate("/ledger");
+          else if (action === "Split space" || action === "Merge spaces") navigate("/assets?view=hierarchy");
         }}
       />
     </div>

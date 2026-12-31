@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Project Sys API
   version: 2.0.0
-  description: Versioned REST API for Project Sys v2 Phase 2 ledger-first financials. Error codes include invalid_input, currency_mismatch, unbalanced_entry, period_closed, no_open_period, already_reversed, account_inactive, deposit_exceeded, allocation_exceeded, reconciliation_unbalanced, idempotency_key_required, and idempotency_key_reused.
+  description: Versioned REST API for Project Sys v2 Phase 3 Portfolio Atlas. Error codes include invalid_input, invalid_geometry, geometry_outside_parent, geometry_overlap_sibling, effective_date_backdated, effective_date_future, use_spatial_endpoint, area_not_conserved, child_assignment_required, merge_not_adjacent, occupancy_conflict, space_retired, space_not_effective, space_code_conflict, stale_version, unsupported_floorplan_type, floorplan_too_large, idempotency_key_required, and idempotency_key_reused.
 servers:
   - url: /api/v1
 paths:
@@ -281,6 +281,10 @@ paths:
       operationId: getSpaceTree
       parameters:
         - $ref: "#/components/parameters/Id"
+        - name: asOf
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: Recursive space tree
@@ -335,6 +339,317 @@ paths:
       responses:
         "200":
           description: Updated space
+  /atlas/config:
+    get:
+      operationId: getAtlasConfig
+      responses:
+        "200":
+          description: Tile layer configuration without secrets
+  /atlas:
+    get:
+      operationId: getAtlas
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: portfolioId
+          in: query
+          schema: { type: string }
+        - name: holdingEntityId
+          in: query
+          schema: { type: string }
+        - name: assetId
+          in: query
+          schema: { type: string }
+        - name: spaceType
+          in: query
+          schema: { type: string }
+        - name: occupancy
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: bbox
+          in: query
+          schema: { type: string }
+        - name: asOf
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Atlas FeatureCollection with unlocated assets and counts
+  /atlas/hierarchy:
+    get:
+      operationId: getAtlasHierarchy
+      parameters:
+        - name: asOf
+          in: query
+          schema: { type: string }
+        - name: holdingEntityId
+          in: query
+          schema: { type: string }
+        - name: assetId
+          in: query
+          schema: { type: string }
+        - name: spaceType
+          in: query
+          schema: { type: string }
+        - name: occupancy
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: portfolioId
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Portfolio-wide property and space hierarchy
+  /atlas/locate:
+    get:
+      operationId: locateAtlas
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema: { type: string, enum: [asset, space, party, agreement] }
+        - name: id
+          in: query
+          required: true
+          schema: { type: string }
+        - name: asOf
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Map targets for a record
+  /assets/{id}/spatial-history:
+    get:
+      operationId: getAssetSpatialHistory
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Asset spatial versions
+  /assets/{id}/location/preview:
+    post:
+      operationId: previewAssetLocation
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssetLocationRequest"
+      responses:
+        "200":
+          description: Location preview
+  /assets/{id}/location:
+    post:
+      operationId: saveAssetLocation
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssetLocationRequest"
+      responses:
+        "200":
+          description: Saved asset location version
+  /spaces/{id}/spatial-history:
+    get:
+      operationId: getSpaceSpatialHistory
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Space versions, lineage, and continuity
+  /spaces/{id}/financial-history:
+    get:
+      operationId: getSpaceFinancialHistory
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Deduplicated ledger records across lineage
+  /spaces/{id}/geometry/preview:
+    post:
+      operationId: previewSpaceGeometry
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceGeometryRequest"
+      responses:
+        "200":
+          description: Geometry preview
+  /spaces/{id}/geometry:
+    post:
+      operationId: saveSpaceGeometry
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceGeometryRequest"
+      responses:
+        "200":
+          description: Saved space geometry version
+  /spaces/{id}/split/preview:
+    post:
+      operationId: previewSpaceSplit
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitRequest"
+      responses:
+        "200":
+          description: Split preview
+  /spaces/{id}/split:
+    post:
+      operationId: commitSpaceSplit
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitRequest"
+      responses:
+        "200":
+          description: Split committed
+  /spaces/merge/preview:
+    post:
+      operationId: previewSpaceMerge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeRequest"
+      responses:
+        "200":
+          description: Merge preview
+  /spaces/merge:
+    post:
+      operationId: commitSpaceMerge
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeRequest"
+      responses:
+        "200":
+          description: Merge committed
+  /agreements/{id}/footprints:
+    get:
+      operationId: getAgreementFootprints
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Recorded agreement space footprints
+  /floorplans:
+    get:
+      operationId: listFloorplans
+      parameters:
+        - name: assetId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Floorplans for an asset
+    post:
+      operationId: createFloorplan
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FloorplanCreateRequest"
+      responses:
+        "200":
+          description: Created floorplan
+  /floorplans/{id}:
+    get:
+      operationId: getFloorplan
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Floorplan metadata and versions
+  /floorplans/{id}/versions:
+    post:
+      operationId: createFloorplanVersion
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FloorplanVersionRequest"
+      responses:
+        "200":
+          description: Replacement floorplan version
+  /floorplans/{id}/overlay:
+    post:
+      operationId: saveFloorplanOverlay
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FloorplanOverlayRequest"
+      responses:
+        "200":
+          description: Saved overlay alignment
+  /floorplans/{id}/versions/{versionId}/image:
+    get:
+      operationId: getFloorplanImage
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: versionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Floorplan image bytes
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
   /parties:
     get:
       operationId: listParties
@@ -1634,6 +1949,138 @@ components:
         reason:
           type: string
         status:
+          type: string
+    AssetLocationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        pin: {}
+        boundary: {}
+        expectedVersions:
+          type: object
+          additionalProperties:
+            type: integer
+        effectiveDate:
+          type: string
+        reason:
+          type: string
+    SpaceGeometryRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        geometry: {}
+        floorplanGeometry: {}
+        floorplanId:
+          type: string
+        areaSqFt:
+          type: integer
+        expectedVersions:
+          type: object
+          additionalProperties:
+            type: integer
+        effectiveDate:
+          type: string
+        reason:
+          type: string
+    SplitRequest:
+      type: object
+      additionalProperties: false
+      required: [successors]
+      properties:
+        successors:
+          type: array
+          items:
+            type: object
+        childAssignments:
+          type: array
+          items:
+            type: object
+        commonAreaRemainderSqFt:
+          type: integer
+        occupancyResolution:
+          type: string
+        expectedVersions:
+          type: object
+          additionalProperties:
+            type: integer
+        effectiveDate:
+          type: string
+        reason:
+          type: string
+    MergeRequest:
+      type: object
+      additionalProperties: false
+      required: [sourceSpaceIds, successor]
+      properties:
+        sourceSpaceIds:
+          type: array
+          items:
+            type: string
+        successor:
+          type: object
+        occupancyResolution:
+          type: string
+        expectedVersions:
+          type: object
+          additionalProperties:
+            type: integer
+        effectiveDate:
+          type: string
+        reason:
+          type: string
+    FloorplanCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [assetId, name, fileName, contentBase64]
+      properties:
+        assetId:
+          type: string
+        spaceId:
+          type: string
+        name:
+          type: string
+        fileName:
+          type: string
+        contentBase64:
+          type: string
+        overlayBounds: {}
+        rotationDeg:
+          type: integer
+        opacity:
+          type: number
+        expectedVersions:
+          type: object
+          additionalProperties:
+            type: integer
+    FloorplanVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [fileName, contentBase64]
+      properties:
+        fileName:
+          type: string
+        contentBase64:
+          type: string
+        expectedVersions:
+          type: object
+          additionalProperties:
+            type: integer
+    FloorplanOverlayRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        overlayBounds: {}
+        rotationDeg:
+          type: integer
+        opacity:
+          type: number
+        expectedVersions:
+          type: object
+          additionalProperties:
+            type: integer
+        effectiveDate:
+          type: string
+        reason:
           type: string
 security:
   - cookieAuth: []

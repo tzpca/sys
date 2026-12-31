@@ -40,6 +40,8 @@ export function resolveDbDriver(): DbDriver {
   return process.env.SYS_DB_DRIVER === "postgres" ? "postgres" : "sqlite";
 }
 
+export { loadAtlasConfig, publicAtlasConfig } from "./modules/atlas/config.js";
+
 export function loadConfig(): AppConfig {
   return {
     host: resolveBindHost(),

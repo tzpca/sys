@@ -35,6 +35,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
         { label: "Agreements", to: "/agreements" },
         { label: data.code },
       ]} />
+      <p><Link to={`/assets/atlas?select=agreement:${data.id}`}>View on map</Link></p>
       <DossierHeader title={data.code} status={data.status} kpis={[
         { label: "Current rent", value: formatMoney(version?.baseRentCents, version?.currency) },
         { label: "Deposit", value: formatMoney(version?.depositCents, version?.currency) },
@@ -65,9 +66,14 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
         </div>
       ) : null}
       {tab === "Covered Spaces" ? (
-        <ul>{data.spaces?.map((space: any) => (
-          <li key={space.id}><Link to={`/spaces/${space.id}`}>{space.code} {space.name}</Link> · <Link to={`/assets/${space.assetId}`}>{space.assetName}</Link></li>
-        ))}</ul>
+        <div className="stack">
+          <ul>{data.spaces?.map((space: any) => (
+            <li key={space.id}><Link to={`/spaces/${space.id}`}>{space.code} {space.name}</Link> · <Link to={`/assets/${space.assetId}`}>{space.assetName}</Link></li>
+          ))}</ul>
+          {data.footprints?.map((item: any) => (
+            <p key={item.spaceId}>Footprint v{item.versionNumber}{item.note ? ` — ${item.note}` : ""}</p>
+          ))}
+        </div>
       ) : null}
       {tab === "Parties" ? (
         <ul>{data.parties?.map((party: any) => (

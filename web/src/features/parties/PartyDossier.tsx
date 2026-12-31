@@ -26,6 +26,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Parties", to: "/parties" }, { label: data.displayName }]} />
+      <p><Link to={`/assets/atlas?select=party:${data.id}`}>View on map</Link></p>
       <DossierHeader title={data.displayName} status={data.kind} kpis={[
         { label: "Roles", value: String(data.roles?.length ?? 0) },
         { label: "Agreements", value: String(data.agreements?.length ?? 0) },

@@ -43,7 +43,23 @@ export async function getSpace(db: DbAdapter, actor: AuthUser, id: string) {
     "SELECT * FROM spaces WHERE parent_space_id = ? ORDER BY code",
     [id],
   );
-  return { ...mapSpace(row), holdingEntityId: entityId, children: children.map(mapSpace) };
+  const { currentSpaceVersion } = await import("../atlas/versions.js");
+  const { listPredecessors, listSuccessors } = await import("../atlas/lineage.js");
+  const version = await currentSpaceVersion(db, id);
+  const predecessors = await listPredecessors(db, id);
+  const successors = await listSuccessors(db, id);
+  return {
+    ...mapSpace(row),
+    holdingEntityId: entityId,
+    children: children.map(mapSpace),
+    spatialVersion: version?.versionNumber ?? 1,
+    predecessors: predecessors.map((item) => ({ id: item.id, code: item.code, name: item.name })),
+    successors: successors.map((item) => ({ id: item.id, code: item.code, name: item.name })),
+    retiredAt: row.status === "retired" ? row.effective_to : null,
+    mapLocation: Boolean(version?.geometry),
+    floorplanId: version?.floorplanId ?? null,
+    floorplanGeometry: version?.floorplanGeometry ?? null,
+  };
 }
 
 export async function createSpace(
@@ -68,6 +84,11 @@ export async function createSpace(
   const entityId = await assetEntityId(db, input.assetId);
   assertEntityVisible(actor, entityId);
   await assertParent(db, input.assetId, input.parentSpaceId ?? null);
+  const { parseOptionalGeometry } = await import("../atlas/geometry.js");
+  const geometry = parseOptionalGeometry(input.geometryGeoJson ?? null, "boundary");
+  if (input.floorplanOverlayJson) {
+    parseOptionalGeometry(input.floorplanOverlayJson, "floorplan");
+  }
   return db.transaction(async (tx) => {
     const id = newId();
     const now = nowIso();
@@ -87,12 +108,31 @@ export async function createSpace(
         input.isExclusive === false ? 0 : 1,
         input.effectiveFrom,
         input.effectiveTo ?? null,
-        stringifyJson(input.geometryGeoJson ?? null),
+        stringifyJson(geometry),
         stringifyJson(input.floorplanOverlayJson ?? null),
         now,
         now,
       ],
     );
+    const { insertInitialSpaceVersion } = await import("../atlas/versions.js");
+    const { assertChildContained, assertExclusiveSiblings } = await import("../atlas/checks.js");
+    await insertInitialSpaceVersion(tx, {
+      spaceId: id,
+      parentSpaceId: input.parentSpaceId ?? null,
+      areaSqFt: input.areaSqFt ?? null,
+      isExclusive: input.isExclusive !== false,
+      geometry,
+      actorUserId: actor.id,
+      effectiveFrom: input.effectiveFrom,
+    });
+    await assertChildContained(tx, id, geometry);
+    await assertExclusiveSiblings(tx, {
+      spaceId: id,
+      assetId: input.assetId,
+      parentSpaceId: input.parentSpaceId ?? null,
+      isExclusive: input.isExclusive !== false,
+      geometry,
+    });
     const created = mapSpace((await tx.get<Record<string, unknown>>("SELECT * FROM spaces WHERE id = ?", [id]))!);
     await writeAudit(tx, {
       actor,
@@ -128,6 +168,13 @@ export async function patchSpace(
   correlationId: string,
 ) {
   requireCapability(actor.role, "mutate_assets");
+  const blocked = ["geometryGeoJson", "floorplanOverlayJson", "areaSqFt", "status", "effectiveFrom", "effectiveTo"] as const;
+  for (const field of blocked) {
+    if (input[field] !== undefined) {
+      const { apiError } = await import("../../errors.js");
+      throw apiError(409, "use_spatial_endpoint", "Use the map boundary, split, or merge actions to change space layout.");
+    }
+  }
   const existing = await db.get<Record<string, unknown>>("SELECT * FROM spaces WHERE id = ?", [id]);
   if (!existing) {
     throw notFound("Space not found");
@@ -159,6 +206,24 @@ export async function patchSpace(
         id,
       ],
     );
+    if (input.parentSpaceId !== undefined && input.parentSpaceId !== existing.parent_space_id) {
+      const { appendSpaceVersion, currentSpaceVersion } = await import("../atlas/versions.js");
+      const { utcToday } = await import("../atlas/dates.js");
+      const current = await currentSpaceVersion(tx, id);
+      await appendSpaceVersion(tx, {
+        spaceId: id,
+        parentSpaceId: parentSpaceId,
+        areaSqFt: current?.areaSqFt ?? ((existing.area_sq_ft as number | null) ?? null),
+        isExclusive: current?.isExclusive ?? Number(existing.is_exclusive) === 1,
+        geometry: current?.geometry ?? null,
+        floorplanId: current?.floorplanId ?? null,
+        floorplanGeometry: current?.floorplanGeometry ?? null,
+        changeKind: "reparent",
+        actorUserId: actor.id,
+        reason: "Parent space updated",
+        effectiveFrom: utcToday(),
+      });
+    }
     const updated = mapSpace((await tx.get<Record<string, unknown>>("SELECT * FROM spaces WHERE id = ?", [id]))!);
     await writeAudit(tx, {
       actor,
@@ -175,15 +240,30 @@ export async function patchSpace(
   });
 }
 
-export async function spaceTree(db: DbAdapter, actor: AuthUser, assetId: string) {
+export async function spaceTree(db: DbAdapter, actor: AuthUser, assetId: string, asOf?: string) {
   requireCapability(actor.role, "view");
   const entityId = await assetEntityId(db, assetId);
   assertEntityVisible(actor, entityId);
-  const rows = await db.all<Record<string, unknown>>(
+  const { utcToday, inHalfOpen } = await import("../atlas/dates.js");
+  const { occupancyStatus } = await import("../atlas/occupancy-lineage.js");
+  const { currentAssetVersion, currentSpaceVersion } = await import("../atlas/versions.js");
+  const date = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : utcToday();
+  const rows = (await db.all<Record<string, unknown>>(
     "SELECT * FROM spaces WHERE asset_id = ? ORDER BY code",
     [assetId],
-  );
-  const nodes = rows.map((row) => ({ ...mapSpace(row), children: [] as ReturnType<typeof mapSpace>[] }));
+  )).filter((row) => inHalfOpen(String(row.effective_from), (row.effective_to as string | null) ?? null, date));
+  const nodes = [];
+  for (const row of rows) {
+    const version = await currentSpaceVersion(db, String(row.id));
+    nodes.push({
+      ...mapSpace(row),
+      status: row.status,
+      occupancy: await occupancyStatus(db, String(row.id), date),
+      hasLocation: Boolean(version?.geometry),
+      children: [] as Array<ReturnType<typeof mapSpace>>,
+    });
+  }
+  const assetVersion = await currentAssetVersion(db, assetId);
   const byId = new Map(nodes.map((node) => [String(node.id), node]));
   const roots: typeof nodes = [];
   for (const node of nodes) {
@@ -193,5 +273,5 @@ export async function spaceTree(db: DbAdapter, actor: AuthUser, assetId: string)
       roots.push(node);
     }
   }
-  return { assetId, items: roots };
+  return { assetId, asOf: date, hasLocation: Boolean(assetVersion?.pin || assetVersion?.boundary), items: roots };
 }

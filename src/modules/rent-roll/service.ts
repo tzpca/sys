@@ -4,7 +4,8 @@ import { pageResult, type PageQuery } from "../../http.js";
 import { entityFilterSql } from "../../scope.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
-import { spaceIsOccupied } from "../agreements/occupancy.js";
+import { occupancyStatus } from "../atlas/occupancy-lineage.js";
+import { inHalfOpen, utcToday } from "../atlas/dates.js";
 
 export interface RentRollFilters {
   entityId?: string;
@@ -24,7 +25,8 @@ export async function deriveRentRoll(
 ) {
   requireCapability(actor.role, "view");
   const filter = entityFilterSql(actor, "a.holding_entity_id");
-  const clauses = [filter.sql, "s.status = 'active'"];
+  const asOfLayout = filters.asOf && /^\d{4}-\d{2}-\d{2}$/.test(filters.asOf) ? filters.asOf : utcToday();
+  const clauses = [filter.sql];
   const params: Array<string | number> = [...filter.params];
   if (filters.entityId) {
     clauses.push("a.holding_entity_id = ?");
@@ -53,8 +55,11 @@ export async function deriveRentRoll(
   );
   const rows = [];
   for (const space of spaces) {
-    const occupied = await spaceIsOccupied(db, String(space.id));
-    const occupancy = occupied ? "occupied" : "vacant";
+    if (!inHalfOpen(String(space.effective_from), (space.effective_to as string | null) ?? null, asOfLayout)) {
+      continue;
+    }
+    const status = await occupancyStatus(db, String(space.id), asOfLayout);
+    const occupancy = status === "vacant" ? "vacant" : "occupied";
     if (filters.occupancy && filters.occupancy !== "all" && filters.occupancy !== occupancy) {
       continue;
     }
@@ -143,14 +148,16 @@ async function rentRollMoney(db: DbAdapter, agreementId: string | null, asOf?: s
 export async function deriveOverview(db: DbAdapter, actor: AuthUser) {
   requireCapability(actor.role, "view");
   const spaceFilter = entityFilterSql(actor, "a.holding_entity_id");
-  const spaces = await db.all<{ id: string }>(
-    `SELECT s.id FROM spaces s JOIN assets a ON a.id = s.asset_id
-     WHERE s.status = 'active' AND ${spaceFilter.sql}`,
+  const today = utcToday();
+  const spaceRows = await db.all<{ id: string; effective_from: string; effective_to: string | null }>(
+    `SELECT s.id, s.effective_from, s.effective_to FROM spaces s JOIN assets a ON a.id = s.asset_id
+     WHERE ${spaceFilter.sql}`,
     spaceFilter.params,
   );
+  const spaces = spaceRows.filter((space) => inHalfOpen(space.effective_from, space.effective_to, today));
   let occupied = 0;
   for (const space of spaces) {
-    if (await spaceIsOccupied(db, space.id)) {
+    if ((await occupancyStatus(db, space.id, today)) !== "vacant") {
       occupied += 1;
     }
   }
@@ -170,7 +177,6 @@ export async function deriveOverview(db: DbAdapter, actor: AuthUser) {
   const horizon = new Date();
   horizon.setDate(horizon.getDate() + 90);
   const horizonIso = horizon.toISOString().slice(0, 10);
-  const today = new Date().toISOString().slice(0, 10);
   const upcoming = await db.all<Record<string, unknown>>(
     `SELECT ag.id, ag.code, ag.end_date, ag.holding_entity_id, v.escalation_type, v.change_type
      FROM agreements ag

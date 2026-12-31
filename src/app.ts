@@ -14,6 +14,7 @@ import { registerAuditRoutes } from "./modules/audit/routes.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { userFromSession } from "./modules/auth/service.js";
 import { SESSION_COOKIE } from "./modules/auth/types.js";
+import { registerAtlasRoutes } from "./modules/atlas/routes.js";
 import { registerLedgerRoutes } from "./modules/ledger/routes.js";
 import { registerPartyRoutes } from "./modules/parties/routes.js";
 import { assertCanAccessData } from "./scope.js";
@@ -31,7 +32,7 @@ function loadOpenApi(): unknown {
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 8 * 1024 * 1024 });
   await app.register(cookie);
 
   app.decorateRequest("correlationId", "");
@@ -68,7 +69,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ApiError) {
-      return reply.code(error.statusCode).send(errorBody(error.code, error.message));
+      return reply.code(error.statusCode).send(errorBody(error.code, error.message, error.details));
     }
     const err = error as { statusCode?: number; message?: string; code?: string };
     const status = typeof err.statusCode === "number" ? err.statusCode : 500;
@@ -91,6 +92,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await registerPartyRoutes(app, options.db);
   await registerAgreementRoutes(app, options.db);
   await registerLedgerRoutes(app, options.db);
+  await registerAtlasRoutes(app, options.db);
   await registerAuditRoutes(app, options.db);
 
   const webRoot = webDistDir();

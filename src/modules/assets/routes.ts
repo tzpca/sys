@@ -50,7 +50,8 @@ export async function registerAssetRoutes(app: FastifyInstance, db: DbAdapter): 
 
   app.get("/api/v1/assets/:id/space-tree", async (request) => {
     const { id } = request.params as { id: string };
-    return spaceTree(db, actor(request), id);
+    const query = request.query as Record<string, unknown>;
+    return spaceTree(db, actor(request), id, typeof query.asOf === "string" ? query.asOf : undefined);
   });
 
   app.get("/api/v1/spaces", async (request) => {

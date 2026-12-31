@@ -25,8 +25,24 @@ const TEMPLATES: Array<[RegExp, string]> = [
   [/^\/admin\/users\/[^/]+$/, "/admin/users/{id}"],
   [/^\/entities\/[^/]+$/, "/entities/{id}"],
   [/^\/assets\/[^/]+\/space-tree$/, "/assets/{id}/space-tree"],
+  [/^\/assets\/[^/]+\/spatial-history$/, "/assets/{id}/spatial-history"],
+  [/^\/assets\/[^/]+\/location\/preview$/, "/assets/{id}/location/preview"],
+  [/^\/assets\/[^/]+\/location$/, "/assets/{id}/location"],
   [/^\/assets\/[^/]+$/, "/assets/{id}"],
+  [/^\/spaces\/merge\/preview$/, "/spaces/merge/preview"],
+  [/^\/spaces\/merge$/, "/spaces/merge"],
+  [/^\/spaces\/[^/]+\/spatial-history$/, "/spaces/{id}/spatial-history"],
+  [/^\/spaces\/[^/]+\/financial-history$/, "/spaces/{id}/financial-history"],
+  [/^\/spaces\/[^/]+\/geometry\/preview$/, "/spaces/{id}/geometry/preview"],
+  [/^\/spaces\/[^/]+\/geometry$/, "/spaces/{id}/geometry"],
+  [/^\/spaces\/[^/]+\/split\/preview$/, "/spaces/{id}/split/preview"],
+  [/^\/spaces\/[^/]+\/split$/, "/spaces/{id}/split"],
   [/^\/spaces\/[^/]+$/, "/spaces/{id}"],
+  [/^\/agreements\/[^/]+\/footprints$/, "/agreements/{id}/footprints"],
+  [/^\/floorplans\/[^/]+\/versions\/[^/]+\/image$/, "/floorplans/{id}/versions/{versionId}/image"],
+  [/^\/floorplans\/[^/]+\/versions$/, "/floorplans/{id}/versions"],
+  [/^\/floorplans\/[^/]+\/overlay$/, "/floorplans/{id}/overlay"],
+  [/^\/floorplans\/[^/]+$/, "/floorplans/{id}"],
   [/^\/parties\/duplicates$/, "/parties/duplicates"],
   [/^\/parties\/[^/]+$/, "/parties/{id}"],
   [/^\/agreements\/[^/]+\/activate$/, "/agreements/{id}/activate"],
@@ -82,7 +98,13 @@ function pathParams(url: string): Record<string, string> {
   if (parts[0] === "admin" && parts[1] === "users" && parts[2]) {
     return { id: parts[2] };
   }
-  if (["entities", "assets", "spaces", "parties", "agreements"].includes(parts[0]) && parts[1] && parts[1] !== "duplicates") {
+  if (parts[0] === "floorplans" && parts[1] && parts[3]) {
+    return { id: parts[1], versionId: parts[3] };
+  }
+  if (parts[0] === "floorplans" && parts[1]) {
+    return { id: parts[1] };
+  }
+  if (["entities", "assets", "spaces", "parties", "agreements"].includes(parts[0]) && parts[1] && parts[1] !== "duplicates" && parts[1] !== "merge") {
     return { id: parts[1] };
   }
   if (parts[0] === "ledger") {
@@ -142,8 +164,21 @@ export const api = {
   post: <T>(path: `/api/v1${string}`, body?: unknown) => request<T>("POST", path, body),
   postFinancial: <T>(path: `/api/v1${string}`, body?: unknown) =>
     request<T>("POST", path, body, idempotencyHeaders()),
+  postAtlas: <T>(path: `/api/v1${string}`, body?: unknown) =>
+    request<T>("POST", path, body, idempotencyHeaders()),
   patch: <T>(path: `/api/v1${string}`, body?: unknown) => request<T>("PATCH", path, body),
   put: <T>(path: `/api/v1${string}`, body?: unknown) => request<T>("PUT", path, body),
+  getBlob: async (path: `/api/v1${string}`) => {
+    const { path: schemaPath } = toSchemaPath(path);
+    const result = await apiClient.GET(schemaPath as never, {
+      params: { path: pathParams(path), query: {} },
+      parseAs: "blob",
+    } as never);
+    if (!result.response.ok) {
+      throw new ApiError(result.response.status, "error", "Unable to load image");
+    }
+    return result.data as unknown as Blob;
+  },
 };
 
 export interface AuthUser {

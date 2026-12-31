@@ -34,6 +34,16 @@ first administrator on the First-Admin Setup screen, or run
 | `SYS_DB_DRIVER` | `sqlite` | `sqlite` or `postgres` |
 | `SYS_PG_URL` | unset | PostgreSQL connection string when `SYS_DB_DRIVER=postgres` |
 | `SYS_COOKIE_SECURE` | unset | Set to `1` to mark the session cookie `Secure` |
+| `SYS_ATLAS_STREET_TILE_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Street tile URL template (`{z}`, `{x}`, `{y}`) |
+| `SYS_ATLAS_STREET_ATTRIBUTION` | `© OpenStreetMap contributors` | Street attribution |
+| `SYS_ATLAS_STREET_MAX_ZOOM` | `19` | Street max zoom |
+| `SYS_ATLAS_SATELLITE_TILE_URL` | Esri World Imagery template | Satellite tile URL template |
+| `SYS_ATLAS_SATELLITE_ATTRIBUTION` | Esri attribution | Satellite attribution |
+| `SYS_ATLAS_SATELLITE_MAX_ZOOM` | `19` | Satellite max zoom |
+| `SYS_ATLAS_SATELLITE_ENABLED` | `1` | `0` disables Satellite |
+| `SYS_ATLAS_TILE_TIMEOUT_MS` | `8000` | Time before unloaded tiles count as failed |
+
+Tile templates must start with `https://` or `/`. Browser tile requests send only z/x/y. Deployments that must not contact third parties can point these variables at a self-hosted tile server.
 
 Load synthetic demo data:
 
