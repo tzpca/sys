@@ -43,13 +43,23 @@ Actions CI for this repository.
 | `tests/e2e/ac16-deposit-settlement.spec.ts` | E2E | Through the SPA: receive a held security deposit, run Move-Out and Deposit Settlement with deduction, application, and refund, and block a settlement that exceeds the held amount without partial posting | `@Test` |
 | `tests/e2e/ac17-bank-reconciliation-periods.spec.ts` | E2E | Through the SPA: preview and commit a synthetic bank CSV, confirm a suggested match, make a manual match, create a missing ledger entry, block reconciliation while unbalanced, complete it at zero difference, then close and reopen a period as Owner / Admin with a reason | `@Test` |
 | `tests/e2e/ac18-reports-search-rbac.spec.ts` | E2E | Extended Rent Roll, aging buckets, P&L, NOI, cash flow, trial balance, and Overview figures drill to journal entries; `Cmd/Ctrl+K` finds a payment by cheque number; viewer UI hides financial actions; 1280×800 and 390×844 show no runtime errors or horizontal overflow | `@Test` |
+| `tests/e2e/atlas-helpers.ts` | E2E | Shared Playwright helpers for deterministic Atlas tile fixtures, edit-mode drawing, and synthetic spatial records | `@Test` |
+| `tests/e2e/ac13-atlas-browse.spec.ts` | E2E | Signed-in Atlas browse opens Street tiles by default, switches to Satellite and back, filters by Holding Entity, space type, and occupancy, shows the occupancy legend with text, and keeps drawing tools out of browse mode | `@Test` |
+| `tests/e2e/ac14-atlas-fallback.spec.ts` | E2E | Blocked tile requests show the failure banner and Retry, the fallback canvas with saved boundaries, and Dossier links in the list; Retry after tiles are restored loads the map | `@Test` |
+| `tests/e2e/ac15-atlas-edit.spec.ts` | E2E | A Manager sets an unlocated Asset location, draws and reshapes a boundary, uses undo/redo, discards one draft, and saves another through review before returning to browse mode | `@Test` |
+| `tests/e2e/ac16-split-merge.spec.ts` | E2E | Owner/Admin splits a Space from Map edit mode and merges the successors from a Space Dossier, with review and Cancel, historical Agreement footprints, and predecessor/successor links | `@Test` |
+| `tests/e2e/ac17-atlas-navigation.spec.ts` | E2E | Map, Dossier, Tenant, Agreement, and hierarchy navigation works both ways; unlocated View on map, browser Back, and shared URL reload restore selection, filters, and as-of date | `@Test` |
+| `tests/e2e/ac18-atlas-rbac.spec.ts` | E2E | Accountant/Bookkeeper and Viewer can view Atlas, hierarchy, and Dossiers but see no edit, split, or merge actions, including `Cmd/Ctrl+K`; direct write API calls return 403 | `@Test` |
+| `tests/e2e/ac19-floorplans.spec.ts` | E2E | Editors attach, position, and assign floorplans; Viewers can toggle visibility; unsupported, oversized, and over-dimension files are rejected; image responses carry nosniff, restrictive CSP, and private no-store; prior versions stay readable | `@Test` |
+| `tests/e2e/ac20-atlas-layout.spec.ts` | E2E | Atlas, edit mode, and Split/Merge flows show no runtime errors or horizontal overflow at 1280×800 and 390×844 in light and dark themes; hierarchy keyboard navigation and the mobile Map \| List switch work | `@Test` |
+| `tests/e2e/ac22-atlas-api.spec.ts` | E2E | Black-box Atlas config, listing, hierarchy, locate, spatial history, agreement footprints, floorplan image headers, unauthenticated 401s, missing Idempotency-Key, and SVG rejection | `@Test` |
 
 `npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for Phase 1 AC-10 through AC-14, Phase 2 AC-14 through AC-18, and Phase 3 AC-13 through AC-22 is owned by `@Test`.
 
 ## Manual-only or intentionally not automated
 
 - AC-20 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check of Phase 2 screens in Safari/Firefox and on physical mobile devices.
-- Phase 3 AC-21 (`manual-only: requires live external tile services`): live Street and Satellite tiles in a real browser with the default configuration.
+- Phase 3 AC-21 (`manual-only: requires live external tile services`): checked on 2026-12-31 in headless Chromium against the default configuration. Live OpenStreetMap Street tiles returned recognizable 256×256 street maps, and live Esri World Imagery Satellite tiles returned recognizable aerial imagery. Mocked tiles in CI do not replace this check.
 
 ## How to run
 
