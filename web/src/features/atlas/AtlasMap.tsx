@@ -28,6 +28,7 @@ export function AtlasMap({
   editMode,
   tool,
   draftPoints,
+  floorplanOverlay,
   onSelect,
   onMapClick,
   onDraftChange,
@@ -42,6 +43,15 @@ export function AtlasMap({
   editMode: boolean;
   tool: string;
   draftPoints: LatLng[];
+  floorplanOverlay?: {
+    url: string;
+    south: number;
+    west: number;
+    north: number;
+    east: number;
+    rotationDeg: number;
+    opacity: number;
+  } | null;
   onSelect: (id: string) => void;
   onMapClick: (lat: number, lng: number) => void;
   onDraftChange: (points: LatLng[]) => void;
@@ -159,6 +169,21 @@ export function AtlasMap({
       }
     }
     draftLayer.addTo(map);
+    let overlay: L.ImageOverlay | null = null;
+    if (floorplanOverlay) {
+      overlay = L.imageOverlay(
+        floorplanOverlay.url,
+        [[floorplanOverlay.south, floorplanOverlay.west], [floorplanOverlay.north, floorplanOverlay.east]],
+        { opacity: floorplanOverlay.opacity, interactive: false },
+      );
+      overlay.addTo(map);
+      overlay.on("load", () => {
+        const image = overlay?.getElement();
+        if (!image) return;
+        image.style.transformOrigin = "center center";
+        image.style.transform = `${image.style.transform} rotate(${floorplanOverlay.rotationDeg}deg)`;
+      });
+    }
     const click = (event: L.LeafletMouseEvent) => {
       if (!editMode) return;
       const snapped = snapPoint(event.latlng, [...featureVertices(features), ...draftPoints], map);
@@ -175,10 +200,11 @@ export function AtlasMap({
     return () => {
       map.removeLayer(group);
       map.removeLayer(draftLayer);
+      if (overlay) map.removeLayer(overlay);
       map.off("click", click);
       map.off("dblclick", dbl);
     };
-  }, [features, selected, highlights, editMode, tool, draftPoints, onSelect, onMapClick, onDraftChange]);
+  }, [features, selected, highlights, editMode, tool, draftPoints, floorplanOverlay, onSelect, onMapClick, onDraftChange]);
 
   useEffect(() => {
     fitted.current = false;

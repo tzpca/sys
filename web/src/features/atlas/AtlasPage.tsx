@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, type AuthUser } from "../../api/client";
+import { api, type AuthUser, type Page } from "../../api/client";
 import { ActionsMenu } from "../../components/ActionsMenu";
 import { canMutate, formatMoney } from "../../format";
+import {
+  emptyDraftHistory,
+  holdingEntityFilterId,
+  pushDraft,
+  redoDraft,
+  reshapeDraftDecision,
+  resolveAtlasSelection,
+  undoDraft,
+  type DraftHistory,
+} from "../../../../src/modules/atlas/atlas-ui";
 import { AtlasMap, draftPolygon, type AtlasConfig } from "./AtlasMap";
-import { polygonVertices, reshapeGuard, type LatLng } from "./atlasDraw";
+import { polygonVertices, type LatLng } from "./atlasDraw";
 import { STATUS_ICON, STATUS_LABEL, utcToday } from "./atlasState";
 import { EditMode } from "./EditMode";
 import { FallbackCanvas } from "./FallbackCanvas";
@@ -20,6 +30,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   const [config, setConfig] = useState<AtlasConfig | null>(null);
   const [atlas, setAtlas] = useState<any>(null);
   const [hierarchy, setHierarchy] = useState<any>(null);
+  const [entities, setEntities] = useState<Array<{ id: string; legalName: string }>>([]);
   const [failed, setFailed] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
   const [editMode, setEditMode] = useState(false);
@@ -33,13 +44,24 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   const [splitSpace, setSplitSpace] = useState<any>(null);
   const [mergeSpace, setMergeSpace] = useState<any>(null);
   const [preview, setPreview] = useState<any>(null);
-  const [draftPoints, setDraftPoints] = useState<LatLng[]>([]);
-  const [draftHistory, setDraftHistory] = useState<LatLng[][]>([]);
+  const [unlocatedMessage, setUnlocatedMessage] = useState<string | null>(null);
+  const [draftHistory, setDraftHistory] = useState<DraftHistory<LatLng[]>>(emptyDraftHistory([]));
   const [highlights, setHighlights] = useState<string[]>([]);
   const [beforeSummary, setBeforeSummary] = useState("No saved location");
+  const [floorplanOverlay, setFloorplanOverlay] = useState<{
+    url: string;
+    south: number;
+    west: number;
+    north: number;
+    east: number;
+    rotationDeg: number;
+    opacity: number;
+  } | null>(null);
   const layer = (params.get("layer") === "satellite" ? "satellite" : "street") as "street" | "satellite";
   const selected = params.get("select");
   const asOf = params.get("asOf") ?? utcToday();
+  const holdingEntityId = holdingEntityFilterId(params.get("holdingEntityId")) ?? "";
+  const draftPoints = draftHistory.present;
 
   const query = useMemo(() => {
     const next = new URLSearchParams();
@@ -58,6 +80,12 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   }
 
   useEffect(() => { reload().catch(() => undefined); }, [query]);
+
+  useEffect(() => {
+    api.get<Page<{ id: string; legalName: string }>>("/api/v1/entities?limit=200")
+      .then((page) => setEntities(page.items))
+      .catch(() => setEntities([]));
+  }, []);
 
   useEffect(() => {
     if (!editMode) return;
@@ -80,6 +108,12 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   const selectedAssetId = selectedFeature?.properties?.kind === "asset"
     ? selectedFeature.properties.id
     : selectedFeature?.properties?.assetId ?? params.get("assetId");
+  const selection = resolveAtlasSelection({
+    select: selected,
+    features,
+    unlocated: atlas?.unlocated ?? [],
+    hierarchy: hierarchy?.items ?? [],
+  });
 
   useEffect(() => {
     if (!selected) return;
@@ -94,29 +128,37 @@ export function AtlasPage({ user }: { user: AuthUser }) {
     }
   }, [selected]);
 
-  const reshapeStatus = reshapeGuard(selectedFeature?.geometry);
+  const reshapeStatus = reshapeDraftDecision(selectedFeature?.geometry, draftPoints);
 
   useEffect(() => {
     if (!editMode || tool !== "reshape") return;
+    if (reshapeStatus.preserveDraft) return;
     if (!reshapeStatus.allowed) {
-      setDraftPoints([]);
+      setDraftHistory(emptyDraftHistory([]));
       return;
     }
     const verts = polygonVertices(selectedFeature?.geometry);
-    if (verts.length > 0) setDraftPoints(verts);
-  }, [editMode, tool, selected, selectedFeature, reshapeStatus.allowed]);
+    if (verts.length > 0) setDraftHistory(emptyDraftHistory(verts));
+  }, [editMode, tool, selected, selectedFeature?.geometry, reshapeStatus.allowed, reshapeStatus.preserveDraft]);
 
   useEffect(() => {
-    if (!selectedFeature) {
+    if (!selected) {
+      setPreview(null);
+      setUnlocatedMessage(null);
+      return;
+    }
+    if (!atlas && !hierarchy) return;
+    setUnlocatedMessage(selection.unlocatedMessage);
+    if (!selection.openPreview || !selection.preview) {
       setPreview(null);
       return;
     }
-    const props = selectedFeature.properties;
+    const props = selection.preview;
     setPreview(props);
     if (props.kind === "space" && props.id) {
       api.get(`/api/v1/spaces/${props.id}`).then((space: any) => setPreview({ ...props, ...space })).catch(() => undefined);
     }
-  }, [selected]);
+  }, [selected, atlas, hierarchy, selection.openPreview, selection.unlocatedMessage, selection.preview?.id, selection.preview?.kind]);
 
   async function saveLocation() {
     if (tool === "reshape" && !reshapeStatus.allowed) {
@@ -149,7 +191,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       });
     }
     setEditMode(false);
-    setDraftPoints([]);
+    setDraftHistory(emptyDraftHistory([]));
     await reload();
   }
 
@@ -188,13 +230,11 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           setLat={setLat}
           setLng={setLng}
           dirty={Boolean((lat && lng) || draftPoints.length > 0 || tool === "split" || tool === "merge")}
-          reshapeBlockedReason={tool === "reshape" ? reshapeStatus.reason : null}
+          reshapeBlockedReason={reshapeStatus.reason}
           summary={`Before: ${beforeSummary}. After: ${draftPoints.length >= 3 ? `${draftPoints.length} boundary vertices` : `pin ${lat}, ${lng}`}.`}
           onUndo={() => {
-            const prev = draftHistory.at(-1);
-            if (prev) {
-              setDraftHistory(draftHistory.slice(0, -1));
-              setDraftPoints(prev);
+            if (draftHistory.past.length > 0) {
+              setDraftHistory(undoDraft(draftHistory));
               return;
             }
             const prevPin = history.at(-1);
@@ -205,6 +245,10 @@ export function AtlasPage({ user }: { user: AuthUser }) {
             setLng(prevPin.lng);
           }}
           onRedo={() => {
+            if (draftHistory.future.length > 0) {
+              setDraftHistory(redoDraft(draftHistory));
+              return;
+            }
             const next = future[0];
             if (!next) return;
             setHistory([...history, { lat, lng }]);
@@ -216,7 +260,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           onDiscard={() => {
             if (!lat && !lng && draftPoints.length === 0) { setEditMode(false); return; }
             if (window.confirm("Discard unsaved map changes?")) {
-              setLat(""); setLng(""); setDraftPoints([]); setEditMode(false);
+              setLat(""); setLng(""); setDraftHistory(emptyDraftHistory([])); setEditMode(false);
             }
           }}
         />
@@ -234,7 +278,17 @@ export function AtlasPage({ user }: { user: AuthUser }) {
         </button>
       </div>
       <div className="row atlas-filters">
-        <label>Holding Entity<input value={params.get("holdingEntityId") ?? ""} onChange={(e) => update({ holdingEntityId: e.target.value || null })} /></label>
+        <label>Holding Entity
+          <select
+            value={holdingEntityId}
+            onChange={(e) => update({ holdingEntityId: holdingEntityFilterId(e.target.value) })}
+          >
+            <option value="">All holding entities</option>
+            {entities.map((entity) => (
+              <option key={entity.id} value={entity.id}>{entity.legalName}</option>
+            ))}
+          </select>
+        </label>
         <label>Space type<input value={params.get("spaceType") ?? ""} onChange={(e) => update({ spaceType: e.target.value || null })} /></label>
         <label>Occupancy
           <select value={params.get("occupancy") ?? ""} onChange={(e) => update({ occupancy: e.target.value || null })}>
@@ -253,6 +307,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           <span key={key}>{STATUS_ICON[key]} {label}</span>
         ))}
       </p>
+      {unlocatedMessage ? <p role="status">{unlocatedMessage}</p> : null}
       {failed ? (
         <p role="status">
           Map tiles could not be loaded. Showing saved boundaries and the property list.
@@ -274,15 +329,16 @@ export function AtlasPage({ user }: { user: AuthUser }) {
               tool={tool}
               draftPoints={draftPoints}
               retryToken={retryToken}
+              floorplanOverlay={floorplan ? floorplanOverlay : null}
               onSelect={(id) => { setHighlights([]); update({ select: id }); }}
               onMapClick={(nextLat, nextLng) => {
                 setHistory([...history, { lat, lng }]);
+                setFuture([]);
                 setLat(String(nextLat));
                 setLng(String(nextLng));
               }}
               onDraftChange={(points) => {
-                setDraftHistory([...draftHistory, draftPoints]);
-                setDraftPoints(points);
+                setDraftHistory((current) => pushDraft(current, points));
               }}
               onTilesFailed={onTilesFailed}
             />
@@ -307,14 +363,22 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           <h2>Without a map location</h2>
           <ul>
             {(atlas?.unlocated ?? []).map((asset: any) => (
-              <li key={asset.id}><Link to={`/assets/${asset.id}`}>{asset.name}</Link></li>
+              <li key={asset.id} className={selected === `asset:${asset.id}` ? "highlight" : ""}>
+                <Link to={`/assets/${asset.id}`}>{asset.name}</Link>
+              </li>
             ))}
           </ul>
-          <FloorplanLayer assetId={selectedAssetId ?? null} visible={floorplan} canEdit={mutate && editMode} onToggle={() => {
-            const next = !floorplan;
-            setFloorplan(next);
-            update({ floorplan: next ? "1" : null });
-          }} />
+          <FloorplanLayer
+            assetId={selectedAssetId ?? (selection.kind === "asset" ? selection.id : selectedFeature?.properties?.assetId) ?? null}
+            visible={floorplan}
+            canEdit={mutate && editMode}
+            onToggle={() => {
+              const next = !floorplan;
+              setFloorplan(next);
+              update({ floorplan: next ? "1" : null });
+            }}
+            onOverlayChange={setFloorplanOverlay}
+          />
           {hierarchy ? (
             <HierarchyTable
               items={hierarchy.items}
