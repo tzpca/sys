@@ -5,7 +5,7 @@ import type { AuthUser } from "../auth/types.js";
 
 const SECRET_KEY = /password|passwordhash|token|cookie|session|secret|authorization/i;
 
-export type AuditCategory = "auth" | "admin" | "leasing" | "asset" | "party" | "financial";
+export type AuditCategory = "auth" | "admin" | "leasing" | "asset" | "party" | "financial" | "document" | "operations";
 
 export interface AuditInput {
   actor: AuthUser | null;

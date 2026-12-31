@@ -202,7 +202,43 @@ export async function deriveOverview(db: DbAdapter, actor: AuthUser) {
       kind: row.escalation_type && row.escalation_type !== "none" ? "escalation" : "expiration",
     })),
     financials: await overviewMoney(db, actor),
+    phase4: await overviewPhase4(db, actor),
   };
+}
+
+async function overviewPhase4(db: DbAdapter, actor: AuthUser) {
+  try {
+    const { listTriage } = await import("../vault/triage.js");
+    const { listWorkOrders } = await import("../operations/work-orders.js");
+    const { listAlerts } = await import("../operations/alerts.js");
+    const { listCriticalDates } = await import("../operations/critical-dates.js");
+    const waiting = actor.role === "viewer" ? 0 : (await listTriage(db, actor, { limit: 1, offset: 0 }, { reviewState: "awaiting_review" })).total;
+    const overdue = (await listWorkOrders(db, actor, { limit: 1, offset: 0 }, { overdue: "true" })).total;
+    const alerts = await listAlerts(db, actor);
+    const coiAlerts = alerts.items.filter((item) => item.sourceType === "coi_expiry" || item.sourceType === "coi");
+    const dates = await listCriticalDates(db, actor, { limit: 1, offset: 0 });
+    return {
+      filesWaitingForReview: waiting,
+      filesWaitingLabel: waiting === 1 ? "1 uploaded file waiting for your review" : `${waiting} uploaded files waiting for your review`,
+      overdueWorkOrders: overdue,
+      overdueWorkOrdersLabel: overdue === 1 ? "1 overdue work order" : `${overdue} overdue work orders`,
+      expiringOrExpiredCois: coiAlerts.length,
+      expiringOrExpiredCoisLabel: coiAlerts.length === 1 ? "1 insurance certificate needs attention" : `${coiAlerts.length} insurance certificates need attention`,
+      upcomingCriticalDates: dates.total,
+      upcomingCriticalDatesLabel: dates.total === 1 ? "1 upcoming critical date" : `${dates.total} upcoming critical dates`,
+    };
+  } catch {
+    return {
+      filesWaitingForReview: 0,
+      filesWaitingLabel: "0 uploaded files waiting for your review",
+      overdueWorkOrders: 0,
+      overdueWorkOrdersLabel: "0 overdue work orders",
+      expiringOrExpiredCois: 0,
+      expiringOrExpiredCoisLabel: "0 insurance certificates need attention",
+      upcomingCriticalDates: 0,
+      upcomingCriticalDatesLabel: "0 upcoming critical dates",
+    };
+  }
 }
 
 async function overviewMoney(db: DbAdapter, actor: AuthUser) {

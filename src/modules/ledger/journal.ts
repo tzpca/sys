@@ -84,7 +84,9 @@ export async function getEntry(db: DbAdapter, actor: AuthUser, id: string) {
   requireLedgerCapability(actor.role, "ledger_view");
   const entry = await loadEntry(db, id);
   assertEntityVisible(actor, entry.holdingEntityId);
-  return entry;
+  const { documentsForTarget } = await import("../vault/documents.js");
+  const summary = await documentsForTarget(db, actor, "journal_entry", id);
+  return { ...entry, documents: summary.documents, pendingTriageCount: summary.pendingTriageCount };
 }
 
 export async function previewManual(

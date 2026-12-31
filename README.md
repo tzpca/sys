@@ -42,8 +42,21 @@ first administrator on the First-Admin Setup screen, or run
 | `SYS_ATLAS_SATELLITE_MAX_ZOOM` | `19` | Satellite max zoom |
 | `SYS_ATLAS_SATELLITE_ENABLED` | `1` | `0` disables Satellite |
 | `SYS_ATLAS_TILE_TIMEOUT_MS` | `8000` | Time before unloaded tiles count as failed |
+| `SYS_VAULT_DIR` | `data/vault` | Encrypted document storage directory (mode 0700) |
+| `SYS_VAULT_ENCRYPTION_KEY` | unset | Base64 32-byte AES-256-GCM key; required to store or read files |
+| `SYS_VAULT_ENCRYPTION_KEY_FILE` | unset | Path to a file containing the encryption key |
+| `SYS_VAULT_PREVIOUS_KEYS` | unset | Comma-separated `keyId:base64` keys used only to read older objects |
+| `SYS_VAULT_SIGNING_KEY` | unset | Base64 32-byte HMAC key for signed file URLs; derived from the encryption key if unset |
+| `SYS_VAULT_MAX_UPLOAD_BYTES` | `10485760` | Maximum upload size |
+| `SYS_VAULT_URL_TTL_SECONDS` | `120` | Signed URL lifetime, maximum 300 |
+| `SYS_OCR_ADAPTER` | `local` | `local`, `fixture`, or `none` |
+| `SYS_OCR_TIMEOUT_MS` | `60000` | OCR timeout |
+| `SYS_OCR_LANG_PATH` | bundled English data | Optional local trained-data directory |
+| `SYS_ALERT_THRESHOLDS` | `30,14,7,0` | Days before a due date that in-app alerts appear |
 
 Tile templates must start with `https://` or `/`. Browser tile requests send only z/x/y. Deployments that must not contact third parties can point these variables at a self-hosted tile server.
+
+Generate a vault key with `openssl rand -base64 32`. Store it outside the repository. Losing the key makes stored files unreadable. Back up the database, `SYS_VAULT_DIR`, and the key together. Restore the key first, then the vault directory, then the database. To rotate, set the new key as `SYS_VAULT_ENCRYPTION_KEY` and move the old key to `SYS_VAULT_PREVIOUS_KEYS`; existing objects remain readable without re-encryption. Scanned PDFs need `pdftoppm` from poppler-utils; without it those files stay in the Triage Inbox for manual review. Default OCR is local and does not call a cloud service.
 
 Load synthetic demo data:
 

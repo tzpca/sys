@@ -10,6 +10,8 @@ import { EditAssetDrawer, EditEntityDrawer, EditSpaceDrawer } from "./EditDrawer
 import { AssetFinancialsPanel, EntityLedgerPanel, SpaceFinancialsPanel } from "../ledger/FinancialPanels";
 import { SplitStepper } from "../atlas/SplitStepper";
 import { MergeStepper } from "../atlas/MergeStepper";
+import { DocumentsPanel } from "../vault/DocumentsPanel";
+import { UploadDrawer } from "../vault/UploadDrawer";
 
 function Tabs({ tabs, current, onChange }: { tabs: string[]; current: string; onChange: (tab: string) => void }) {
   return (
@@ -37,6 +39,7 @@ export function EntityDossier({ user }: { user: AuthUser }) {
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState("Overview");
   const [editOpen, setEditOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const activity = useActivity("holding_entity", id);
   async function reload() { if (id) setData(await api.get(`/api/v1/entities/${id}`)); }
   useEffect(() => { reload().catch(() => undefined); }, [id]);
@@ -53,13 +56,15 @@ export function EntityDossier({ user }: { user: AuthUser }) {
           <button type="button" onClick={() => setEditOpen(true)}>Edit Holding Entity</button>
         </ActionsMenu>
       ) : null} />
-      <Tabs tabs={["Overview", "Assets", "Ownership", "Ledger", "Activity"]} current={tab} onChange={setTab} />
+      <Tabs tabs={["Overview", "Assets", "Ownership", "Ledger", "Documents", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? <p>{data.notes ?? "No notes."}</p> : null}
       {tab === "Assets" ? <ul>{data.assets?.map((asset: any) => <li key={asset.id}><Link to={`/assets/${asset.id}`}>{asset.name}</Link></li>)}</ul> : null}
       {tab === "Ownership" ? <pre>{JSON.stringify(data.ownershipSplits, null, 2)}</pre> : null}
       {tab === "Ledger" && id ? <EntityLedgerPanel entityId={id} /> : null}
+      {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="holding entity" role={user.role} onUpload={() => setUploadOpen(true)} /> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditEntityDrawer open={editOpen} entity={data} onClose={() => setEditOpen(false)} onSaved={reload} />
+      <UploadDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} defaultEntityId={id} suggestedTarget={id ? { targetType: "holding_entity", targetId: id, label: data.legalName } : undefined} suggestedLabel={data.legalName} />
     </section>
   );
 }
@@ -72,6 +77,7 @@ export function AssetDossier({ user }: { user: AuthUser }) {
   const [agreements, setAgreements] = useState<any[]>([]);
   const [tab, setTab] = useState("Overview");
   const [editOpen, setEditOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [history, setHistory] = useState<any>(null);
   const activity = useActivity("asset", id);
   useEffect(() => {
@@ -102,14 +108,17 @@ export function AssetDossier({ user }: { user: AuthUser }) {
       ) : null} />
       <p><Link to={`/assets/atlas?select=asset:${data.id}`}>View on map</Link></p>
       {!data.hasLocation ? <p>{data.name} has no map location yet.</p> : null}
-      <Tabs tabs={["Overview", "Spaces", "Agreements", "Financials", "Activity"]} current={tab} onChange={setTab} />
+      <Tabs tabs={["Overview", "Spaces", "Agreements", "Financials", "Documents", "Operations", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? <p>{data.address ?? "No address"} · <Link to={`/entities/${data.holdingEntityId}`}>Holding Entity</Link></p> : null}
       {tab === "Overview" && history ? <p>Spatial versions: {history.versions?.length ?? 0}</p> : null}
       {tab === "Spaces" ? <SpaceTree nodes={tree} /> : null}
       {tab === "Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
       {tab === "Financials" && id ? <AssetFinancialsPanel assetId={id} /> : null}
+      {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="property" role={user.role} onUpload={() => setUploadOpen(true)} /> : null}
+      {tab === "Operations" ? <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditAssetDrawer open={editOpen} asset={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/assets/${id}`).then(setData)} />
+      <UploadDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} defaultEntityId={data.holdingEntityId} suggestedTarget={id ? { targetType: "asset", targetId: id, label: data.name } : undefined} suggestedLabel={data.name} />
     </section>
   );
 }
@@ -138,6 +147,7 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
   const [mergeOpen, setMergeOpen] = useState(false);
   const [history, setHistory] = useState<any>(null);
   const [siblings, setSiblings] = useState<any[]>([]);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const activity = useActivity("space", id);
   useEffect(() => {
     if (!id) return;
@@ -181,7 +191,7 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
       ) : null} />
       <p><Link to={mapHref}>View on map</Link></p>
       {data.status === "retired" ? <p>Retired {data.retiredAt}</p> : null}
-      <Tabs tabs={["Overview", "Sub-Spaces", "Current & Past Agreements", "Financials", "Activity"]} current={tab} onChange={setTab} />
+      <Tabs tabs={["Overview", "Sub-Spaces", "Current & Past Agreements", "Financials", "Documents", "Operations", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? (
         <div className="stack">
           <p>Effective from {data.effectiveFrom} to {data.effectiveTo ?? "open"}</p>
@@ -194,7 +204,10 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
       {tab === "Sub-Spaces" ? <ul>{data.children?.map((child: any) => <li key={child.id}><Link to={`/spaces/${child.id}`}>{child.code} {child.name}</Link></li>)}</ul> : null}
       {tab === "Current & Past Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
       {tab === "Financials" && id ? <SpaceFinancialsPanel spaceId={id} /> : null}
+      {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="space" role={user.role} onUpload={() => setUploadOpen(true)} historicalDocuments={data.historicalDocuments} /> : null}
+      {tab === "Operations" ? <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
+      <UploadDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} defaultEntityId={data.holdingEntityId} suggestedTarget={id ? { targetType: "space", targetId: id, label: data.code } : undefined} suggestedLabel={`${data.code} ${data.name}`} />
       <EditSpaceDrawer open={editOpen} space={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/spaces/${id}`).then(setData)} />
       <SplitStepper open={splitOpen} space={data} onClose={() => setSplitOpen(false)} />
       <MergeStepper open={mergeOpen} space={data} siblings={siblings} onClose={() => setMergeOpen(false)} />

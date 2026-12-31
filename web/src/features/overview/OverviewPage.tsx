@@ -12,6 +12,16 @@ interface Overview {
   activeAgreements: number;
   upcoming: Array<{ agreementId: string; code: string; endDate: string; kind: string }>;
   financials?: { totalsByCurrency: Record<string, Record<string, number>> };
+  phase4?: {
+    filesWaitingForReview: number;
+    filesWaitingLabel: string;
+    overdueWorkOrders: number;
+    overdueWorkOrdersLabel: string;
+    expiringOrExpiredCois: number;
+    expiringOrExpiredCoisLabel: string;
+    upcomingCriticalDates: number;
+    upcomingCriticalDatesLabel: string;
+  };
 }
 
 export function OverviewPage() {
@@ -43,6 +53,14 @@ export function OverviewPage() {
           <div className="kpi"><div className="muted">NOI year-to-date ({currency})</div><strong>{formatMoney(totals.noiYearToDateCents, currency)}</strong></div>
         </div>
       )) : null}
+      {data.phase4 ? (
+        <div className="stack">
+          <p><Link to="/vault?section=triage">{data.phase4.filesWaitingLabel}</Link></p>
+          <p><Link to="/operations?section=work-orders">{data.phase4.overdueWorkOrdersLabel}</Link></p>
+          <p><Link to="/operations?section=insurance">{data.phase4.expiringOrExpiredCoisLabel}</Link></p>
+          <p><Link to="/operations?section=insurance">{data.phase4.upcomingCriticalDatesLabel}</Link></p>
+        </div>
+      ) : null}
       <h2>Upcoming expirations, renewals, and escalations</h2>
       <ul>
         {data.upcoming.map((item) => (

@@ -126,13 +126,18 @@ export async function getAsset(db: DbAdapter, actor: AuthUser, id: string) {
   const { currentAssetVersion } = await import("../atlas/versions.js");
   const version = await currentAssetVersion(db, id);
   const located = Boolean(version?.pin || version?.boundary);
-  return {
+  const payload = {
     ...mapAsset(row),
     spatialVersion: version?.versionNumber ?? 1,
     pin: version?.pin ?? null,
     boundary: version?.boundary ?? null,
     mapLocation: located,
     hasLocation: located,
+  };
+  const { withDossierVault, operationsSummary } = await import("../vault/dossier.js");
+  return {
+    ...(await withDossierVault(db, actor, "asset", id, payload)),
+    operations: await operationsSummary(db, actor, { assetId: id }),
   };
 }
 

@@ -26,7 +26,7 @@ test.describe("AC-11 navigation rail, themes, and view/edit separation", () => {
     await ensureOwnerAdmin(page);
   });
 
-  test("renders all eight navigation items and honest Phase 4 placeholders", async ({ page }) => {
+  test("renders all eight navigation items and Phase 4 Inbox and Operations pages", async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on("console", (message) => {
       if (message.type() === "error") consoleErrors.push(message.text());
@@ -42,16 +42,12 @@ test.describe("AC-11 navigation rail, themes, and view/edit separation", () => {
     await expect(page.getByRole("heading", { name: "Ledger" })).toBeVisible();
 
     await page.getByRole("link", { name: "Operations", exact: true }).click();
-    await expect(
-      page.getByText("Work orders, inspections, and compliance tracking arrive in v2 Phase 4."),
-    ).toBeVisible();
-    await expect(page.locator("form, input, textarea, select")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Operations" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Work Orders" })).toBeVisible();
 
     await page.getByRole("link", { name: "Inbox & Vault", exact: true }).click();
-    await expect(
-      page.getByText("Triage Inbox, Document Vault, and OCR review queue arrive in v2 Phase 4."),
-    ).toBeVisible();
-    await expect(page.locator("form, input, textarea, select")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Inbox & Vault" })).toBeVisible();
+    await expect(page.getByText("Uploaded files here have not been checked yet. They will not affect your records until someone reviews and approves them.")).toBeVisible();
 
     expect(consoleErrors).toEqual([]);
   });

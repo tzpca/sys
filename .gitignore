@@ -26,6 +26,8 @@ secrets/
 
 # Local databases, rental data, backups and exports
 data/
+/vault/
+*.vaultkey
 *.db
 *.db-*
 *.sqlite

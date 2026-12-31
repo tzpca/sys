@@ -33,8 +33,14 @@ export async function migrate(db: DbAdapter, dir = migrationsDir()): Promise<str
         if (file === "0003_v2_atlas.sql") {
           await tx.exec(POSTGRES_ATLAS_APPEND_ONLY);
         }
+        if (file === "0004_v2_vault_operations.sql") {
+          await tx.exec(POSTGRES_VAULT_APPEND_ONLY);
+        }
       } else {
         await tx.exec(sql);
+      }
+      if (file === "0004_v2_vault_operations.sql") {
+        await widenAuditCategories(tx);
       }
       await tx.run("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)", [
         file,
@@ -124,3 +130,76 @@ CREATE TRIGGER floorplan_versions_no_update BEFORE UPDATE ON floorplan_versions 
 DROP TRIGGER IF EXISTS floorplan_versions_no_delete ON floorplan_versions;
 CREATE TRIGGER floorplan_versions_no_delete BEFORE DELETE ON floorplan_versions FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
 `;
+
+const POSTGRES_VAULT_APPEND_ONLY = `
+CREATE OR REPLACE FUNCTION prevent_append_only_mutation()
+RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'append-only table';
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS stored_files_no_delete ON stored_files;
+CREATE TRIGGER stored_files_no_delete BEFORE DELETE ON stored_files FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS vault_document_versions_no_update ON vault_document_versions;
+CREATE TRIGGER vault_document_versions_no_update BEFORE UPDATE ON vault_document_versions FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS vault_document_versions_no_delete ON vault_document_versions;
+CREATE TRIGGER vault_document_versions_no_delete BEFORE DELETE ON vault_document_versions FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS document_archive_events_no_update ON document_archive_events;
+CREATE TRIGGER document_archive_events_no_update BEFORE UPDATE ON document_archive_events FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS document_archive_events_no_delete ON document_archive_events;
+CREATE TRIGGER document_archive_events_no_delete BEFORE DELETE ON document_archive_events FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS extraction_attempts_no_delete ON extraction_attempts;
+CREATE TRIGGER extraction_attempts_no_delete BEFORE DELETE ON extraction_attempts FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS maintenance_occurrences_no_update ON maintenance_occurrences;
+CREATE TRIGGER maintenance_occurrences_no_update BEFORE UPDATE ON maintenance_occurrences FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS maintenance_occurrences_no_delete ON maintenance_occurrences;
+CREATE TRIGGER maintenance_occurrences_no_delete BEFORE DELETE ON maintenance_occurrences FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+`;
+
+async function widenAuditCategories(tx: DbAdapter): Promise<void> {
+  if (tx.driver === "postgres") {
+    await tx.exec(`
+      ALTER TABLE audit_events DROP CONSTRAINT IF EXISTS audit_events_category_check;
+      ALTER TABLE audit_events ADD CONSTRAINT audit_events_category_check
+        CHECK (category IN ('auth', 'admin', 'leasing', 'asset', 'party', 'financial', 'document', 'operations'));
+    `);
+    return;
+  }
+  const current = await tx.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'audit_events'");
+  if (current?.sql?.includes("'document'") && current.sql.includes("'operations'")) {
+    return;
+  }
+  await tx.exec(`
+    CREATE TABLE audit_events_phase4 (
+      id TEXT PRIMARY KEY,
+      actor_user_id TEXT REFERENCES users(id),
+      actor_role TEXT,
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT,
+      holding_entity_id TEXT,
+      category TEXT NOT NULL CHECK (category IN (
+        'auth', 'admin', 'leasing', 'asset', 'party', 'financial', 'document', 'operations'
+      )),
+      before_json TEXT,
+      after_json TEXT,
+      correlation_id TEXT NOT NULL,
+      occurred_at TEXT NOT NULL
+    );
+    INSERT INTO audit_events_phase4 SELECT * FROM audit_events;
+    DROP TABLE audit_events;
+    ALTER TABLE audit_events_phase4 RENAME TO audit_events;
+    CREATE INDEX IF NOT EXISTS idx_audit_occurred ON audit_events(occurred_at);
+    CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_events(holding_entity_id);
+    CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+    BEFORE UPDATE ON audit_events
+    BEGIN
+      SELECT RAISE(ABORT, 'audit_events are append-only');
+    END;
+    CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+    BEFORE DELETE ON audit_events
+    BEGIN
+      SELECT RAISE(ABORT, 'audit_events are append-only');
+    END;
+  `);
+}

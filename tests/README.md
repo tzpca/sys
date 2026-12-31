@@ -31,10 +31,14 @@ Actions CI for this repository.
 | `tests/unit/ac-phase3-reshape-guard.test.ts` | Unit | Reshape stays available for a simple polygon and is blocked for MultiPolygon boundaries and polygons with holes so remaining parts are not dropped | `@Code` |
 | `tests/unit/ac-phase3-qa-cycle1.test.ts` | Unit | Holding Entity UUID filtering, undo/redo of drawn vertices, Reshape preserving an unsaved draft, shared `select` preview and unlocated map copy, and floorplan overlay placement plus indoor Space assignment | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
+| `tests/unit/phase4-helpers.ts` | Unit | Shared helpers for synthetic PDF/PNG uploads and waiting for local extraction | `@Code` |
+| `tests/unit/ac-phase4-vault.test.ts` | Unit | Phase 4 migration, encrypted storage, triage extraction, approval, ledger posting, signed URLs, and OpenAPI coverage | `@Code` |
+| `tests/unit/ac-phase4-ops.test.ts` | Unit | Work orders, maintenance recurrence, inspections, COI alerts, space lineage, RBAC, and audit events | `@Code` |
+| `tests/unit/ac-phase4-ocr.test.ts` | Unit | Default local OCR extracts text from a synthetic digital PDF and a printed PNG using bundled English data | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for runtime synthetic credentials, bootstrap, role setup, and dossier assertions | `@Test` |
 | `tests/e2e/ledger-helpers.ts` | E2E | Shared Playwright helpers for Phase 2 ledger setup, charge posting, and financial dossier assertions | `@Test` |
 | `tests/e2e/ac10-auth-rbac.spec.ts` | E2E | First-admin bootstrap and 409 on repeat, Sign In/Sign out with an HttpOnly session cookie, and RBAC UI plus 403 checks for all four core roles | `@Test` |
-| `tests/e2e/ac11-shell-dossiers.spec.ts` | E2E | Eight-item navigation rail, Ledger workspace, honest Phase 4 placeholders, Light/Dark theme tokens persisted in `localStorage`, and read-only dossiers with no inline editors | `@Test` |
+| `tests/e2e/ac11-shell-dossiers.spec.ts` | E2E | Eight-item navigation rail, Ledger workspace, Inbox & Vault and Operations pages, Light/Dark theme tokens persisted in `localStorage`, and read-only dossiers with no inline editors | `@Test` |
 | `tests/e2e/ac12-navigation-activity.spec.ts` | E2E | Bi-directional dossier navigation including terminated agreements, plus breadcrumbs, status badges, KPIs, tabs, and chronological Activity | `@Test` |
 | `tests/e2e/ac13-lifecycle.spec.ts` | E2E | Drawer creates for entities, assets, nested spaces, and parties, then Move-In, Renew/Escalate, and Move-Out steppers with Review steps | `@Test` |
 | `tests/e2e/ac14-rentroll-search.spec.ts` | E2E | Live Rent Roll filters and dossier links, `Cmd/Ctrl+K` command bar with permission-gated actions, and 1280×800 / 390×844 layout with no runtime errors or overflow | `@Test` |
@@ -54,12 +58,13 @@ Actions CI for this repository.
 | `tests/e2e/ac20-atlas-layout.spec.ts` | E2E | Atlas, edit mode, and Split/Merge flows show no runtime errors or horizontal overflow at 1280×800 and 390×844 in light and dark themes; hierarchy keyboard navigation and the mobile Map \| List switch work | `@Test` |
 | `tests/e2e/ac22-atlas-api.spec.ts` | E2E | Black-box Atlas config, listing, hierarchy, locate, spatial history, agreement footprints, floorplan image headers, unauthenticated 401s, missing Idempotency-Key, and SVG rejection | `@Test` |
 
-`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for Phase 1 AC-10 through AC-14, Phase 2 AC-14 through AC-18, and Phase 3 AC-13 through AC-22 is owned by `@Test`.
+`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for Phase 1 AC-10 through AC-14, Phase 2 AC-14 through AC-18, Phase 3 AC-13 through AC-22, and Phase 4 AC-15 through AC-22 and AC-25 is owned by `@Test`.
 
 ## Manual-only or intentionally not automated
 
 - AC-20 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check of Phase 2 screens in Safari/Firefox and on physical mobile devices.
 - Phase 3 AC-21 (`manual-only: requires live external tile services`): checked on 2026-12-31 in headless Chromium against the default configuration. Live OpenStreetMap Street tiles returned recognizable 256×256 street maps, and live Esri World Imagery Satellite tiles returned recognizable aerial imagery. Mocked tiles in CI do not replace this check.
+- Phase 4 AC-24 (`manual-only: requires Safari/Firefox and a physical mobile device`): visual and usability review of upload, document preview, and review workflows on Safari, Firefox, and a physical mobile device. Report as **Not checked** if not exercised.
 
 ## How to run
 

@@ -48,7 +48,7 @@ export async function getSpace(db: DbAdapter, actor: AuthUser, id: string) {
   const version = await currentSpaceVersion(db, id);
   const predecessors = await listPredecessors(db, id);
   const successors = await listSuccessors(db, id);
-  return {
+  const payload = {
     ...mapSpace(row),
     holdingEntityId: entityId,
     children: children.map(mapSpace),
@@ -59,6 +59,11 @@ export async function getSpace(db: DbAdapter, actor: AuthUser, id: string) {
     mapLocation: Boolean(version?.geometry),
     floorplanId: version?.floorplanId ?? null,
     floorplanGeometry: version?.floorplanGeometry ?? null,
+  };
+  const { withDossierVault, operationsSummary } = await import("../vault/dossier.js");
+  return {
+    ...(await withDossierVault(db, actor, "space", id, payload, id)),
+    operations: await operationsSummary(db, actor, { spaceId: id, assetId: String(row.asset_id) }),
   };
 }
 

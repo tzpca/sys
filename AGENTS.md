@@ -26,7 +26,7 @@ Requires Node.js 22.
 - End-to-end tests: `npm run test:e2e`
 - Local preview: `http://127.0.0.1:3000/` after `npm start`
 
-Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH` (default `data/sys-v2.sqlite`), `SYS_DB_DRIVER` (`sqlite` \| `postgres`), optional `SYS_PG_URL`, optional `SYS_COOKIE_SECURE`, and Atlas tile settings `SYS_ATLAS_STREET_TILE_URL`, `SYS_ATLAS_STREET_ATTRIBUTION`, `SYS_ATLAS_STREET_MAX_ZOOM`, `SYS_ATLAS_SATELLITE_TILE_URL`, `SYS_ATLAS_SATELLITE_ATTRIBUTION`, `SYS_ATLAS_SATELLITE_MAX_ZOOM`, `SYS_ATLAS_SATELLITE_ENABLED`, and `SYS_ATLAS_TILE_TIMEOUT_MS`. Tile templates must start with `https://` or `/`. Browser tile requests carry only z/x/y; use a self-hosted tile server when a deployment must not contact third parties.
+Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH` (default `data/sys-v2.sqlite`), `SYS_DB_DRIVER` (`sqlite` \| `postgres`), optional `SYS_PG_URL`, optional `SYS_COOKIE_SECURE`, Atlas tile settings `SYS_ATLAS_STREET_TILE_URL`, `SYS_ATLAS_STREET_ATTRIBUTION`, `SYS_ATLAS_STREET_MAX_ZOOM`, `SYS_ATLAS_SATELLITE_TILE_URL`, `SYS_ATLAS_SATELLITE_ATTRIBUTION`, `SYS_ATLAS_SATELLITE_MAX_ZOOM`, `SYS_ATLAS_SATELLITE_ENABLED`, and `SYS_ATLAS_TILE_TIMEOUT_MS`, and vault/OCR settings `SYS_VAULT_DIR`, `SYS_VAULT_ENCRYPTION_KEY` or `SYS_VAULT_ENCRYPTION_KEY_FILE`, optional `SYS_VAULT_PREVIOUS_KEYS`, optional `SYS_VAULT_SIGNING_KEY`, `SYS_OCR_ADAPTER` (`local` \| `fixture` \| `none`), and `SYS_OCR_TIMEOUT_MS`. Tile templates must start with `https://` or `/`. Browser tile requests carry only z/x/y; use a self-hosted tile server when a deployment must not contact third parties. Vault keys stay in runtime configuration, never in the repository.
 
 ## Layout
 

@@ -78,6 +78,33 @@ const TEMPLATES: Array<[RegExp, string]> = [
   [/^\/ledger\/reconciliations\/[^/]+\/complete$/, "/ledger/reconciliations/{id}/complete"],
   [/^\/ledger\/reconciliations\/[^/]+\/reopen$/, "/ledger/reconciliations/{id}/reopen"],
   [/^\/ledger\/reconciliations\/[^/]+$/, "/ledger/reconciliations/{id}"],
+  [/^\/triage\/[^/]+\/extract$/, "/triage/{id}/extract"],
+  [/^\/triage\/[^/]+\/preview$/, "/triage/{id}/preview"],
+  [/^\/triage\/[^/]+\/approve$/, "/triage/{id}/approve"],
+  [/^\/triage\/[^/]+\/reject$/, "/triage/{id}/reject"],
+  [/^\/triage\/[^/]+\/restore$/, "/triage/{id}/restore"],
+  [/^\/triage\/[^/]+\/file-access$/, "/triage/{id}/file-access"],
+  [/^\/triage\/[^/]+$/, "/triage/{id}"],
+  [/^\/vault\/documents\/[^/]+\/versions\/[^/]+\/file-access$/, "/vault/documents/{id}/versions/{versionId}/file-access"],
+  [/^\/vault\/documents\/[^/]+\/versions$/, "/vault/documents/{id}/versions"],
+  [/^\/vault\/documents\/[^/]+\/archive$/, "/vault/documents/{id}/archive"],
+  [/^\/vault\/documents\/[^/]+\/restore$/, "/vault/documents/{id}/restore"],
+  [/^\/vault\/documents\/[^/]+$/, "/vault/documents/{id}"],
+  [/^\/document-files\/.+$/, "/document-files/{token}"],
+  [/^\/operations\/work-orders\/[^/]+\/transition$/, "/operations/work-orders/{id}/transition"],
+  [/^\/operations\/work-orders\/[^/]+\/expenses$/, "/operations/work-orders/{id}/expenses"],
+  [/^\/operations\/work-orders\/[^/]+$/, "/operations/work-orders/{id}"],
+  [/^\/operations\/maintenance-schedules\/generate\/preview$/, "/operations/maintenance-schedules/generate/preview"],
+  [/^\/operations\/maintenance-schedules\/generate$/, "/operations/maintenance-schedules/generate"],
+  [/^\/operations\/maintenance-schedules\/[^/]+$/, "/operations/maintenance-schedules/{id}"],
+  [/^\/operations\/inspections\/[^/]+\/complete$/, "/operations/inspections/{id}/complete"],
+  [/^\/operations\/inspections\/[^/]+\/revise$/, "/operations/inspections/{id}/revise"],
+  [/^\/operations\/inspections\/[^/]+\/comparison$/, "/operations/inspections/{id}/comparison"],
+  [/^\/operations\/inspections\/[^/]+$/, "/operations/inspections/{id}"],
+  [/^\/operations\/coi\/[^/]+\/renew$/, "/operations/coi/{id}/renew"],
+  [/^\/operations\/coi\/[^/]+$/, "/operations/coi/{id}"],
+  [/^\/operations\/critical-dates\/[^/]+$/, "/operations/critical-dates/{id}"],
+  [/^\/operations\/alerts\/[^/]+\/acknowledge$/, "/operations/alerts/{id}/acknowledge"],
 ];
 
 function toSchemaPath(url: string): { path: SchemaPath; query: Record<string, string> } {
@@ -107,6 +134,12 @@ function pathParams(url: string): Record<string, string> {
   if (["entities", "assets", "spaces", "parties", "agreements"].includes(parts[0]) && parts[1] && parts[1] !== "duplicates" && parts[1] !== "merge") {
     return { id: parts[1] };
   }
+  if (parts[0] === "triage" && parts[1]) return { id: parts[1] };
+  if (parts[0] === "vault" && parts[1] === "documents" && parts[2] && parts[4]) return { id: parts[2], versionId: parts[4] };
+  if (parts[0] === "vault" && parts[1] === "documents" && parts[2]) return { id: parts[2] };
+  if (parts[0] === "document-files" && parts[1]) return { token: parts.slice(1).join("/") };
+  if (parts[0] === "operations" && parts[2] && parts[1] !== "maintenance-schedules") return { id: parts[2] };
+  if (parts[0] === "operations" && parts[1] === "maintenance-schedules" && parts[2] && parts[2] !== "generate") return { id: parts[2] };
   if (parts[0] === "ledger") {
     if (parts[1] === "books" && parts[2] === "by-entity" && parts[3]) return { id: parts[3] };
     if (parts[1] === "accounts" && parts[2]) return { id: parts[2] };

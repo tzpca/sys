@@ -46,7 +46,7 @@ export async function listAudit(db: DbAdapter, user: AuthUser, query: Record<str
     clauses.push(`(${filter.sql} OR (holding_entity_id IS NULL AND actor_user_id = ?))`);
     params.push(...filter.params, user.id);
   } else if (user.role === "accountant_bookkeeper") {
-    clauses.push("category IN ('financial', 'leasing')");
+    clauses.push("category IN ('financial', 'leasing', 'document', 'operations')");
   } else if (user.role !== "owner_admin") {
     throw forbidden();
   }
@@ -97,7 +97,7 @@ export async function activityFor(
     await assertAgreementVisible(db, user, agreementId);
   }
   const categoryClause =
-    user.role === "accountant_bookkeeper" ? " AND category IN ('financial', 'leasing')" : "";
+    user.role === "accountant_bookkeeper" ? " AND category IN ('financial', 'leasing', 'document', 'operations')" : "";
   const audits = await db.all<Record<string, unknown>>(
     `SELECT * FROM audit_events WHERE target_type = ? AND target_id = ?${categoryClause} ORDER BY occurred_at`,
     [targetType, targetId],
@@ -205,7 +205,30 @@ async function assertActivityTargetVisible(
     assertEntityVisible(user, financial);
     return;
   }
+  const phase4 = await phase4TargetEntity(db, targetType, targetId);
+  if (phase4) {
+    assertEntityVisible(user, phase4);
+    return;
+  }
   throw forbidden("Activity target is not visible");
+}
+
+async function phase4TargetEntity(db: DbAdapter, targetType: string, targetId: string): Promise<string | null> {
+  const tables: Record<string, string> = {
+    vault_document: "vault_documents",
+    triage_item: "triage_items",
+    work_order: "work_orders",
+    inspection: "inspections",
+    coi: "cois",
+    maintenance_schedule: "maintenance_schedules",
+    critical_date: "critical_dates",
+  };
+  if (!tables[targetType]) return null;
+  const row = await db.get<{ holding_entity_id: string }>(
+    `SELECT holding_entity_id FROM ${tables[targetType]} WHERE id = ?`,
+    [targetId],
+  );
+  return row?.holding_entity_id ?? null;
 }
 
 async function financialTargetEntity(db: DbAdapter, targetType: string, targetId: string): Promise<string | null> {

@@ -9,6 +9,8 @@ import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { canMutate, formatMoney } from "../../format";
 import { AgreementDepositsPanel, AgreementReceivablesPanel } from "../ledger/FinancialPanels";
+import { DocumentsPanel } from "../vault/DocumentsPanel";
+import { UploadDrawer } from "../vault/UploadDrawer";
 
 export function AgreementDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
@@ -17,6 +19,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
   const [activity, setActivity] = useState<any[]>([]);
   const [amendOpen, setAmendOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const mutate = canMutate(user.role);
 
   async function reload() {
@@ -51,7 +54,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       <div className="tabs">
-        {["Terms & Clauses", "Covered Spaces", "Parties", "Amendments", "Receivables", "Deposits", "Activity"].map((item) => (
+        {["Terms & Clauses", "Covered Spaces", "Parties", "Amendments", "Receivables", "Deposits", "Documents", "Inspections", "Activity"].map((item) => (
           <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>
         ))}
       </div>
@@ -87,7 +90,10 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
       ) : null}
       {tab === "Receivables" && id ? <AgreementReceivablesPanel agreementId={id} currency={version?.currency} /> : null}
       {tab === "Deposits" && id ? <AgreementDepositsPanel agreementId={id} /> : null}
+      {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="agreement" role={user.role} onUpload={() => setUploadOpen(true)} /> : null}
+      {tab === "Inspections" ? <ul>{data.operations?.inspections?.map((item: any) => <li key={item.id}><Link to={`/operations/inspections/${item.id}`}>{item.type} · {item.status}</Link></li>)}</ul> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
+      <UploadDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} defaultEntityId={data.holdingEntityId} suggestedTarget={id ? { targetType: "agreement", targetId: id, label: data.code } : undefined} suggestedLabel={data.code} />
       <AmendDrawer open={amendOpen} agreement={data} onClose={() => { setAmendOpen(false); reload(); }} />
       <EndDrawer open={endOpen} agreement={data} onClose={() => { setEndOpen(false); reload(); }} />
     </section>

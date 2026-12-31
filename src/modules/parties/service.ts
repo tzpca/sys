@@ -164,16 +164,20 @@ export async function getParty(db: DbAdapter, actor: AuthUser, id: string) {
      WHERE ap.party_id = ? AND ${filter.sql} ORDER BY a.start_date DESC`,
     [id, ...filter.params],
   );
+  const { withDossierVault, operationsSummary } = await import("../vault/dossier.js");
   return {
-    ...mapParty(row, roles),
-    agreements: agreements.map((item) => ({
-      id: item.id,
-      code: item.code,
-      status: item.status,
-      startDate: item.start_date,
-      endDate: item.end_date,
-      role: item.role,
+    ...(await withDossierVault(db, actor, "party", id, {
+      ...mapParty(row, roles),
+      agreements: agreements.map((item) => ({
+        id: item.id,
+        code: item.code,
+        status: item.status,
+        startDate: item.start_date,
+        endDate: item.end_date,
+        role: item.role,
+      })),
     })),
+    operations: await operationsSummary(db, actor, { partyId: id }),
   };
 }
 
