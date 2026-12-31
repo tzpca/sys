@@ -1,0 +1,271 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { api, type AuthUser } from "../../api/client";
+import { ActionsMenu } from "../../components/ActionsMenu";
+import { canMutate, formatMoney } from "../../format";
+import { AtlasMap, type AtlasConfig } from "./AtlasMap";
+import { STATUS_ICON, STATUS_LABEL, utcToday } from "./atlasState";
+import { EditMode } from "./EditMode";
+import { FallbackCanvas } from "./FallbackCanvas";
+import { FloorplanLayer } from "./FloorplanLayer";
+import { HierarchyTable } from "./HierarchyTable";
+import { MergeStepper } from "./MergeStepper";
+import { SplitStepper } from "./SplitStepper";
+
+export function AtlasPage({ user }: { user: AuthUser }) {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const mutate = canMutate(user.role);
+  const [config, setConfig] = useState<AtlasConfig | null>(null);
+  const [atlas, setAtlas] = useState<any>(null);
+  const [hierarchy, setHierarchy] = useState<any>(null);
+  const [failed, setFailed] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
+  const [editMode, setEditMode] = useState(false);
+  const [tool, setTool] = useState("pin");
+  const [lat, setLat] = useState("");
+  const [lng, setLng] = useState("");
+  const [history, setHistory] = useState<Array<{ lat: string; lng: string }>>([]);
+  const [future, setFuture] = useState<Array<{ lat: string; lng: string }>>([]);
+  const [mobilePane, setMobilePane] = useState<"map" | "list">("map");
+  const [floorplan, setFloorplan] = useState(params.get("floorplan") === "1");
+  const [splitSpace, setSplitSpace] = useState<any>(null);
+  const [mergeSpace, setMergeSpace] = useState<any>(null);
+  const [preview, setPreview] = useState<any>(null);
+  const layer = (params.get("layer") === "satellite" ? "satellite" : "street") as "street" | "satellite";
+  const selected = params.get("select");
+  const asOf = params.get("asOf") ?? utcToday();
+
+  const query = useMemo(() => {
+    const next = new URLSearchParams();
+    for (const key of ["portfolioId", "holdingEntityId", "assetId", "spaceType", "occupancy", "q", "asOf"]) {
+      const value = params.get(key);
+      if (value) next.set(key, value);
+    }
+    next.set("limit", "200");
+    return next.toString();
+  }, [params]);
+
+  async function reload() {
+    setConfig(await api.get<AtlasConfig>("/api/v1/atlas/config"));
+    setAtlas(await api.get(`/api/v1/atlas?${query}`));
+    setHierarchy(await api.get(`/api/v1/atlas/hierarchy?${query}`));
+  }
+
+  useEffect(() => { reload().catch(() => undefined); }, [query]);
+
+  useEffect(() => {
+    setEditMode(false);
+  }, [params.get("select"), params.get("asOf")]);
+
+  const onTilesFailed = useCallback(() => setFailed(true), []);
+
+  function update(next: Record<string, string | null>) {
+    const copy = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(next)) {
+      if (!value) copy.delete(key);
+      else copy.set(key, value);
+    }
+    setParams(copy);
+  }
+
+  const features = atlas?.features ?? [];
+  const selectedFeature = features.find((feature: any) => `${feature.properties?.kind}:${feature.properties?.id}` === selected);
+  const selectedAssetId = selectedFeature?.properties?.kind === "asset"
+    ? selectedFeature.properties.id
+    : selectedFeature?.properties?.assetId ?? params.get("assetId");
+
+  useEffect(() => {
+    if (!selected) return;
+    const [kind, id] = selected.split(":");
+    if (kind === "party" || kind === "agreement") {
+      api.get<any>(`/api/v1/atlas/locate?type=${kind}&id=${id}`).then((result) => {
+        const first = result.targets?.[0];
+        if (first?.id) update({ select: `space:${first.id}` });
+      }).catch(() => undefined);
+    }
+  }, [selected]);
+
+  useEffect(() => {
+    if (!selectedFeature) {
+      setPreview(null);
+      return;
+    }
+    const props = selectedFeature.properties;
+    setPreview(props);
+    if (props.kind === "space" && props.id) {
+      api.get(`/api/v1/spaces/${props.id}`).then((space: any) => setPreview({ ...props, ...space })).catch(() => undefined);
+    }
+  }, [selected]);
+
+  async function saveLocation() {
+    if (!selectedAssetId) return;
+    const asset = await api.get<any>(`/api/v1/assets/${selectedAssetId}`);
+    await api.postAtlas(`/api/v1/assets/${selectedAssetId}/location`, {
+      pin: { type: "Point", coordinates: [Number(lng), Number(lat)] },
+      expectedVersions: { [selectedAssetId]: asset.spatialVersion ?? 1 },
+      effectiveDate: utcToday(),
+      reason: "Map location update",
+    });
+    setEditMode(false);
+    await reload();
+  }
+
+  return (
+    <section className="stack atlas-page">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h1>Atlas</h1>
+        <div className="row">
+          <Link to="/assets">Properties</Link>
+          <Link to="/assets?view=hierarchy">Space Hierarchy</Link>
+          <Link to="/assets/atlas">Atlas</Link>
+        </div>
+      </div>
+      {mutate ? (
+        <ActionsMenu>
+          <button type="button" onClick={() => setEditMode(true)}>Edit Map Boundaries</button>
+        </ActionsMenu>
+      ) : null}
+      {editMode ? (
+        <EditMode
+          tool={tool}
+          setTool={setTool}
+          lat={lat}
+          lng={lng}
+          setLat={setLat}
+          setLng={setLng}
+          dirty={Boolean(lat && lng)}
+          onUndo={() => {
+            const prev = history.at(-1);
+            if (!prev) return;
+            setFuture([{ lat, lng }, ...future]);
+            setHistory(history.slice(0, -1));
+            setLat(prev.lat);
+            setLng(prev.lng);
+          }}
+          onRedo={() => {
+            const next = future[0];
+            if (!next) return;
+            setHistory([...history, { lat, lng }]);
+            setFuture(future.slice(1));
+            setLat(next.lat);
+            setLng(next.lng);
+          }}
+          onSave={() => { void saveLocation(); }}
+          onDiscard={() => {
+            if (!lat && !lng) { setEditMode(false); return; }
+            if (window.confirm("Discard unsaved map changes?")) {
+              setLat(""); setLng(""); setEditMode(false);
+            }
+          }}
+        />
+      ) : null}
+      <div className="row">
+        <button type="button" className={layer === "street" ? "primary" : ""} onClick={() => update({ layer: "street" })}>Street</button>
+        {config?.satellite.enabled ? (
+          <button type="button" className={layer === "satellite" ? "primary" : ""} onClick={() => update({ layer: "satellite" })}>Satellite</button>
+        ) : (
+          <span>Satellite unavailable. Satellite imagery is turned off for this deployment.</span>
+        )}
+        <button type="button" onClick={() => setRetryToken((value) => value + 1)}>Reset extent</button>
+        <button type="button" className="mobile-only" onClick={() => setMobilePane(mobilePane === "map" ? "list" : "map")}>
+          {mobilePane === "map" ? "List" : "Map"}
+        </button>
+      </div>
+      <div className="row atlas-filters">
+        <label>Holding Entity<input value={params.get("holdingEntityId") ?? ""} onChange={(e) => update({ holdingEntityId: e.target.value || null })} /></label>
+        <label>Space type<input value={params.get("spaceType") ?? ""} onChange={(e) => update({ spaceType: e.target.value || null })} /></label>
+        <label>Occupancy
+          <select value={params.get("occupancy") ?? ""} onChange={(e) => update({ occupancy: e.target.value || null })}>
+            <option value="">All</option>
+            <option value="occupied">Occupied</option>
+            <option value="vacant">Vacant</option>
+            <option value="notice">Notice given</option>
+          </select>
+        </label>
+        <label>Search<input value={params.get("q") ?? ""} onChange={(e) => update({ q: e.target.value || null })} /></label>
+        <label>As of<input type="date" value={asOf} onChange={(e) => update({ asOf: e.target.value })} /></label>
+        <button type="button" onClick={() => setParams(new URLSearchParams())}>Clear filters</button>
+      </div>
+      <p className="legend">
+        {Object.entries(STATUS_LABEL).map(([key, label]) => (
+          <span key={key}>{STATUS_ICON[key]} {label}</span>
+        ))}
+      </p>
+      {failed ? (
+        <p role="status">
+          Map tiles could not be loaded. Showing saved boundaries and the property list.
+          <button type="button" onClick={() => { setFailed(false); setRetryToken((value) => value + 1); }}>Retry</button>
+        </p>
+      ) : null}
+      <div className={`atlas-layout ${mobilePane}`}>
+        <div className="atlas-map-pane">
+          {failed || !config ? (
+            <FallbackCanvas features={features} selected={selected} onSelect={(id) => update({ select: id })} />
+          ) : (
+            <AtlasMap
+              config={config}
+              layer={layer}
+              features={features}
+              selected={selected}
+              editMode={editMode}
+              tool={tool}
+              retryToken={retryToken}
+              onSelect={(id) => update({ select: id })}
+              onMapClick={(nextLat, nextLng) => {
+                setHistory([...history, { lat, lng }]);
+                setLat(String(nextLat));
+                setLng(String(nextLng));
+              }}
+              onTilesFailed={onTilesFailed}
+            />
+          )}
+        </div>
+        <div className="atlas-list-pane stack">
+          {preview ? (
+            <div className="card atlas-preview">
+              <h2>{preview.name ?? preview.code}</h2>
+              <p>{preview.spaceType ?? "Property"} · {preview.areaSqFt ?? "—"} sq ft</p>
+              <p>{STATUS_ICON[preview.status] ?? "○"} {STATUS_LABEL[preview.status] ?? preview.status ?? preview.occupancy}</p>
+              <p>Tenant: {preview.tenant ?? "—"}</p>
+              {preview.baseRentCents != null ? <p>{formatMoney(preview.baseRentCents, preview.currency)}</p> : null}
+              {preview.kind === "space" || preview.assetId ? (
+                <Link to={preview.kind === "asset" ? `/assets/${preview.id}` : `/spaces/${preview.id}`}>Open dossier</Link>
+              ) : (
+                <Link to={`/assets/${preview.id}`}>Open dossier</Link>
+              )}
+              <button type="button" onClick={() => navigate(`/assets?view=hierarchy&select=${selected ?? ""}`)}>Show in hierarchy</button>
+            </div>
+          ) : null}
+          <h2>Without a map location</h2>
+          <ul>
+            {(atlas?.unlocated ?? []).map((asset: any) => (
+              <li key={asset.id}><Link to={`/assets/${asset.id}`}>{asset.name}</Link></li>
+            ))}
+          </ul>
+          <FloorplanLayer assetId={selectedAssetId ?? null} visible={floorplan} canEdit={mutate && editMode} onToggle={() => {
+            const next = !floorplan;
+            setFloorplan(next);
+            update({ floorplan: next ? "1" : null });
+          }} />
+          {hierarchy ? (
+            <HierarchyTable
+              items={hierarchy.items}
+              highlight={selected}
+              role={user.role}
+              onSplit={mutate ? setSplitSpace : undefined}
+              onMerge={mutate ? setMergeSpace : undefined}
+            />
+          ) : null}
+        </div>
+      </div>
+      <SplitStepper open={Boolean(splitSpace)} space={splitSpace} onClose={() => setSplitSpace(null)} />
+      <MergeStepper
+        open={Boolean(mergeSpace)}
+        space={mergeSpace}
+        siblings={hierarchy?.items.flatMap((item: any) => item.spaces) ?? []}
+        onClose={() => setMergeSpace(null)}
+      />
+    </section>
+  );
+}

@@ -4,6 +4,9 @@ import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
 import { canMutate } from "../../format";
+import { HierarchyTable } from "../atlas/HierarchyTable";
+import { MergeStepper } from "../atlas/MergeStepper";
+import { SplitStepper } from "../atlas/SplitStepper";
 
 interface Asset { id: string; name: string; assetClass: string; holdingEntityId: string; address: string | null }
 interface Entity { id: string; legalName: string }
@@ -31,6 +34,10 @@ export function AssetsPage({ user }: { user: AuthUser }) {
   const [drawer, setDrawer] = useState<"asset" | "space" | null>(null);
   const mutate = canMutate(user.role);
   const [params] = useSearchParams();
+  const view = params.get("view") === "hierarchy" ? "hierarchy" : "properties";
+  const [hierarchy, setHierarchy] = useState<any>(null);
+  const [splitSpace, setSplitSpace] = useState<any>(null);
+  const [mergeSpace, setMergeSpace] = useState<any>(null);
   useEffect(() => {
     const next = params.get("new");
     if (mutate && next === "asset") {
@@ -61,10 +68,20 @@ export function AssetsPage({ user }: { user: AuthUser }) {
     api.get<{ items: SpaceNode[] }>(`/api/v1/assets/${selectedAsset}/space-tree`).then((data) => setTree(data.items));
   }, [selectedAsset]);
 
+  useEffect(() => {
+    if (view !== "hierarchy") return;
+    api.get("/api/v1/atlas/hierarchy").then(setHierarchy).catch(() => setHierarchy(null));
+  }, [view]);
+
   return (
     <section className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>Assets</h1>
+        <div className="row">
+          <Link to="/assets">Properties</Link>
+          <Link to="/assets?view=hierarchy">Space Hierarchy</Link>
+          <Link to="/assets/atlas">Atlas</Link>
+        </div>
         {mutate ? (
           <div className="row">
             <button type="button" onClick={() => setDrawer("asset")}>New Asset</button>
@@ -81,6 +98,19 @@ export function AssetsPage({ user }: { user: AuthUser }) {
           ))}
         </select>
       </label>
+      {view === "hierarchy" && hierarchy ? (
+        <>
+          <HierarchyTable
+            items={hierarchy.items}
+            highlight={params.get("select")}
+            role={user.role}
+            onSplit={mutate ? setSplitSpace : undefined}
+            onMerge={mutate ? setMergeSpace : undefined}
+          />
+          <SplitStepper open={Boolean(splitSpace)} space={splitSpace} onClose={() => setSplitSpace(null)} />
+          <MergeStepper open={Boolean(mergeSpace)} space={mergeSpace} siblings={hierarchy.items.flatMap((item: any) => item.spaces)} onClose={() => setMergeSpace(null)} />
+        </>
+      ) : (
       <DataTable
         columns={[
           { key: "name", label: "Asset" },
@@ -93,6 +123,7 @@ export function AssetsPage({ user }: { user: AuthUser }) {
           address: asset.address ?? "—",
         }))}
       />
+      )}
       <label>
         Space tree explorer
         <select value={selectedAsset} onChange={(event) => setSelectedAsset(event.target.value)}>

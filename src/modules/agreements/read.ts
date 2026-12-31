@@ -90,7 +90,32 @@ export async function loadAgreementDetail(db: DbAdapter, id: string) {
       payload: parseJsonColumn(event.payload_json),
       occurredAt: event.occurred_at,
     })),
+    footprints: await loadFootprintSummaries(db, id),
   };
+}
+
+async function loadFootprintSummaries(db: DbAdapter, agreementId: string) {
+  try {
+    const rows = await db.all<Record<string, unknown>>(
+      `SELECT f.space_id, f.backfilled, v.version_number, v.geometry_geojson
+       FROM agreement_space_footprints f
+       JOIN space_spatial_versions v ON v.id = f.space_spatial_version_id
+       WHERE f.agreement_id = ?`,
+      [agreementId],
+    );
+    return rows.map((row) => ({
+      spaceId: row.space_id,
+      versionNumber: Number(row.version_number),
+      geometry: parseJsonColumn(row.geometry_geojson),
+      backfilled: Number(row.backfilled) === 1,
+      note:
+        Number(row.backfilled) === 1
+          ? "Footprint recorded from the initial layout captured when map history began; earlier boundary changes were not tracked."
+          : null,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function listAgreements(

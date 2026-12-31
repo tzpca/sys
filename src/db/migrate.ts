@@ -26,9 +26,12 @@ export async function migrate(db: DbAdapter, dir = migrationsDir()): Promise<str
     const sql = readFileSync(join(dir, file), "utf8");
     await db.transaction(async (tx) => {
       if (db.driver === "postgres") {
-        await tx.exec(stripSqliteTriggers(sql));
+        await tx.exec(stripSqliteTriggers(sql).replaceAll(" BLOB ", " BYTEA "));
         if (file === "0002_v2_ledger.sql") {
           await tx.exec(POSTGRES_APPEND_ONLY);
+        }
+        if (file === "0003_v2_atlas.sql") {
+          await tx.exec(POSTGRES_ATLAS_APPEND_ONLY);
         }
       } else {
         await tx.exec(sql);
@@ -69,4 +72,55 @@ DROP TRIGGER IF EXISTS audit_events_no_update ON audit_events;
 CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON audit_events FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
 DROP TRIGGER IF EXISTS audit_events_no_delete ON audit_events;
 CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+`;
+
+const POSTGRES_ATLAS_APPEND_ONLY = `
+CREATE OR REPLACE FUNCTION prevent_append_only_mutation()
+RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'append-only table';
+END;
+$$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION atlas_version_close_only()
+RETURNS trigger AS $$
+BEGIN
+  IF OLD.effective_to IS NULL AND NEW.effective_to IS NOT NULL
+     AND NEW.id = OLD.id
+     AND NEW.effective_from = OLD.effective_from
+     AND NEW.version_number = OLD.version_number THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'append-only table';
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS asset_spatial_versions_no_delete ON asset_spatial_versions;
+CREATE TRIGGER asset_spatial_versions_no_delete BEFORE DELETE ON asset_spatial_versions FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS asset_spatial_versions_update_guard ON asset_spatial_versions;
+CREATE TRIGGER asset_spatial_versions_update_guard BEFORE UPDATE ON asset_spatial_versions FOR EACH ROW EXECUTE PROCEDURE atlas_version_close_only();
+DROP TRIGGER IF EXISTS space_spatial_versions_no_delete ON space_spatial_versions;
+CREATE TRIGGER space_spatial_versions_no_delete BEFORE DELETE ON space_spatial_versions FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS space_spatial_versions_update_guard ON space_spatial_versions;
+CREATE TRIGGER space_spatial_versions_update_guard BEFORE UPDATE ON space_spatial_versions FOR EACH ROW EXECUTE PROCEDURE atlas_version_close_only();
+DROP TRIGGER IF EXISTS space_operations_no_update ON space_operations;
+CREATE TRIGGER space_operations_no_update BEFORE UPDATE ON space_operations FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS space_operations_no_delete ON space_operations;
+CREATE TRIGGER space_operations_no_delete BEFORE DELETE ON space_operations FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS space_lineage_no_update ON space_lineage;
+CREATE TRIGGER space_lineage_no_update BEFORE UPDATE ON space_lineage FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS space_lineage_no_delete ON space_lineage;
+CREATE TRIGGER space_lineage_no_delete BEFORE DELETE ON space_lineage FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS space_lineage_continuity_no_update ON space_lineage_continuity;
+CREATE TRIGGER space_lineage_continuity_no_update BEFORE UPDATE ON space_lineage_continuity FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS space_lineage_continuity_no_delete ON space_lineage_continuity;
+CREATE TRIGGER space_lineage_continuity_no_delete BEFORE DELETE ON space_lineage_continuity FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS agreement_space_footprints_no_update ON agreement_space_footprints;
+CREATE TRIGGER agreement_space_footprints_no_update BEFORE UPDATE ON agreement_space_footprints FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS agreement_space_footprints_no_delete ON agreement_space_footprints;
+CREATE TRIGGER agreement_space_footprints_no_delete BEFORE DELETE ON agreement_space_footprints FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS floorplans_no_delete ON floorplans;
+CREATE TRIGGER floorplans_no_delete BEFORE DELETE ON floorplans FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS floorplan_versions_no_update ON floorplan_versions;
+CREATE TRIGGER floorplan_versions_no_update BEFORE UPDATE ON floorplan_versions FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS floorplan_versions_no_delete ON floorplan_versions;
+CREATE TRIGGER floorplan_versions_no_delete BEFORE DELETE ON floorplan_versions FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
 `;

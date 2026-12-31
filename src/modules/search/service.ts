@@ -19,7 +19,7 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string) {
   const spaceFilter = entityFilterSql(actor, "a.holding_entity_id");
   const spaces = query
     ? await db.all<Record<string, unknown>>(
-        `SELECT s.id, s.code, s.name, s.space_type FROM spaces s
+        `SELECT s.id, s.code, s.name, s.space_type, s.status FROM spaces s
          JOIN assets a ON a.id = s.asset_id
          WHERE ${spaceFilter.sql} AND (
            LOWER(s.code) LIKE ? OR LOWER(s.name) LIKE ? OR LOWER(s.space_type) LIKE ?
@@ -77,7 +77,10 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string) {
       code: row.code,
       name: row.name,
       spaceType: row.space_type,
+      status: row.status,
+      retired: row.status === "retired",
       href: `/spaces/${row.id}`,
+      mapHref: `/assets/atlas?select=space:${row.id}`,
     })),
     parties: scopedParties.map((row) => ({
       id: row.id,

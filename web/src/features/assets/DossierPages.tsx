@@ -8,6 +8,8 @@ import { DossierHeader } from "../../components/DossierHeader";
 import { canAdmin, canMutate } from "../../format";
 import { EditAssetDrawer, EditEntityDrawer, EditSpaceDrawer } from "./EditDrawers";
 import { AssetFinancialsPanel, EntityLedgerPanel, SpaceFinancialsPanel } from "../ledger/FinancialPanels";
+import { SplitStepper } from "../atlas/SplitStepper";
+import { MergeStepper } from "../atlas/MergeStepper";
 
 function Tabs({ tabs, current, onChange }: { tabs: string[]; current: string; onChange: (tab: string) => void }) {
   return (
@@ -70,6 +72,7 @@ export function AssetDossier({ user }: { user: AuthUser }) {
   const [agreements, setAgreements] = useState<any[]>([]);
   const [tab, setTab] = useState("Overview");
   const [editOpen, setEditOpen] = useState(false);
+  const [history, setHistory] = useState<any>(null);
   const activity = useActivity("asset", id);
   useEffect(() => {
     if (!id) return;
@@ -80,6 +83,7 @@ export function AssetDossier({ user }: { user: AuthUser }) {
       setSpaceCount(count(result.items));
     });
     api.get<{ items: any[] }>("/api/v1/agreements?limit=200").then((result) => setAgreements(result.items));
+    api.get(`/api/v1/assets/${id}/spatial-history`).then(setHistory).catch(() => setHistory(null));
   }, [id]);
   if (!data) return <p>Loading…</p>;
   const related = agreements.filter((item) => item.spaces?.some((space: any) => space.assetId === id));
@@ -93,10 +97,14 @@ export function AssetDossier({ user }: { user: AuthUser }) {
       ]} actions={canMutate(user.role) ? (
         <ActionsMenu>
           <button type="button" onClick={() => setEditOpen(true)}>Edit Asset</button>
+          {!data.hasLocation ? <Link to={`/assets/atlas?select=asset:${data.id}`}>Set location</Link> : null}
         </ActionsMenu>
       ) : null} />
+      <p><Link to={`/assets/atlas?select=asset:${data.id}`}>View on map</Link></p>
+      {!data.hasLocation ? <p>{data.name} has no map location yet.</p> : null}
       <Tabs tabs={["Overview", "Spaces", "Agreements", "Financials", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? <p>{data.address ?? "No address"} · <Link to={`/entities/${data.holdingEntityId}`}>Holding Entity</Link></p> : null}
+      {tab === "Overview" && history ? <p>Spatial versions: {history.versions?.length ?? 0}</p> : null}
       {tab === "Spaces" ? <SpaceTree nodes={tree} /> : null}
       {tab === "Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
       {tab === "Financials" && id ? <AssetFinancialsPanel assetId={id} /> : null}
@@ -126,6 +134,9 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
   const [agreements, setAgreements] = useState<any[]>([]);
   const [tab, setTab] = useState("Overview");
   const [editOpen, setEditOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [history, setHistory] = useState<any>(null);
   const activity = useActivity("space", id);
   useEffect(() => {
     if (!id) return;
@@ -134,9 +145,13 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
       api.get(`/api/v1/assets/${space.assetId}`).then(setAsset);
     });
     api.get<{ items: any[] }>("/api/v1/agreements?limit=200").then((result) => setAgreements(result.items));
+    api.get(`/api/v1/spaces/${id}/spatial-history`).then(setHistory).catch(() => setHistory(null));
   }, [id]);
   if (!data) return <p>Loading…</p>;
   const related = agreements.filter((item) => item.spaces?.some((space: any) => space.id === id));
+  const mapHref = data.status === "retired" && data.retiredAt
+    ? `/assets/atlas?select=space:${data.id}&asOf=${data.retiredAt}`
+    : `/assets/atlas?select=space:${data.id}`;
   return (
     <section className="stack">
       <Breadcrumbs items={[
@@ -151,15 +166,29 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
       ]} actions={canMutate(user.role) ? (
         <ActionsMenu>
           <button type="button" onClick={() => setEditOpen(true)}>Edit Space</button>
+          {data.status !== "retired" ? <button type="button" onClick={() => setSplitOpen(true)}>Split space</button> : null}
+          {data.status !== "retired" ? <button type="button" onClick={() => setMergeOpen(true)}>Merge with…</button> : null}
         </ActionsMenu>
       ) : null} />
+      <p><Link to={mapHref}>View on map</Link></p>
+      {data.status === "retired" ? <p>Retired {data.retiredAt}</p> : null}
       <Tabs tabs={["Overview", "Sub-Spaces", "Current & Past Agreements", "Financials", "Activity"]} current={tab} onChange={setTab} />
-      {tab === "Overview" ? <p>Effective from {data.effectiveFrom} to {data.effectiveTo ?? "open"}</p> : null}
+      {tab === "Overview" ? (
+        <div className="stack">
+          <p>Effective from {data.effectiveFrom} to {data.effectiveTo ?? "open"}</p>
+          <p>Predecessors: {data.predecessors?.map((item: any) => <Link key={item.id} to={`/spaces/${item.id}`}>{item.code}</Link>) ?? "None"}</p>
+          <p>Successors: {data.successors?.map((item: any) => <Link key={item.id} to={`/spaces/${item.id}`}>{item.code} </Link>) ?? "None"}</p>
+          <h2>Spatial history</h2>
+          <ol>{history?.versions?.map((item: any) => <li key={item.id}>v{item.versionNumber} {item.changeKind} · {item.effectiveFrom} · {item.reason ?? "—"}</li>)}</ol>
+        </div>
+      ) : null}
       {tab === "Sub-Spaces" ? <ul>{data.children?.map((child: any) => <li key={child.id}><Link to={`/spaces/${child.id}`}>{child.code} {child.name}</Link></li>)}</ul> : null}
       {tab === "Current & Past Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
       {tab === "Financials" && id ? <SpaceFinancialsPanel spaceId={id} /> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditSpaceDrawer open={editOpen} space={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/spaces/${id}`).then(setData)} />
+      <SplitStepper open={splitOpen} space={data} onClose={() => setSplitOpen(false)} />
+      <MergeStepper open={mergeOpen} space={data} siblings={data.children ?? []} onClose={() => setMergeOpen(false)} />
     </section>
   );
 }

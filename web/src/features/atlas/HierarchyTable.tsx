@@ -1,0 +1,93 @@
+import { Link } from "react-router-dom";
+import { canMutate } from "../../format";
+import { STATUS_ICON, STATUS_LABEL } from "./atlasState";
+
+export function HierarchyTable({
+  items,
+  highlight,
+  role,
+  onSplit,
+  onMerge,
+}: {
+  items: Array<{ asset: any; spaces: any[] }>;
+  highlight: string | null;
+  role: string;
+  onSplit?: (space: any) => void;
+  onMerge?: (space: any) => void;
+}) {
+  const mutate = canMutate(role);
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Record</th>
+            <th>Type</th>
+            <th>Area</th>
+            <th>Status</th>
+            <th>Tenant</th>
+            <th>Map</th>
+            {mutate ? <th>Actions</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((group) => (
+            <HierarchyGroup
+              key={group.asset.id}
+              group={group}
+              highlight={highlight}
+              mutate={mutate}
+              onSplit={onSplit}
+              onMerge={onMerge}
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function HierarchyGroup({
+  group, highlight, mutate, onSplit, onMerge,
+}: {
+  group: { asset: any; spaces: any[] };
+  highlight: string | null;
+  mutate: boolean;
+  onSplit?: (space: any) => void;
+  onMerge?: (space: any) => void;
+}) {
+  return (
+    <>
+      <tr className={highlight === `asset:${group.asset.id}` ? "highlight" : ""}>
+        <td><Link to={`/assets/${group.asset.id}`}>{group.asset.name}</Link></td>
+        <td>Property</td>
+        <td>—</td>
+        <td>{group.asset.hasLocation ? "Located" : "Without a map location"}</td>
+        <td>—</td>
+        <td><Link to={`/assets/atlas?select=asset:${group.asset.id}`}>View on map</Link></td>
+        {mutate ? <td>—</td> : null}
+      </tr>
+      {group.spaces.map((space) => {
+        const status = space.statusLabel ?? space.occupancy ?? "vacant";
+        return (
+          <tr key={space.id} id={`hier-${space.id}`} className={highlight === `space:${space.id}` ? "highlight" : ""}>
+            <td>
+              <Link to={`/spaces/${space.id}`}>{space.code} {space.name}</Link>
+            </td>
+            <td>{space.spaceType}</td>
+            <td>{space.areaSqFt ?? "—"}</td>
+            <td>{STATUS_ICON[status] ?? "○"} {STATUS_LABEL[status] ?? status}</td>
+            <td>{space.tenant ?? "—"}</td>
+            <td><Link to={`/assets/atlas?select=space:${space.id}`}>View on map</Link></td>
+            {mutate ? (
+              <td>
+                <button type="button" onClick={() => onSplit?.(space)}>Split space</button>
+                <button type="button" onClick={() => onMerge?.(space)}>Merge with…</button>
+              </td>
+            ) : null}
+          </tr>
+        );
+      })}
+    </>
+  );
+}

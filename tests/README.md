@@ -27,6 +27,7 @@ Actions CI for this repository.
 | `tests/unit/phase2-review-fixes.test.ts` | Unit | Review fixes: reversed charges/payments/expenses, cross-agreement allocations, scoped book lookup, CSV in-file duplicates, split reconciliation matches, loan cash-flow category, and deposit-due audit events | `@Code` |
 | `tests/unit/phase2-cycle2-fixes.test.ts` | Unit | Paid-charge reversal keeps Accounts Receivable and Unapplied Credits synchronized, and charge lists honor the `assetId` filter | `@Code` |
 | `tests/unit/phase2-cycle3-fixes.test.ts` | Unit | Reversing a charge settled by credit allocation or deposit application restores Unapplied Credits on both the 2200 ledger balance and tenant-statement `unappliedCredit` | `@Code` |
+| `tests/unit/ac-phase3-atlas.test.ts` | Unit | Phase 3 atlas migration and backfill, geometry validation, split/merge lineage, as-of history, occupancy continuity, ledger integrity, scoped atlas queries, OpenAPI, idempotency, RBAC, audit, floorplans, and tile configuration | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for runtime synthetic credentials, bootstrap, role setup, and dossier assertions | `@Test` |
 | `tests/e2e/ledger-helpers.ts` | E2E | Shared Playwright helpers for Phase 2 ledger setup, charge posting, and financial dossier assertions | `@Test` |
@@ -41,11 +42,12 @@ Actions CI for this repository.
 | `tests/e2e/ac17-bank-reconciliation-periods.spec.ts` | E2E | Through the SPA: preview and commit a synthetic bank CSV, confirm a suggested match, make a manual match, create a missing ledger entry, block reconciliation while unbalanced, complete it at zero difference, then close and reopen a period as Owner / Admin with a reason | `@Test` |
 | `tests/e2e/ac18-reports-search-rbac.spec.ts` | E2E | Extended Rent Roll, aging buckets, P&L, NOI, cash flow, trial balance, and Overview figures drill to journal entries; `Cmd/Ctrl+K` finds a payment by cheque number; viewer UI hides financial actions; 1280×800 and 390×844 show no runtime errors or horizontal overflow | `@Test` |
 
-`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for Phase 1 AC-10 through AC-14 and Phase 2 AC-14 through AC-18 is owned by `@Test`.
+`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for Phase 1 AC-10 through AC-14, Phase 2 AC-14 through AC-18, and Phase 3 AC-13 through AC-22 is owned by `@Test`.
 
 ## Manual-only or intentionally not automated
 
 - AC-20 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check of Phase 2 screens in Safari/Firefox and on physical mobile devices.
+- Phase 3 AC-21 (`manual-only: requires live external tile services`): live Street and Satellite tiles in a real browser with the default configuration.
 
 ## How to run
 

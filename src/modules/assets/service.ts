@@ -123,7 +123,17 @@ export async function getAsset(db: DbAdapter, actor: AuthUser, id: string) {
     throw notFound("Asset not found");
   }
   assertEntityVisible(actor, String(row.holding_entity_id));
-  return mapAsset(row);
+  const { currentAssetVersion } = await import("../atlas/versions.js");
+  const version = await currentAssetVersion(db, id);
+  const located = Boolean(version?.pin || version?.boundary);
+  return {
+    ...mapAsset(row),
+    spatialVersion: version?.versionNumber ?? 1,
+    pin: version?.pin ?? null,
+    boundary: version?.boundary ?? null,
+    mapLocation: located,
+    hasLocation: located,
+  };
 }
 
 export async function createAsset(
@@ -166,6 +176,8 @@ export async function createAsset(
       ],
     );
     const created = mapAsset((await tx.get<Record<string, unknown>>("SELECT * FROM assets WHERE id = ?", [id]))!);
+    const { insertInitialAssetVersion } = await import("../atlas/versions.js");
+    await insertInitialAssetVersion(tx, id, actor.id, now.slice(0, 10));
     await writeAudit(tx, {
       actor,
       action: "asset.create",

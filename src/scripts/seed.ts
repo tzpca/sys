@@ -84,13 +84,93 @@ async function main(): Promise<void> {
     [storage, assetB, null, "ST-1", "Sample Storage Bay", "storage", 600],
     [industrial, assetB, null, "IND-1", "Sample Industrial Bay", "industrial", 8000],
   ];
+  const campusPin = JSON.stringify({ type: "Point", coordinates: [12.34, 56.78] });
+  const campusBoundary = JSON.stringify({
+    type: "Polygon",
+    coordinates: [[[12.339, 56.779], [12.342, 56.779], [12.342, 56.781], [12.339, 56.781], [12.339, 56.779]]],
+  });
+  const suiteBoundary = JSON.stringify({
+    type: "Polygon",
+    coordinates: [[[12.3394, 56.7794], [12.3404, 56.7794], [12.3404, 56.7802], [12.3394, 56.7802], [12.3394, 56.7794]]],
+  });
+  const stallBoundary = JSON.stringify({
+    type: "Polygon",
+    coordinates: [[[12.3406, 56.7794], [12.3412, 56.7794], [12.3412, 56.7800], [12.3406, 56.7800], [12.3406, 56.7794]]],
+  });
+  await db.run(
+    `INSERT INTO asset_spatial_versions (
+      id, asset_id, version_number, pin_geojson, boundary_geojson, effective_from, effective_to,
+      actor_user_id, reason, created_at
+    ) VALUES (?, ?, 1, ?, ?, '2025-01-01', NULL, NULL, 'seed', ?)`,
+    [newId(), assetA, campusPin, campusBoundary, now],
+  );
+  await db.run(
+    `INSERT INTO asset_spatial_versions (
+      id, asset_id, version_number, pin_geojson, boundary_geojson, effective_from, effective_to,
+      actor_user_id, reason, created_at
+    ) VALUES (?, ?, 1, NULL, NULL, '2025-01-01', NULL, NULL, 'seed', ?)`,
+    [newId(), assetB, now],
+  );
+
+  const geometryByCode: Record<string, string | null> = {
+    "STE-100": suiteBoundary,
+    "PK-01": stallBoundary,
+  };
   for (const [id, assetId, parent, code, name, type, area] of spaces) {
     await db.run(
       `INSERT INTO spaces (
         id, asset_id, parent_space_id, code, name, space_type, area_sq_ft, is_exclusive, status,
         effective_from, effective_to, geometry_geojson, floorplan_overlay_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'active', '2025-01-01', NULL, NULL, NULL, ?, ?)`,
-      [id, assetId, parent, code, name, type, area, now, now],
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'active', '2025-01-01', NULL, ?, NULL, ?, ?)`,
+      [id, assetId, parent, code, name, type, area, geometryByCode[code] ?? null, now, now],
+    );
+    await db.run(
+      `INSERT INTO space_spatial_versions (
+        id, space_id, version_number, parent_space_id, area_sq_ft, is_exclusive, geometry_geojson,
+        floorplan_id, floorplan_geometry_json, effective_from, effective_to, change_kind, operation_id,
+        actor_user_id, reason, created_at
+      ) VALUES (?, ?, 1, ?, ?, 1, ?, NULL, NULL, '2025-01-01', NULL, 'initial', NULL, NULL, 'seed', ?)`,
+      [newId(), id, parent, area, geometryByCode[code] ?? null, now],
+    );
+  }
+
+  const retiredId = newId();
+  const successorA = newId();
+  const successorB = newId();
+  const operationId = newId();
+  await db.run(
+    `INSERT INTO spaces (
+      id, asset_id, parent_space_id, code, name, space_type, area_sq_ft, is_exclusive, status,
+      effective_from, effective_to, geometry_geojson, floorplan_overlay_json, created_at, updated_at
+    ) VALUES (?, ?, ?, 'SPL-OLD', 'Sample Split Original', 'storage', 600, 1, 'retired', '2025-01-01', ?, NULL, NULL, ?, ?)`,
+    [retiredId, assetB, null, now.slice(0, 10), now, now],
+  );
+  await db.run(
+    `INSERT INTO spaces (
+      id, asset_id, parent_space_id, code, name, space_type, area_sq_ft, is_exclusive, status,
+      effective_from, effective_to, geometry_geojson, floorplan_overlay_json, created_at, updated_at
+    ) VALUES (?, ?, NULL, 'SPL-A', 'Sample Split A', 'storage', 300, 1, 'active', ?, NULL, NULL, NULL, ?, ?)`,
+    [successorA, assetB, now.slice(0, 10), now, now],
+  );
+  await db.run(
+    `INSERT INTO spaces (
+      id, asset_id, parent_space_id, code, name, space_type, area_sq_ft, is_exclusive, status,
+      effective_from, effective_to, geometry_geojson, floorplan_overlay_json, created_at, updated_at
+    ) VALUES (?, ?, NULL, 'SPL-B', 'Sample Split B', 'storage', 300, 1, 'active', ?, NULL, NULL, NULL, ?, ?)`,
+    [successorB, assetB, now.slice(0, 10), now, now],
+  );
+  for (const [spaceId, parent, area, from, kind] of [
+    [retiredId, null, 600, "2025-01-01", "retire"],
+    [successorA, null, 300, now.slice(0, 10), "split"],
+    [successorB, null, 300, now.slice(0, 10), "split"],
+  ] as Array<[string, string | null, number, string, string]>) {
+    await db.run(
+      `INSERT INTO space_spatial_versions (
+        id, space_id, version_number, parent_space_id, area_sq_ft, is_exclusive, geometry_geojson,
+        floorplan_id, floorplan_geometry_json, effective_from, effective_to, change_kind, operation_id,
+        actor_user_id, reason, created_at
+      ) VALUES (?, ?, 1, ?, ?, 1, NULL, NULL, NULL, ?, NULL, ?, ?, NULL, 'seed lineage', ?)`,
+      [newId(), spaceId, parent, area, from, kind, operationId, now],
     );
   }
 
@@ -164,6 +244,51 @@ async function main(): Promise<void> {
     [newId(), agreementId, JSON.stringify({ percentBps: 300 }), JSON.stringify({ cam: true }), actorId, now],
   );
   await db.run("INSERT INTO agreement_spaces (agreement_id, space_id) VALUES (?, ?)", [agreementId, suite]);
+  const suiteVersion = await db.get<{ id: string }>(
+    "SELECT id FROM space_spatial_versions WHERE space_id = ? AND version_number = 1",
+    [suite],
+  );
+  if (suiteVersion) {
+    await db.run(
+      `INSERT INTO agreement_space_footprints (
+        agreement_id, space_id, space_spatial_version_id, backfilled, captured_at
+      ) VALUES (?, ?, ?, 1, ?)`,
+      [agreementId, suite, suiteVersion.id, now],
+    );
+  }
+  await db.run(
+    `INSERT INTO space_operations (
+      id, kind, asset_id, holding_entity_id, effective_date, common_area_remainder_sq_ft,
+      occupancy_resolution, reason, actor_user_id, created_at
+    ) VALUES (?, 'split', ?, ?, ?, 0, 'none', 'Synthetic split example', ?, ?)`,
+    [operationId, assetB, entityB, now.slice(0, 10), actorId, now],
+  );
+  await db.run(
+    "INSERT INTO space_lineage (operation_id, predecessor_space_id, successor_space_id) VALUES (?, ?, ?)",
+    [operationId, retiredId, successorA],
+  );
+  await db.run(
+    "INSERT INTO space_lineage (operation_id, predecessor_space_id, successor_space_id) VALUES (?, ?, ?)",
+    [operationId, retiredId, successorB],
+  );
+  const floorplanId = newId();
+  const floorplanVersionId = newId();
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  await db.run(
+    `INSERT INTO floorplans (id, asset_id, space_id, name, current_version_number, created_at, updated_at)
+     VALUES (?, ?, ?, 'Sample Floor Plan', 1, ?, ?)`,
+    [floorplanId, assetA, floor, now, now],
+  );
+  await db.run(
+    `INSERT INTO floorplan_versions (
+      id, floorplan_id, version_number, content_type, byte_size, width_px, height_px, image_bytes,
+      overlay_bounds_json, rotation_deg, opacity, actor_user_id, created_at
+    ) VALUES (?, ?, 1, 'image/png', ?, 1, 1, ?, NULL, 0, 1, ?, ?)`,
+    [floorplanVersionId, floorplanId, png.byteLength, png, actorId, now],
+  );
   await db.run("INSERT INTO agreement_parties (agreement_id, party_id, role) VALUES (?, ?, 'occupant')", [
     agreementId,
     occupant,

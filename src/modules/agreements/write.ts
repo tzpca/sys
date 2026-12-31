@@ -98,6 +98,10 @@ export async function createAgreement(
     }
   }
   return db.transaction(async (tx) => {
+    const { assertSpaceLeasable } = await import("../atlas/occupancy-lineage.js");
+    for (const spaceId of input.spaceIds) {
+      await assertSpaceLeasable(tx, spaceId, input.startDate, input.endDate ?? null);
+    }
     if (input.activate) {
       await assertExclusiveAvailability(tx, input.spaceIds, input.startDate, input.endDate ?? null);
     }
@@ -142,6 +146,8 @@ export async function createAgreement(
     for (const spaceId of input.spaceIds) {
       await tx.run("INSERT INTO agreement_spaces (agreement_id, space_id) VALUES (?, ?)", [id, spaceId]);
     }
+    const { recordAgreementFootprints } = await import("../atlas/versions.js");
+    await recordAgreementFootprints(tx, id, input.spaceIds, false);
     for (const party of input.parties) {
       await tx.run(
         "INSERT INTO agreement_parties (agreement_id, party_id, role) VALUES (?, ?, ?)",
