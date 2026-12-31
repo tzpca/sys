@@ -75,7 +75,7 @@ test.describe("AC-17 bi-directional Atlas navigation and URL state", () => {
     await page.getByRole("link", { name: "View on map" }).click();
     await expect(page.getByText(`${ASSET_B} has no map location yet.`)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Without a map location" })).toBeVisible();
-    await expect(page.getByRole("link", { name: ASSET_B })).toBeVisible();
+    await expect(page.getByRole("list").getByRole("link", { name: ASSET_B })).toBeVisible();
 
     const shared = `/assets/atlas?select=space:${space.id}&occupancy=occupied&asOf=2026-12-31&layer=street`;
     await page.goto(shared);
@@ -91,7 +91,7 @@ test.describe("AC-17 bi-directional Atlas navigation and URL state", () => {
     await expect(page.locator("tr.highlight")).toContainText("STE-100");
     await expect(page.getByRole("link", { name: "Open dossier" })).toBeVisible();
 
-    await page.getByRole("link", { name: ASSET_A }).first().click();
+    await page.getByRole("table").getByRole("link", { name: ASSET_A }).click();
     await expect(page.getByRole("heading", { name: ASSET_A })).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/occupancy=occupied/);
