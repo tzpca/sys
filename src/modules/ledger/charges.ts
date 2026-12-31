@@ -15,6 +15,7 @@ import { entryIsReversed } from "./reversals.js";
 import { writeAudit } from "../audit/service.js";
 import { utcToday } from "../atlas/dates.js";
 import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
+import { subCents } from "../../money.js";
 
 export interface ChargePreviewInput {
   agreementId: string;
@@ -216,7 +217,7 @@ export async function chargeOpenAmount(db: DbAdapter, chargeId: string): Promise
      WHERE charge_id = ? AND reversed_by_entry_id IS NULL`,
     [chargeId],
   );
-  return Number(charge.amount_cents) - Number(allocated?.n ?? 0);
+  return subCents(Number(charge.amount_cents), Number(allocated?.n ?? 0));
 }
 
 export async function chargeStatus(db: DbAdapter, chargeId: string): Promise<"open" | "partially_paid" | "paid" | "informational" | "reversed"> {

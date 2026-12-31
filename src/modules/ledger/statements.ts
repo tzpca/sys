@@ -7,7 +7,7 @@ import { daysBetween, todayIso } from "./dates.js";
 import { unappliedCredit } from "./payments.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
-import { addCents } from "../../money.js";
+import { addCents, subCents } from "../../money.js";
 
 export async function agreementReceivable(db: DbAdapter, agreementId: string, asOf: string) {
   const charges = await db.all<Record<string, unknown>>(
@@ -19,11 +19,11 @@ export async function agreementReceivable(db: DbAdapter, agreementId: string, as
   let overdueCents = 0;
   for (const charge of charges) {
     if (await chargeIsReversed(db, String(charge.id))) continue;
-    chargedCents += Number(charge.amount_cents);
+    chargedCents = addCents(chargedCents, Number(charge.amount_cents));
     const open = await chargeOpenAmount(db, String(charge.id));
-    outstandingCents += Math.max(0, open);
+    outstandingCents = addCents(outstandingCents, Math.max(0, open));
     if (String(charge.due_date) < asOf) {
-      overdueCents += Math.max(0, open);
+      overdueCents = addCents(overdueCents, Math.max(0, open));
     }
   }
   const paid = await db.get<{ n: number }>(
@@ -142,7 +142,7 @@ async function statementForAgreement(db: DbAdapter, agreementId: string) {
     agreementId,
     openingBalanceCents: 0,
     lines,
-    closingBalanceCents: balances.outstandingCents - balances.unappliedCreditCents,
+    closingBalanceCents: subCents(balances.outstandingCents, balances.unappliedCreditCents),
     ...balances,
   };
 }
@@ -216,13 +216,13 @@ export async function agingReport(
       unappliedCreditCents: await unappliedCredit(db, agreementId),
     };
     const due = String(charge.due_date);
-    if (due >= asOf) current.currentCents = Number(current.currentCents) + open;
+    if (due >= asOf) current.currentCents = addCents(Number(current.currentCents), open);
     else {
       const days = daysBetween(due, asOf);
-      if (days <= 30) current.days1to30Cents = Number(current.days1to30Cents) + open;
-      else if (days <= 60) current.days31to60Cents = Number(current.days31to60Cents) + open;
-      else if (days <= 90) current.days61to90Cents = Number(current.days61to90Cents) + open;
-      else current.days90PlusCents = Number(current.days90PlusCents) + open;
+      if (days <= 30) current.days1to30Cents = addCents(Number(current.days1to30Cents), open);
+      else if (days <= 60) current.days31to60Cents = addCents(Number(current.days31to60Cents), open);
+      else if (days <= 90) current.days61to90Cents = addCents(Number(current.days61to90Cents), open);
+      else current.days90PlusCents = addCents(Number(current.days90PlusCents), open);
     }
     byAgreement.set(agreementId, current);
   }

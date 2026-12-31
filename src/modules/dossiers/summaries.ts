@@ -11,7 +11,7 @@ import { assetAreaSqFt, assetDisplayOccupancy, displayOccupancy, rollupAreaSqFt 
 import { agreementReceivable } from "../ledger/statements.js";
 import { hasLedgerCapability } from "../ledger/rbac.js";
 import { getParty } from "../parties/service.js";
-import { addCents } from "../../money.js";
+import { addCents, isMonetaryError, subCents } from "../../money.js";
 
 const TENANT_ROLES = new Set(["occupant", "co_tenant"]);
 
@@ -22,7 +22,8 @@ function moneyBucket() {
 async function agreementMoney(db: DbAdapter, agreementId: string, asOf: string) {
   try {
     return await agreementReceivable(db, agreementId, asOf);
-  } catch {
+  } catch (error) {
+    if (isMonetaryError(error)) throw error;
     return { chargedCents: 0, paidCents: 0, outstandingCents: 0, overdueCents: 0, depositHeldCents: 0 };
   }
 }
@@ -61,7 +62,7 @@ function addMoney(
 function finishFinancials(financials: Record<string, ReturnType<typeof moneyBucket>>) {
   for (const bucket of Object.values(financials)) {
     bucket.incomeCents = bucket.chargesCents;
-    bucket.noiCents = bucket.incomeCents - bucket.expensesCents;
+    bucket.noiCents = subCents(bucket.incomeCents, bucket.expensesCents);
   }
 }
 

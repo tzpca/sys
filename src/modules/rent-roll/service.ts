@@ -8,7 +8,7 @@ import { occupancyStatus } from "../atlas/occupancy-lineage.js";
 import { displayOccupancy, occupancyMatchesFilter, rollupAreaSqFt } from "../atlas/rollups.js";
 import { inHalfOpen, utcToday } from "../atlas/dates.js";
 import { agreementInForce, agreementLinksForSpace } from "../atlas/lineage.js";
-import { addCents } from "../../money.js";
+import { addCents, isMonetaryError } from "../../money.js";
 
 export interface RentRollFilters {
   entityId?: string;
@@ -247,7 +247,8 @@ async function rentRollMoney(db: DbAdapter, agreementId: string | null, asOf?: s
       overdueCents: rec.overdueCents,
       depositHeldCents: rec.depositHeldCents,
     };
-  } catch {
+  } catch (error) {
+    if (isMonetaryError(error)) throw error;
     return { chargedCents: 0, paidCents: 0, outstandingCents: 0, overdueCents: 0, depositHeldCents: 0 };
   }
 }
@@ -352,7 +353,8 @@ async function overviewMoney(db: DbAdapter, actor: AuthUser) {
   try {
     const { overviewFinancials } = await import("../ledger/reports.js");
     return overviewFinancials(db, actor);
-  } catch {
+  } catch (error) {
+    if (isMonetaryError(error)) throw error;
     return { totalsByCurrency: {} };
   }
 }

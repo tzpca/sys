@@ -6,6 +6,7 @@ import { setClockForTests } from "../../src/clock.js";
 import { migrate } from "../../src/db/migrate.js";
 import { asInt } from "../../src/db/adapter.js";
 import { parseDecimalToCents } from "../../src/modules/ledger/money-parse.js";
+import { addCents, subCents } from "../../src/money.js";
 import { parsePgInt8, parsePgNumeric } from "../../src/db/numeric.js";
 import {
   bootstrapAdmin,
@@ -555,5 +556,56 @@ describe("PostgreSQL parity AC-6 cross-feature flow", () => {
     await app.close();
     await db.close();
     setClockForTests(null);
+  });
+});
+
+describe("PostgreSQL parity review fixes for monetary reads and sums", () => {
+  it("propagates out-of-range and overflow money through Rent Roll and dossier summaries", async () => {
+    const { app, db, cookie, seeded } = await setupLedgerApp();
+    const agreement = await createActiveAgreement(app, cookie, seeded, { baseRentCents: 100000, depositCents: 0 });
+    const first = await json(app, "POST", "/api/v1/ledger/charges", {
+      agreementId: agreement.id, chargeType: "other", amountCents: Number.MAX_SAFE_INTEGER,
+      serviceStart: "2026-06-01", serviceEnd: "2026-06-30", dueDate: "2026-06-01",
+    }, idem(cookie));
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const second = await json(app, "POST", "/api/v1/ledger/charges", {
+      agreementId: agreement.id, chargeType: "other", amountCents: Number.MAX_SAFE_INTEGER,
+      serviceStart: "2026-06-01", serviceEnd: "2026-06-30", dueDate: "2026-06-02",
+    }, idem(cookie));
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+
+    const overflowRoll = await json(app, "GET", `/api/v1/rent-roll?entityId=${seeded.entityA.id}`, undefined, { cookie });
+    assert.equal(overflowRoll.status, 500, JSON.stringify(overflowRoll.body));
+    assert.notEqual(overflowRoll.body?.items?.[0]?.chargedCents, 0);
+    const overflowSummary = await json(app, "GET", `/api/v1/assets/${seeded.assetA.id}/summary`, undefined, { cookie });
+    assert.equal(overflowSummary.status, 500, JSON.stringify(overflowSummary.body));
+    const overflowOverview = await json(app, "GET", "/api/v1/overview", undefined, { cookie });
+    assert.equal(overflowOverview.status, 500, JSON.stringify(overflowOverview.body));
+
+    await app.close();
+    await db.close();
+
+    const unsafe = await setupLedgerApp();
+    const unsafeAgreement = await createActiveAgreement(unsafe.app, unsafe.cookie, unsafe.seeded);
+    const charge = await json(unsafe.app, "POST", "/api/v1/ledger/charges", {
+      agreementId: unsafeAgreement.id, chargeType: "rent", serviceStart: "2026-06-01",
+      serviceEnd: "2026-06-30", dueDate: "2026-06-01",
+    }, idem(unsafe.cookie));
+    assert.equal(charge.status, 200, JSON.stringify(charge.body));
+    await unsafe.db.exec(`UPDATE charges SET amount_cents = 9007199254740993 WHERE id = '${charge.body.id}'`);
+    const unsafeRoll = await json(unsafe.app, "GET", `/api/v1/rent-roll?entityId=${unsafe.seeded.entityA.id}`, undefined, { cookie: unsafe.cookie });
+    assert.equal(unsafeRoll.status, 500, JSON.stringify(unsafeRoll.body));
+    const unsafeSummary = await json(unsafe.app, "GET", `/api/v1/assets/${unsafe.seeded.assetA.id}/summary`, undefined, { cookie: unsafe.cookie });
+    assert.equal(unsafeSummary.status, 500, JSON.stringify(unsafeSummary.body));
+    await unsafe.app.close();
+    await unsafe.db.close();
+    setClockForTests(null);
+  });
+
+  it("keeps checked monetary addition and subtraction inside the safe-integer range", () => {
+    assert.equal(addCents(3_000_000_000, 3_000_000_000), 6_000_000_000);
+    assert.equal(subCents(6_000_000_000, 3_000_000_000), 3_000_000_000);
+    assert.throws(() => addCents(Number.MAX_SAFE_INTEGER, 1), /safe integer range/);
+    assert.throws(() => subCents(Number.MIN_SAFE_INTEGER, 1), /safe integer range/);
   });
 });

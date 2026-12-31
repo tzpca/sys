@@ -6,7 +6,7 @@ import { todayIso } from "./dates.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
 import { utcToday } from "../atlas/dates.js";
-import { addCents } from "../../money.js";
+import { addCents, subCents } from "../../money.js";
 
 export interface ReportFilters {
   from?: string;
@@ -139,15 +139,15 @@ export async function profitAndLoss(db: DbAdapter, actor: AuthUser, filters: Rep
       incomeCents: 0, expenseCents: 0, netCents: 0, byClassification: {}, entryIds: [],
     }));
     const amount = line.account_type === "income"
-      ? Number(line.credit_cents) - Number(line.debit_cents)
-      : Number(line.debit_cents) - Number(line.credit_cents);
-    if (line.account_type === "income") bucket.incomeCents += amount;
-    else bucket.expenseCents += amount;
-    bucket.byClassification[line.classification] = (bucket.byClassification[line.classification] ?? 0) + amount;
+      ? subCents(Number(line.credit_cents), Number(line.debit_cents))
+      : subCents(Number(line.debit_cents), Number(line.credit_cents));
+    if (line.account_type === "income") bucket.incomeCents = addCents(bucket.incomeCents, amount);
+    else bucket.expenseCents = addCents(bucket.expenseCents, amount);
+    bucket.byClassification[line.classification] = addCents(bucket.byClassification[line.classification] ?? 0, amount);
     if (!bucket.entryIds.includes(line.entry_id)) bucket.entryIds.push(line.entry_id);
   }
   for (const bucket of Object.values(totalsByCurrency)) {
-    bucket.netCents = bucket.incomeCents - bucket.expenseCents;
+    bucket.netCents = subCents(bucket.incomeCents, bucket.expenseCents);
   }
   return { basis: "accrual", from: filters.from, to: filters.to, totalsByCurrency };
 }
@@ -161,7 +161,7 @@ export async function noiReport(db: DbAdapter, actor: AuthUser, filters: ReportF
     totalsByCurrency[currency] = {
       operatingIncomeCents,
       operatingExpenseCents,
-      noiCents: operatingIncomeCents - operatingExpenseCents,
+      noiCents: subCents(operatingIncomeCents, operatingExpenseCents),
       entryIds: bucket.entryIds,
     };
   }
@@ -213,7 +213,7 @@ export async function cashFlowReport(db: DbAdapter, actor: AuthUser, filters: Re
       categories: { operating: 0, deposits: 0, financing_owner: 0, investing_capital: 0, other: 0 },
       entryIds: [],
     }));
-    const change = Number(line.debit_cents) - Number(line.credit_cents);
+    const change = subCents(Number(line.debit_cents), Number(line.credit_cents));
     const counterparts = await db.all<{ classification: string }>(
       `SELECT a.classification FROM journal_lines l
        JOIN ledger_accounts a ON a.id = l.account_id
@@ -221,11 +221,11 @@ export async function cashFlowReport(db: DbAdapter, actor: AuthUser, filters: Re
       [line.entry_id],
     );
     const category = cashFlowCategory(line.source_type, counterparts.map((row) => row.classification));
-    if (change > 0) bucket.inflowCents += change;
-    else if (change < 0) bucket.outflowCents += -change;
-    bucket.netChangeCents += change;
-    bucket.netCashFlowCents += change;
-    bucket.categories[category] += change;
+    if (change > 0) bucket.inflowCents = addCents(bucket.inflowCents, change);
+    else if (change < 0) bucket.outflowCents = addCents(bucket.outflowCents, -change);
+    bucket.netChangeCents = addCents(bucket.netChangeCents, change);
+    bucket.netCashFlowCents = addCents(bucket.netCashFlowCents, change);
+    bucket.categories[category] = addCents(bucket.categories[category], change);
     if (!bucket.entryIds.includes(line.entry_id)) bucket.entryIds.push(line.entry_id);
   }
   return { basis: "cash", from: filters.from, to: filters.to, totalsByCurrency };
@@ -241,14 +241,14 @@ export async function trialBalance(db: DbAdapter, actor: AuthUser, filters: Repo
     const current = byAccount.get(line.account_id) ?? {
       currency: line.currency, code: line.account_code, name: line.account_name, debit: 0, credit: 0, entryIds: [],
     };
-    current.debit += Number(line.debit_cents);
-    current.credit += Number(line.credit_cents);
+    current.debit = addCents(current.debit, Number(line.debit_cents));
+    current.credit = addCents(current.credit, Number(line.credit_cents));
     if (!current.entryIds.includes(line.entry_id)) current.entryIds.push(line.entry_id);
     byAccount.set(line.account_id, current);
   }
   for (const [accountId, account] of byAccount) {
     const bucket = groupCurrency(account.currency, totalsByCurrency, () => ({ debitCents: 0, creditCents: 0, accounts: [] }));
-    const net = account.debit - account.credit;
+    const net = subCents(account.debit, account.credit);
     const debitCents = net > 0 ? net : 0;
     const creditCents = net < 0 ? -net : 0;
     bucket.debitCents = addCents(bucket.debitCents, debitCents);
@@ -305,8 +305,14 @@ export async function overviewFinancials(db: DbAdapter, actor: AuthUser) {
     }
     return totalsByCurrency[currency];
   };
-  for (const charge of charges) ensure(charge.currency).chargedThisMonthCents += Number(charge.amount_cents);
-  for (const payment of payments) ensure(payment.currency).collectedThisMonthCents += Number(payment.amount_cents);
+  for (const charge of charges) {
+    const bucket = ensure(charge.currency);
+    bucket.chargedThisMonthCents = addCents(bucket.chargedThisMonthCents, Number(charge.amount_cents));
+  }
+  for (const payment of payments) {
+    const bucket = ensure(payment.currency);
+    bucket.collectedThisMonthCents = addCents(bucket.collectedThisMonthCents, Number(payment.amount_cents));
+  }
   const agreements = await db.all<{ id: string; currency: string }>(
     `SELECT a.id, COALESCE(b.currency, 'CAD') AS currency FROM agreements a
      LEFT JOIN ledger_books b ON b.holding_entity_id = a.holding_entity_id
