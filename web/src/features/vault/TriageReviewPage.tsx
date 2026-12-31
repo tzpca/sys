@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, type AuthUser } from "../../api/client";
+import { api, type AuthUser, type Page } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Stepper } from "../../components/Stepper";
 import { extractionLabel } from "./labels";
@@ -25,6 +25,23 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const [done, setDone] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [mobileTab, setMobileTab] = useState<"file" | "fields">("fields");
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [agreements, setAgreements] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [accountId, setAccountId] = useState("");
+  const [paidNow, setPaidNow] = useState(true);
+  const [expenseDate, setExpenseDate] = useState("2026-01-15");
+  const [dueDate, setDueDate] = useState("2026-01-31");
+  const [agreementId, setAgreementId] = useState("");
+  const [partyId, setPartyId] = useState("");
+  const [paymentDate, setPaymentDate] = useState("2026-01-16");
+  const [method, setMethod] = useState("cheque");
+  const [ledgerType, setLedgerType] = useState<"expense" | "payment">("expense");
+  const [ledgerId, setLedgerId] = useState("");
+  const [existingDocumentId, setExistingDocumentId] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [preview, setPreview] = useState<any>(null);
 
   async function reload() {
     if (!id) return;
@@ -38,6 +55,14 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
     setDocumentDate(field("documentDate"));
     setReference(field("reference"));
     setAmountCents(field("amountCents"));
+    const entityId = data.holdingEntityId;
+    api.get<Page<any>>(`/api/v1/ledger/accounts?holdingEntityId=${entityId}&limit=200`).then((page) => {
+      setAccounts(page.items.filter((account) => account.type === "expense"));
+      if (!accountId && page.items[0]) setAccountId(page.items.find((account) => account.type === "expense")?.id ?? "");
+    }).catch(() => undefined);
+    api.get<Page<any>>(`/api/v1/agreements?holdingEntityId=${entityId}&limit=200`).then((page) => setAgreements(page.items)).catch(() => undefined);
+    api.get<Page<any>>(`/api/v1/ledger/expenses?holdingEntityId=${entityId}&limit=50`).then((page) => setExpenses(page.items)).catch(() => undefined);
+    api.get<Page<any>>(`/api/v1/ledger/payments?holdingEntityId=${entityId}&limit=50`).then((page) => setPayments(page.items)).catch(() => undefined);
   }
 
   useEffect(() => { reload().catch((err) => setError(err.message)); }, [id]);
@@ -45,6 +70,54 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   if (!item) return <p>{error ?? "Loading review…"}</p>;
   const extracted = item.extraction?.result?.fields ?? [];
   const original = (name: string) => extracted.find((field: any) => field.name === name)?.value;
+  const selectedParty = links.find((link) => link.targetType === "party")?.targetId ?? partyId;
+  const exactFile = (item.duplicates ?? []).find((dup: any) => dup.kind === "exact_file" && dup.vaultDocumentId);
+
+  function approveBody() {
+    const action: any = { type: actionType };
+    if (actionType === "record_expense") {
+      action.expense = {
+        holdingEntityId: item.holdingEntityId,
+        vendorPartyId: selectedParty || undefined,
+        accountId,
+        amountCents: Number(amountCents),
+        expenseDate,
+        dueDate: paidNow ? undefined : dueDate,
+        paidNow,
+        reference: reference || undefined,
+        currency: "CAD",
+      };
+    }
+    if (actionType === "log_payment") {
+      action.payment = {
+        partyId: selectedParty,
+        agreementId,
+        amountCents: Number(amountCents),
+        paymentDate,
+        method,
+        reference: reference || undefined,
+        currency: "CAD",
+      };
+    }
+    if (actionType === "link_existing_ledger") {
+      action.ledgerType = ledgerType;
+      action.ledgerId = ledgerId;
+    }
+    if (actionType === "link_existing_document") {
+      action.existingDocumentId = existingDocumentId || exactFile?.vaultDocumentId;
+    }
+    return {
+      expectedVersion: item.version,
+      title,
+      category,
+      documentDate: documentDate || null,
+      reference: reference || null,
+      metadata: { amountCents: amountCents ? Number(amountCents) : undefined, currency: "CAD" },
+      links,
+      action,
+      duplicateOverrideReason: overrideReason || undefined,
+    };
+  }
 
   async function saveDraft() {
     try {
@@ -60,19 +133,19 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
     }
   }
 
+  async function loadPreview() {
+    try {
+      setPreview(await api.post(`/api/v1/triage/${id}/preview`, approveBody()));
+      setError(null);
+      setStep(3);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to preview approval");
+    }
+  }
+
   async function approve() {
     try {
-      const body: any = {
-        expectedVersion: item.version,
-        title,
-        category,
-        documentDate: documentDate || null,
-        reference: reference || null,
-        metadata: { amountCents: amountCents ? Number(amountCents) : undefined },
-        links,
-        action: { type: actionType },
-      };
-      const result = await api.postFinancial<any>(`/api/v1/triage/${id}/approve`, body);
+      const result = await api.postFinancial<any>(`/api/v1/triage/${id}/approve`, approveBody());
       setDone(result);
       setStep(4);
     } catch (err) {
@@ -132,7 +205,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               {(item.suggestedLinks ?? []).map((link: any) => (
                 <li key={`${link.targetType}-${link.targetId}`}>
                   {link.label} — {link.explanation}{" "}
-                  <button type="button" onClick={() => setLinks((current) => current.some((item) => item.targetId === link.targetId) ? current : [...current, link])}>Select</button>
+                  <button type="button" onClick={() => setLinks((current) => current.some((entry) => entry.targetId === link.targetId) ? current : [...current, link])}>Select</button>
                 </li>
               ))}
             </ul>
@@ -151,14 +224,71 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               ["log_payment", "Log a payment"],
               ["save_coi", "Save insurance certificate"],
               ["attach_inspection_file", "Attach to inspection"],
+              ...(exactFile ? [["link_existing_document", "Link to the existing Vault document"]] : []),
             ].map(([value, label]) => (
               <label key={value} className="row">
                 <input type="radio" name="action" checked={actionType === value} onChange={() => setActionType(value)} />
                 {label}
               </label>
             ))}
+            {actionType === "record_expense" ? (
+              <div className="stack">
+                <label>Expense account
+                  <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+                    <option value="">Select account</option>
+                    {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
+                  </select>
+                </label>
+                <label>Expense date<input value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
+                <label className="row"><input type="checkbox" checked={paidNow} onChange={(event) => setPaidNow(event.target.checked)} /> Paid now</label>
+                {!paidNow ? <label>Due date<input value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label> : null}
+              </div>
+            ) : null}
+            {actionType === "log_payment" ? (
+              <div className="stack">
+                <label>Agreement
+                  <select value={agreementId} onChange={(event) => {
+                    setAgreementId(event.target.value);
+                    const agreement = agreements.find((entry) => entry.id === event.target.value);
+                    setPartyId(agreement?.parties?.[0]?.id ?? selectedParty);
+                  }}>
+                    <option value="">Select agreement</option>
+                    {agreements.map((agreement) => <option key={agreement.id} value={agreement.id}>{agreement.code}</option>)}
+                  </select>
+                </label>
+                <label>Payment date<input value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
+                <label>Method
+                  <select value={method} onChange={(event) => setMethod(event.target.value)}>
+                    <option value="cheque">Cheque</option>
+                    <option value="eft">EFT</option>
+                    <option value="cash">Cash</option>
+                  </select>
+                </label>
+              </div>
+            ) : null}
+            {actionType === "link_existing_ledger" ? (
+              <div className="stack">
+                <label>Ledger type
+                  <select value={ledgerType} onChange={(event) => setLedgerType(event.target.value as "expense" | "payment")}>
+                    <option value="expense">Expense</option>
+                    <option value="payment">Payment</option>
+                  </select>
+                </label>
+                <label>Record
+                  <select value={ledgerId} onChange={(event) => setLedgerId(event.target.value)}>
+                    <option value="">Select record</option>
+                    {(ledgerType === "expense" ? expenses : payments).map((row) => (
+                      <option key={row.id} value={row.id}>{row.reference ?? row.id} · {row.amountCents}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : null}
+            {actionType === "link_existing_document" ? (
+              <label>Existing document ID<input value={existingDocumentId || exactFile?.vaultDocumentId || ""} onChange={(event) => setExistingDocumentId(event.target.value)} /></label>
+            ) : null}
             <button type="button" onClick={() => setStep(1)}>Back</button>
-            <button type="button" className="primary" onClick={() => setStep(3)}>Continue</button>
+            <button type="button" className="primary" onClick={() => void loadPreview()}>Preview approval</button>
           </div>
         ) : null}
         {step === 3 ? (
@@ -166,10 +296,23 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
             <p>
               File this {category.replaceAll("_", " ")} in the Document Vault
               {links[0] ? `, link it to ${links[0].label ?? links[0].targetId}` : ""}
-              {actionType === "record_expense" ? `, and record an expense` : ""}
-              {actionType === "log_payment" ? `, and log a payment` : ""}.
+              {actionType === "record_expense" ? `, and record an expense of CAD ${(Number(amountCents) / 100).toFixed(2)}` : ""}
+              {actionType === "log_payment" ? `, and log a payment of CAD ${(Number(amountCents) / 100).toFixed(2)}` : ""}.
             </p>
-            {actionType === "file_only" || actionType === "save_coi" || actionType === "attach_inspection_file" ? <p>No Ledger entries will be created.</p> : null}
+            {preview?.createsLedgerEntry ? (
+              <ul>{(preview.ledgerPreview?.lines ?? []).map((line: any, index: number) => (
+                <li key={index}>{line.accountCode ?? line.accountId}: debit {line.debitCents} / credit {line.creditCents}</li>
+              ))}</ul>
+            ) : <p>No Ledger entries will be created.</p>}
+            {(preview?.duplicates ?? []).length ? (
+              <div>
+                <p>Duplicate warnings</p>
+                <ul>{preview.duplicates.map((dup: any, index: number) => <li key={index}>{dup.kind}: {dup.title}</li>)}</ul>
+                {preview.duplicates.some((dup: any) => dup.kind === "suspected_financial") ? (
+                  <label>Override reason for suspected duplicate<input value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} /></label>
+                ) : null}
+              </div>
+            ) : null}
             <button type="button" onClick={() => setStep(2)}>Back</button>
             <button type="button" className="primary" onClick={() => void approve()}>
               {actionType === "record_expense" ? "Approve and record expense" : actionType === "log_payment" ? "Approve and log payment" : "Approve and file document"}

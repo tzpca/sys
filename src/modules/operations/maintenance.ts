@@ -245,9 +245,21 @@ export async function generateDue(db: DbAdapter, actor: AuthUser, correlationId:
       await db.run("UPDATE maintenance_schedules SET next_due_date = ?, updated_at = ? WHERE id = ?", [advanced, nowIso(), schedule.id]);
     }
   }
-  await writeAudit(db, {
-    actor, action: "operations.maintenance.generate", targetType: "maintenance_schedule", targetId: null,
-    holdingEntityId: null, category: "operations", after: { created: created.length }, correlationId,
-  });
+  const entityIds = [...new Set(created.map((item) => String(item.holdingEntityId)))];
+  if (entityIds.length === 0) {
+    await writeAudit(db, {
+      actor, action: "operations.maintenance.generate", targetType: "maintenance_schedule", targetId: null,
+      holdingEntityId: null, category: "operations", after: { created: 0 }, correlationId,
+    });
+  } else {
+    for (const holdingEntityId of entityIds) {
+      await writeAudit(db, {
+        actor, action: "operations.maintenance.generate", targetType: "maintenance_schedule", targetId: null,
+        holdingEntityId, category: "operations",
+        after: { created: created.filter((item) => String(item.holdingEntityId) === holdingEntityId).length },
+        correlationId,
+      });
+    }
+  }
   return { items: created, total: created.length };
 }

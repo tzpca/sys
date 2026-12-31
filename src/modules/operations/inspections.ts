@@ -204,8 +204,9 @@ export async function patchInspection(
         [itemId, id, item.spaceId ?? null, item.area, item.condition, item.notes ?? null, order],
       );
       for (const photoId of item.photoDocumentIds ?? []) {
-        const doc = await db.get("SELECT id FROM vault_documents WHERE id = ?", [photoId]);
+        const doc = await db.get<{ holding_entity_id: string }>("SELECT holding_entity_id FROM vault_documents WHERE id = ?", [photoId]);
         if (!doc) throw badRequest("Inspection photos must be approved Vault documents");
+        if (doc.holding_entity_id !== row.holding_entity_id) throw badRequest("Inspection photos must belong to the same Holding Entity");
         await db.run("INSERT INTO inspection_item_photos (inspection_item_id, vault_document_id) VALUES (?, ?)", [itemId, photoId]);
       }
       order += 1;

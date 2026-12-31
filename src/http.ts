@@ -76,3 +76,9 @@ export function routeKey(method: string, url: string): string {
   const path = url.split("?")[0];
   return `${method.toUpperCase()} ${path}`;
 }
+
+export function redactSignedFileUrl(url: string): string {
+  return url
+    .replace(/\/document-files\/[^/?#]+/g, "/document-files/[redacted]")
+    .replace(/([?&](?:token|sig|signature|signedUrl)=)[^&]*/gi, "$1[redacted]");
+}

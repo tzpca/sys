@@ -1,26 +1,45 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type AuthUser } from "../../api/client";
+import { api, type AuthUser, type Page } from "../../api/client";
 import { ActionsMenu } from "../../components/ActionsMenu";
 import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 import { DossierHeader } from "../../components/DossierHeader";
-import { canMutateOps } from "../vault/labels";
+import { canMutateOps, canRecordWorkOrderExpense } from "../vault/labels";
 
 export function WorkOrderDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
   const [data, setData] = useState<any>(null);
   const [activity, setActivity] = useState<any[]>([]);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [mode, setMode] = useState<"record" | "link">("record");
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [accountId, setAccountId] = useState("");
+  const [amountCents, setAmountCents] = useState("2500");
+  const [expenseDate, setExpenseDate] = useState("2026-01-15");
+  const [expenseId, setExpenseId] = useState("");
+
   async function reload() {
     if (!id) return;
-    setData(await api.get(`/api/v1/operations/work-orders/${id}`));
+    const order = await api.get<any>(`/api/v1/operations/work-orders/${id}`);
+    setData(order);
     const feed = await api.get<{ items: any[] }>(`/api/v1/activity?targetType=work_order&targetId=${id}`);
     setActivity(feed.items);
+    api.get<Page<any>>(`/api/v1/ledger/accounts?holdingEntityId=${order.holdingEntityId}&limit=200`).then((page) => {
+      const expenseAccounts = page.items.filter((account) => account.type === "expense");
+      setAccounts(expenseAccounts);
+      if (!accountId && expenseAccounts[0]) setAccountId(expenseAccounts[0].id);
+    }).catch(() => undefined);
+    api.get<Page<any>>(`/api/v1/ledger/expenses?holdingEntityId=${order.holdingEntityId}&limit=50`).then((page) => setExpenses(page.items)).catch(() => undefined);
   }
   useEffect(() => { reload().catch(() => undefined); }, [id]);
   if (!data) return <p>Loading…</p>;
-  async function transition(status: string, reason?: string) {
-    await api.post(`/api/v1/operations/work-orders/${id}/transition`, { expectedVersion: data.version, status, reason });
+  async function transition(status: string, nextReason?: string) {
+    await api.post(`/api/v1/operations/work-orders/${id}/transition`, { expectedVersion: data.version, status, reason: nextReason });
     await reload();
   }
   return (
@@ -30,11 +49,12 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
         { label: "Priority", value: data.priority },
         { label: "Estimated cost", value: data.estimatedCostCents ?? "—" },
         { label: "Actual cost", value: String(data.actualCostCents) },
-      ]} actions={canMutateOps(user.role) ? (
+      ]} actions={(canMutateOps(user.role) || canRecordWorkOrderExpense(user.role)) ? (
         <ActionsMenu>
-          {data.status === "open" ? <button type="button" onClick={() => transition("in_progress")}>Start</button> : null}
-          {data.status === "in_progress" ? <button type="button" onClick={() => transition("completed")}>Complete</button> : null}
-          {data.status !== "cancelled" && data.status !== "completed" ? <button type="button" onClick={() => transition("cancelled", window.prompt("Cancellation reason") ?? "")}>Cancel</button> : null}
+          {canMutateOps(user.role) && data.status === "open" ? <button type="button" onClick={() => transition("in_progress")}>Start</button> : null}
+          {canMutateOps(user.role) && data.status === "in_progress" ? <button type="button" onClick={() => transition("completed")}>Complete</button> : null}
+          {canMutateOps(user.role) && data.status !== "cancelled" && data.status !== "completed" ? <button type="button" onClick={() => { setReason(""); setCancelOpen(true); }}>Cancel</button> : null}
+          {canRecordWorkOrderExpense(user.role) ? <button type="button" onClick={() => setExpenseOpen(true)}>Record or link expense</button> : null}
         </ActionsMenu>
       ) : null} />
       <p>{data.description ?? "No description."}</p>
@@ -42,6 +62,69 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
       {data.spaceId ? <p>Space: <Link to={`/spaces/${data.spaceId}`}>{data.spaceId}</Link></p> : null}
       <h2>Activity</h2>
       <ActivityFeed items={activity} />
+      <ConfirmDrawer
+        title="Cancel work order"
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        summary={`Cancel ${data.number}.`}
+        confirmLabel="Cancel work order"
+        onConfirm={async () => {
+          if (!reason.trim()) throw new Error("Cancellation requires a reason");
+          await transition("cancelled", reason);
+        }}
+      >
+        <label>Cancellation reason<input value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      </ConfirmDrawer>
+      <ConfirmDrawer
+        title="Record or link expense"
+        open={expenseOpen}
+        onClose={() => setExpenseOpen(false)}
+        summary={mode === "record" ? `Record a paid expense of ${amountCents} cents on ${data.number}.` : `Link expense ${expenseId} to ${data.number}.`}
+        confirmLabel={mode === "record" ? "Record expense" : "Link expense"}
+        onConfirm={async () => {
+          await api.postFinancial(`/api/v1/operations/work-orders/${id}/expenses`, mode === "record" ? {
+            expectedVersion: data.version,
+            mode: "record",
+            expense: {
+              holdingEntityId: data.holdingEntityId,
+              accountId,
+              amountCents: Number(amountCents),
+              expenseDate,
+              paidNow: true,
+            },
+          } : {
+            expectedVersion: data.version,
+            mode: "link",
+            expenseId,
+          });
+          await reload();
+        }}
+      >
+        <label>Mode
+          <select value={mode} onChange={(event) => setMode(event.target.value as "record" | "link")}>
+            <option value="record">Record expense</option>
+            <option value="link">Link existing expense</option>
+          </select>
+        </label>
+        {mode === "record" ? (
+          <>
+            <label>Account
+              <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+                {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
+              </select>
+            </label>
+            <label>Amount (cents)<input value={amountCents} onChange={(event) => setAmountCents(event.target.value)} /></label>
+            <label>Expense date<input value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
+          </>
+        ) : (
+          <label>Expense
+            <select value={expenseId} onChange={(event) => setExpenseId(event.target.value)}>
+              <option value="">Select expense</option>
+              {expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.reference ?? expense.id}</option>)}
+            </select>
+          </label>
+        )}
+      </ConfirmDrawer>
     </section>
   );
 }

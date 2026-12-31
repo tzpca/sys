@@ -5,6 +5,7 @@ import { forbidden, unauthorized } from "../../errors.js";
 import { pageResult, parsePage } from "../../http.js";
 import { assertEntityVisible, entityFilterSql, visibleEntityIds } from "../../scope.js";
 import { partyVisibleTo } from "../parties/service.js";
+import { categoryVisibleTo, requireTriageAccess } from "../vault/rbac.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
 
@@ -205,6 +206,23 @@ async function assertActivityTargetVisible(
     assertEntityVisible(user, financial);
     return;
   }
+  if (targetType === "triage_item") {
+    requireTriageAccess(user);
+    const row = await db.get<{
+      holding_entity_id: string;
+      selected_category: string | null;
+      detected_category: string | null;
+      uploaded_by: string | null;
+    }>("SELECT holding_entity_id, selected_category, detected_category, uploaded_by FROM triage_items WHERE id = ?", [targetId]);
+    if (!row) {
+      throw forbidden("Activity target is not visible");
+    }
+    assertEntityVisible(user, row.holding_entity_id);
+    if (!categoryVisibleTo(user, row.selected_category ?? row.detected_category, row.uploaded_by)) {
+      throw forbidden("Activity target is not visible");
+    }
+    return;
+  }
   const phase4 = await phase4TargetEntity(db, targetType, targetId);
   if (phase4) {
     assertEntityVisible(user, phase4);
@@ -216,7 +234,6 @@ async function assertActivityTargetVisible(
 async function phase4TargetEntity(db: DbAdapter, targetType: string, targetId: string): Promise<string | null> {
   const tables: Record<string, string> = {
     vault_document: "vault_documents",
-    triage_item: "triage_items",
     work_order: "work_orders",
     inspection: "inspections",
     coi: "cois",

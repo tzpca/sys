@@ -27,3 +27,7 @@ export function canMutateOps(role: string): boolean {
 export function canAckAlerts(role: string): boolean {
   return canMutateOps(role);
 }
+
+export function canRecordWorkOrderExpense(role: string): boolean {
+  return role === "owner_admin" || role === "operator_manager" || role === "accountant_bookkeeper";
+}

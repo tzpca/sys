@@ -35,6 +35,7 @@ Actions CI for this repository.
 | `tests/unit/ac-phase4-vault.test.ts` | Unit | Phase 4 migration, encrypted storage, triage extraction, approval, ledger posting, signed URLs, and OpenAPI coverage | `@Code` |
 | `tests/unit/ac-phase4-ops.test.ts` | Unit | Work orders, maintenance recurrence, inspections, COI alerts, space lineage, RBAC, and audit events | `@Code` |
 | `tests/unit/ac-phase4-ocr.test.ts` | Unit | Default local OCR extracts text from a synthetic digital PDF and a printed PNG using bundled English data | `@Code` |
+| `tests/unit/ac-phase4-cycle1.test.ts` | Unit | Cycle 1 review fixes: signed URL redaction, Triage activity RBAC, scoped pending counts, and exact financial duplicate blocking | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for runtime synthetic credentials, bootstrap, role setup, and dossier assertions | `@Test` |
 | `tests/e2e/ledger-helpers.ts` | E2E | Shared Playwright helpers for Phase 2 ledger setup, charge posting, and financial dossier assertions | `@Test` |
 | `tests/e2e/ac10-auth-rbac.spec.ts` | E2E | First-admin bootstrap and 409 on repeat, Sign In/Sign out with an HttpOnly session cookie, and RBAC UI plus 403 checks for all four core roles | `@Test` |

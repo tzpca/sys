@@ -6,7 +6,7 @@ import fastifyStatic from "@fastify/static";
 import { parse as parseYaml } from "yaml";
 import type { DbAdapter } from "./db/adapter.js";
 import { ApiError, errorBody } from "./errors.js";
-import { correlationIdFrom, PUBLIC_ROUTES, readCookie, routeKey } from "./http.js";
+import { correlationIdFrom, PUBLIC_ROUTES, readCookie, redactSignedFileUrl, routeKey } from "./http.js";
 import { registerAdminRoutes } from "./modules/admin/routes.js";
 import { registerAgreementRoutes } from "./modules/agreements/routes.js";
 import { registerAssetRoutes } from "./modules/assets/routes.js";
@@ -36,7 +36,20 @@ function loadOpenApi(): unknown {
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: options.logger ?? false,
+    logger: options.logger
+      ? {
+          serializers: {
+            req(request) {
+              return {
+                method: request.method,
+                url: redactSignedFileUrl(request.url),
+                host: request.host,
+                remoteAddress: request.ip,
+              };
+            },
+          },
+        }
+      : false,
     bodyLimit: 8 * 1024 * 1024,
     routerOptions: { maxParamLength: 2048 },
   });
@@ -44,12 +57,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.decorateRequest("correlationId", "");
   app.decorateRequest("user", null);
-
-  app.addHook("onResponse", async (request) => {
-    if (request.url.includes("/document-files/")) {
-      request.log.info({ path: "/api/v1/document-files/[redacted]" }, "file access");
-    }
-  });
 
   app.addHook("onRequest", async (request, reply) => {
     const correlationId = correlationIdFrom(request);

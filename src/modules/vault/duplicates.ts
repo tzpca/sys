@@ -3,12 +3,19 @@ import type { AuthUser } from "../auth/types.js";
 import { categoryVisibleTo, canViewTriage } from "./rbac.js";
 
 export interface DuplicateHit {
-  kind: "exact_file" | "suspected_financial";
+  kind: "exact_file" | "exact_financial" | "suspected_financial";
   triageItemId?: string;
   vaultDocumentId?: string;
   expenseId?: string;
   paymentId?: string;
   title: string;
+}
+
+export interface FinancialDuplicateQuery {
+  partyId?: string | null;
+  amountCents?: number | null;
+  currency?: string | null;
+  reference?: string | null;
 }
 
 export async function findExactFileDuplicates(
@@ -56,29 +63,76 @@ export async function findExactFileDuplicates(
   return hits;
 }
 
-export async function findSuspectedFinancialDuplicates(
+export async function findExactFinancialDuplicates(
   db: DbAdapter,
   holdingEntityId: string,
-  input: { partyId?: string | null; amountCents?: number | null; currency?: string | null; reference?: string | null },
+  input: FinancialDuplicateQuery,
 ): Promise<DuplicateHit[]> {
-  if (!input.amountCents || !input.reference) return [];
+  if (!input.amountCents || !input.reference || !input.partyId || !input.currency) return [];
   const hits: DuplicateHit[] = [];
   const expenses = await db.all<Record<string, unknown>>(
     `SELECT id, reference FROM expenses
-     WHERE holding_entity_id = ? AND amount_cents = ? AND LOWER(COALESCE(reference, '')) = ?
-       AND (? IS NULL OR vendor_party_id = ?)`,
-    [holdingEntityId, input.amountCents, input.reference.toLowerCase(), input.partyId ?? null, input.partyId ?? null],
+     WHERE holding_entity_id = ? AND amount_cents = ? AND currency = ?
+       AND LOWER(COALESCE(reference, '')) = ? AND vendor_party_id = ?`,
+    [holdingEntityId, input.amountCents, input.currency, input.reference.toLowerCase(), input.partyId],
   );
   for (const row of expenses) {
+    hits.push({ kind: "exact_financial", expenseId: String(row.id), title: String(row.reference ?? "Expense") });
+  }
+  const payments = await db.all<Record<string, unknown>>(
+    `SELECT id, reference FROM payments
+     WHERE holding_entity_id = ? AND amount_cents = ? AND currency = ?
+       AND LOWER(COALESCE(reference, '')) = ? AND party_id = ?`,
+    [holdingEntityId, input.amountCents, input.currency, input.reference.toLowerCase(), input.partyId],
+  );
+  for (const row of payments) {
+    hits.push({ kind: "exact_financial", paymentId: String(row.id), title: String(row.reference ?? "Payment") });
+  }
+  const docs = await db.all<Record<string, unknown>>(
+    `SELECT d.id, d.title, d.metadata_json FROM vault_documents d
+     WHERE d.holding_entity_id = ? AND LOWER(COALESCE(d.reference, '')) = ? AND d.sensitivity = 'financial'
+       AND EXISTS (
+         SELECT 1 FROM document_links l
+         WHERE l.vault_document_id = d.id AND l.removed_at IS NULL AND l.target_type = 'party' AND l.target_id = ?
+       )`,
+    [holdingEntityId, input.reference.toLowerCase(), input.partyId],
+  );
+  for (const row of docs) {
+    const metadata = typeof row.metadata_json === "string" ? JSON.parse(String(row.metadata_json || "{}")) as Record<string, unknown> : {};
+    if (Number(metadata.amountCents) === input.amountCents && String(metadata.currency ?? input.currency) === input.currency) {
+      hits.push({ kind: "exact_financial", vaultDocumentId: String(row.id), title: String(row.title) });
+    }
+  }
+  return hits;
+}
+
+export async function findSuspectedFinancialDuplicates(
+  db: DbAdapter,
+  holdingEntityId: string,
+  input: FinancialDuplicateQuery,
+): Promise<DuplicateHit[]> {
+  if (!input.reference) return [];
+  const exact = await findExactFinancialDuplicates(db, holdingEntityId, input);
+  const exactKeys = new Set(exact.map((hit) => `${hit.expenseId ?? ""}:${hit.paymentId ?? ""}:${hit.vaultDocumentId ?? ""}`));
+  const hits: DuplicateHit[] = [...exact];
+  const expenses = await db.all<Record<string, unknown>>(
+    `SELECT id, reference, amount_cents, currency, vendor_party_id FROM expenses
+     WHERE holding_entity_id = ? AND LOWER(COALESCE(reference, '')) = ?`,
+    [holdingEntityId, input.reference.toLowerCase()],
+  );
+  for (const row of expenses) {
+    const key = `${row.id}::`;
+    if (exactKeys.has(key)) continue;
     hits.push({ kind: "suspected_financial", expenseId: String(row.id), title: String(row.reference ?? "Expense") });
   }
   const payments = await db.all<Record<string, unknown>>(
     `SELECT id, reference FROM payments
-     WHERE holding_entity_id = ? AND amount_cents = ? AND LOWER(COALESCE(reference, '')) = ?
-       AND (? IS NULL OR party_id = ?)`,
-    [holdingEntityId, input.amountCents, input.reference.toLowerCase(), input.partyId ?? null, input.partyId ?? null],
+     WHERE holding_entity_id = ? AND LOWER(COALESCE(reference, '')) = ?`,
+    [holdingEntityId, input.reference.toLowerCase()],
   );
   for (const row of payments) {
+    const key = `:${row.id}:`;
+    if (exactKeys.has(key)) continue;
     hits.push({ kind: "suspected_financial", paymentId: String(row.id), title: String(row.reference ?? "Payment") });
   }
   const docs = await db.all<Record<string, unknown>>(
@@ -87,6 +141,8 @@ export async function findSuspectedFinancialDuplicates(
     [holdingEntityId, input.reference.toLowerCase()],
   );
   for (const row of docs) {
+    const key = `::${row.id}`;
+    if (exactKeys.has(key)) continue;
     hits.push({ kind: "suspected_financial", vaultDocumentId: String(row.id), title: String(row.title) });
   }
   return hits;

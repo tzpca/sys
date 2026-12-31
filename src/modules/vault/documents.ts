@@ -9,7 +9,7 @@ import { writeAudit } from "../audit/service.js";
 import type { AuthUser } from "../auth/types.js";
 import { sensitivityFor } from "./config.js";
 import { assertLinkAllowed, insertLink, type LinkInput } from "./links.js";
-import { assertCategoryManageable, requireVaultView, requireVaultWrite } from "./rbac.js";
+import { assertCategoryManageable, categoryVisibleTo, requireVaultView, requireVaultWrite } from "./rbac.js";
 import { uploadTriage } from "./triage.js";
 
 function mapDocument(row: Record<string, unknown>) {
@@ -282,11 +282,16 @@ export async function documentsForTarget(
   const docs = await listVaultDocuments(db, actor, { limit: 50, offset: 0 }, { targetType, targetId, status: "active" });
   let pending = 0;
   if (actor.role !== "viewer") {
+    const filter = entityFilterSql(actor, "holding_entity_id");
     const rows = await db.all<Record<string, unknown>>(
       `SELECT suggested_target_json, selected_category, detected_category, uploaded_by, holding_entity_id
-       FROM triage_items WHERE review_state = 'awaiting_review'`,
+       FROM triage_items WHERE review_state = 'awaiting_review' AND ${filter.sql}`,
+      filter.params,
     );
     pending = rows.filter((row) => {
+      if (!categoryVisibleTo(actor, (row.selected_category ?? row.detected_category) as string | null, row.uploaded_by as string | null)) {
+        return false;
+      }
       const target = parseJsonColumn(row.suggested_target_json) as { targetType?: string; targetId?: string } | null;
       return target?.targetType === targetType && target?.targetId === targetId;
     }).length;

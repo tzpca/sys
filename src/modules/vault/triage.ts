@@ -94,11 +94,15 @@ export async function getTriage(db: DbAdapter, actor: AuthUser, id: string) {
     [id],
   );
   const latest = attempts.at(-1);
+  const duplicates = file
+    ? await findExactFileDuplicates(db, actor, String(row.holding_entity_id), String(file.sha256), id)
+    : [];
   return mapTriage(row, {
     fileName: file?.original_filename,
     contentType: file?.content_type,
     byteSize: file?.byte_size,
     sha256: file?.sha256,
+    duplicates,
     extraction: latest
       ? {
           attemptNumber: latest.attempt_number,

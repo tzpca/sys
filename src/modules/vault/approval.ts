@@ -9,7 +9,7 @@ import { postExpense, previewExpense, type ExpenseInput } from "../ledger/expens
 import { postPayment, previewPayment, type PaymentInput } from "../ledger/payments.js";
 import { requireLedgerCapability } from "../ledger/rbac.js";
 import { isDocumentCategory, sensitivityFor } from "./config.js";
-import { filedDocumentForSha, findExactFileDuplicates, findSuspectedFinancialDuplicates } from "./duplicates.js";
+import { filedDocumentForSha, findExactFileDuplicates, findExactFinancialDuplicates, findSuspectedFinancialDuplicates } from "./duplicates.js";
 import { assertLinkAllowed, insertLink, type LinkInput } from "./links.js";
 import { assertCategoryManageable, requireTriageWrite } from "./rbac.js";
 import { getTriage, loadVisibleTriage } from "./triage.js";
@@ -50,14 +50,17 @@ export async function previewApproval(db: DbAdapter, actor: AuthUser, id: string
   const item = await loadVisibleTriage(db, actor, id);
   const file = await db.get<Record<string, unknown>>("SELECT * FROM stored_files WHERE id = ?", [item.stored_file_id]);
   if (!file) throw notFound();
+  const financialQuery = {
+    amountCents: input.action.expense?.amountCents ?? input.action.payment?.amountCents
+      ?? (typeof input.metadata?.amountCents === "number" ? input.metadata.amountCents : Number(draftValue(parseJsonColumn(item.draft_json), "amountCents") ?? 0) || null),
+    currency: input.action.expense?.currency ?? input.action.payment?.currency ?? (input.metadata?.currency as string | undefined) ?? "CAD",
+    reference: input.reference ?? input.action.expense?.reference ?? input.action.payment?.reference ?? null,
+    partyId: (input.links ?? []).find((link) => link.targetType === "party")?.targetId
+      ?? input.action.expense?.vendorPartyId ?? input.action.payment?.partyId ?? null,
+  };
   const duplicates = [
     ...(await findExactFileDuplicates(db, actor, String(item.holding_entity_id), String(file.sha256), id)),
-    ...(await findSuspectedFinancialDuplicates(db, String(item.holding_entity_id), {
-      amountCents: typeof input.metadata?.amountCents === "number" ? input.metadata.amountCents : Number(draftValue(parseJsonColumn(item.draft_json), "amountCents") ?? 0) || null,
-      currency: (input.metadata?.currency as string | undefined) ?? null,
-      reference: input.reference ?? null,
-      partyId: (input.links ?? []).find((link) => link.targetType === "party")?.targetId ?? null,
-    })),
+    ...(await findSuspectedFinancialDuplicates(db, String(item.holding_entity_id), financialQuery)),
   ];
   let ledgerPreview: unknown = null;
   if (input.action.type === "record_expense" && input.action.expense) {
@@ -142,14 +145,18 @@ export async function approveTriage(
     const partyId = links.find((link) => link.targetType === "party")?.targetId ?? input.action.expense?.vendorPartyId ?? input.action.payment?.partyId;
     const amount = input.action.expense?.amountCents ?? input.action.payment?.amountCents;
     const reference = input.reference ?? input.action.expense?.reference ?? input.action.payment?.reference;
-    const suspected = await findSuspectedFinancialDuplicates(db, holdingEntityId, {
-      partyId, amountCents: amount ?? null, currency: input.action.expense?.currency ?? input.action.payment?.currency ?? null, reference: reference ?? null,
-    });
-    const exact = suspected.filter((hit) => hit.expenseId || hit.paymentId);
-    if (exact.length > 0 && !input.duplicateOverrideReason) {
+    const query = {
+      partyId,
+      amountCents: amount ?? null,
+      currency: input.action.expense?.currency ?? input.action.payment?.currency ?? "CAD",
+      reference: reference ?? null,
+    };
+    const exact = await findExactFinancialDuplicates(db, holdingEntityId, query);
+    if (exact.length > 0) {
       throw conflict("An exact financial duplicate already exists; link the existing record instead", "duplicate_financial_record");
     }
-    if (suspected.length > 0 && exact.length === 0 && !input.duplicateOverrideReason) {
+    const suspected = (await findSuspectedFinancialDuplicates(db, holdingEntityId, query)).filter((hit) => hit.kind === "suspected_financial");
+    if (suspected.length > 0 && !input.duplicateOverrideReason) {
       throw conflict("A suspected duplicate needs an override reason", "duplicate_financial_record");
     }
   }

@@ -94,6 +94,25 @@ async function insertCoi(
 ) {
   if (String(input.expiryDate) < String(input.effectiveDate)) throw badRequest("expiryDate must be on or after effectiveDate");
   if (!(await partyVisibleTo(db, actor, String(input.insuredPartyId)))) throw notFound();
+  if (vaultDocumentId) {
+    const doc = await db.get<{ holding_entity_id: string }>("SELECT holding_entity_id FROM vault_documents WHERE id = ?", [vaultDocumentId]);
+    if (!doc || doc.holding_entity_id !== holdingEntityId) throw badRequest("Certificate document must belong to the same Holding Entity");
+  }
+  if (input.assetId) {
+    const asset = await db.get<{ holding_entity_id: string }>("SELECT holding_entity_id FROM assets WHERE id = ?", [input.assetId]);
+    if (!asset || asset.holding_entity_id !== holdingEntityId) throw badRequest("Asset must belong to the same Holding Entity");
+  }
+  if (input.spaceId) {
+    const space = await db.get<{ holding_entity_id: string }>(
+      "SELECT a.holding_entity_id FROM spaces s JOIN assets a ON a.id = s.asset_id WHERE s.id = ?",
+      [input.spaceId],
+    );
+    if (!space || space.holding_entity_id !== holdingEntityId) throw badRequest("Space must belong to the same Holding Entity");
+  }
+  if (input.agreementId) {
+    const agreement = await db.get<{ holding_entity_id: string }>("SELECT holding_entity_id FROM agreements WHERE id = ?", [input.agreementId]);
+    if (!agreement || agreement.holding_entity_id !== holdingEntityId) throw badRequest("Agreement must belong to the same Holding Entity");
+  }
   const id = newId();
   const now = nowIso();
   await db.run(
