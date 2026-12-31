@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Project Sys API
   version: 2.0.0
-  description: Versioned REST API for Project Sys v2 Phase 1.
+  description: Versioned REST API for Project Sys v2 Phase 2 ledger-first financials. Error codes include invalid_input, currency_mismatch, unbalanced_entry, period_closed, no_open_period, already_reversed, account_inactive, deposit_exceeded, allocation_exceeded, reconciliation_unbalanced, idempotency_key_required, and idempotency_key_reused.
 servers:
   - url: /api/v1
 paths:
@@ -495,6 +495,18 @@ paths:
           in: query
           schema:
             type: string
+        - name: portfolioId
+          in: query
+          schema:
+            type: string
+        - name: partyId
+          in: query
+          schema:
+            type: string
+        - name: asOf
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           $ref: "#/components/responses/Page"
@@ -547,6 +559,766 @@ paths:
       responses:
         "200":
           description: Chronological activity stream
+  /ledger/books/by-entity/{id}:
+    get:
+      operationId: getLedgerBookByEntity
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Ledger book for a holding entity, or null if unset
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /ledger/books:
+    get:
+      operationId: listLedgerBooks
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: setupLedgerBook
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [holdingEntityId, periodStart]
+              properties:
+                holdingEntityId: { type: string }
+                currency: { type: string }
+                periodStart: { type: string }
+      responses:
+        "200":
+          description: Ledger book
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /ledger/accounts:
+    get:
+      operationId: listLedgerAccounts
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: holdingEntityId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: createLedgerAccount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Created account
+  /ledger/accounts/{id}:
+    get:
+      operationId: getLedgerAccount
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Account
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: patchLedgerAccount
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Updated account
+  /ledger/periods:
+    get:
+      operationId: listAccountingPeriods
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: createAccountingPeriod
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Created period
+  /ledger/periods/{id}/close-checklist:
+    get:
+      operationId: getPeriodCloseChecklist
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Close checklist
+  /ledger/periods/{id}/close:
+    post:
+      operationId: closeAccountingPeriod
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Closed period
+  /ledger/periods/{id}/reopen:
+    post:
+      operationId: reopenAccountingPeriod
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        "200":
+          description: Reopened period
+  /ledger/entries:
+    get:
+      operationId: listJournalEntries
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: postManualJournalEntry
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Posted journal entry
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /ledger/entries/preview:
+    post:
+      operationId: previewManualJournalEntry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Preview of journal lines
+  /ledger/entries/{id}:
+    get:
+      operationId: getJournalEntry
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Journal entry
+  /ledger/entries/{id}/reverse:
+    post:
+      operationId: reverseJournalEntry
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+                postingDate: { type: string }
+      responses:
+        "200":
+          description: Reversal entry
+  /ledger/entries/{id}/adjust:
+    post:
+      operationId: adjustJournalEntry
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Adjustment entry
+  /ledger/opening-balances/preview:
+    post:
+      operationId: previewOpeningBalances
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Opening balance preview
+  /ledger/opening-balances:
+    post:
+      operationId: postOpeningBalances
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Opening balance entry
+  /ledger/charges/preview:
+    post:
+      operationId: previewCharge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Charge preview
+  /ledger/charges:
+    get:
+      operationId: listCharges
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: holdingEntityId
+          in: query
+          schema:
+            type: string
+        - name: agreementId
+          in: query
+          schema:
+            type: string
+        - name: partyId
+          in: query
+          schema:
+            type: string
+        - name: assetId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: postCharge
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Posted charge
+  /ledger/charges/{id}:
+    get:
+      operationId: getCharge
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Charge
+  /ledger/payments/preview:
+    post:
+      operationId: previewPayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Payment preview
+  /ledger/payments:
+    get:
+      operationId: listPayments
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: postPayment
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Posted payment
+  /ledger/payments/{id}:
+    get:
+      operationId: getPayment
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Payment
+  /ledger/payments/{id}/allocations:
+    post:
+      operationId: allocatePayment
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Allocated payment
+  /ledger/credits/allocate:
+    post:
+      operationId: allocateCredit
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Credit allocation
+  /ledger/credits/refund:
+    post:
+      operationId: refundCredit
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Credit refund
+  /ledger/statements:
+    get:
+      operationId: getTenantStatement
+      parameters:
+        - name: agreementId
+          in: query
+          schema:
+            type: string
+        - name: partyId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Derived tenant statement
+  /ledger/aging:
+    get:
+      operationId: getAging
+      parameters:
+        - name: asOf
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Delinquency aging
+  /ledger/expenses/preview:
+    post:
+      operationId: previewExpense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Expense preview
+  /ledger/expenses:
+    get:
+      operationId: listExpenses
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: postExpense
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Posted expense
+  /ledger/expenses/{id}:
+    get:
+      operationId: getExpense
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Expense
+  /ledger/expenses/{id}/payments/preview:
+    post:
+      operationId: previewBillPayment
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Bill payment preview
+  /ledger/expenses/{id}/payments:
+    post:
+      operationId: payBill
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Bill payment
+  /ledger/deposits:
+    get:
+      operationId: getDeposits
+      parameters:
+        - name: agreementId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deposit required, held, and history
+  /ledger/deposits/receipts:
+    post:
+      operationId: receiveDeposit
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Deposit receipt
+  /ledger/deposits/settlements/preview:
+    post:
+      operationId: previewDepositSettlement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Settlement preview
+  /ledger/deposits/settlements:
+    post:
+      operationId: postDepositSettlement
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Deposit settlement
+  /ledger/bank-accounts:
+    get:
+      operationId: listBankAccounts
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: createBankAccount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Bank account
+  /ledger/bank-accounts/{id}:
+    get:
+      operationId: getBankAccount
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Bank account
+  /ledger/bank-accounts/{id}/imports/preview:
+    post:
+      operationId: previewBankImport
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: CSV import preview
+  /ledger/bank-accounts/{id}/imports:
+    post:
+      operationId: commitBankImport
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: CSV import commit
+  /ledger/bank-accounts/{id}/statement-lines:
+    get:
+      operationId: listStatementLines
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+  /ledger/bank-accounts/{id}/journal-lines:
+    get:
+      operationId: listUnmatchedJournalLines
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Unmatched journal lines on the bank ledger account
+  /ledger/statement-lines/{id}/suggestions:
+    get:
+      operationId: getMatchSuggestions
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Suggested matches
+  /ledger/statement-lines/{id}/create-entry:
+    post:
+      operationId: createEntryFromStatementLine
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Created and matched journal entry
+  /ledger/matches:
+    post:
+      operationId: confirmMatch
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Confirmed match
+  /ledger/matches/{id}/unmatch:
+    post:
+      operationId: unmatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Unmatched
+  /ledger/reconciliations:
+    get:
+      operationId: listReconciliations
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          $ref: "#/components/responses/Page"
+    post:
+      operationId: createReconciliation
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Open reconciliation
+  /ledger/reconciliations/{id}:
+    get:
+      operationId: getReconciliation
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Reconciliation
+  /ledger/reconciliations/{id}/complete:
+    post:
+      operationId: completeReconciliation
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Completed reconciliation
+        "409": { $ref: "#/components/responses/Conflict" }
+  /ledger/reconciliations/{id}/reopen:
+    post:
+      operationId: reopenReconciliation
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Reopened reconciliation
+  /ledger/reports/profit-and-loss:
+    get:
+      operationId: getProfitAndLoss
+      responses:
+        "200":
+          description: Accrual profit and loss grouped by currency
+  /ledger/reports/noi:
+    get:
+      operationId: getNoi
+      responses:
+        "200":
+          description: Accrual net operating income grouped by currency
+  /ledger/reports/cash-flow:
+    get:
+      operationId: getCashFlow
+      responses:
+        "200":
+          description: Cash-basis cash flow grouped by currency
+  /ledger/reports/trial-balance:
+    get:
+      operationId: getTrialBalance
+      responses:
+        "200":
+          description: Trial balance as posted
+  /ledger/reports/general-ledger:
+    get:
+      operationId: getGeneralLedger
+      parameters:
+        - name: accountId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: General ledger lines
 components:
   securitySchemes:
     cookieAuth:
@@ -573,6 +1345,14 @@ components:
       schema:
         type: integer
         minimum: 0
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
   responses:
     Page:
       description: Paginated list

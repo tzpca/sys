@@ -11,6 +11,16 @@ import { AuthScreen } from "./features/auth/AuthScreen";
 import { OverviewPage } from "./features/overview/OverviewPage";
 import { PartiesPage } from "./features/parties/PartiesPage";
 import { PartyDossier } from "./features/parties/PartyDossier";
+import { LedgerPage } from "./features/ledger/LedgerPage";
+import {
+  AccountDossier,
+  BankAccountDossier,
+  ChargeDossier,
+  ExpenseDossier,
+  JournalEntryDossier,
+  PaymentDossier,
+  ReconciliationDossier,
+} from "./features/ledger/LedgerDossiers";
 import { Placeholder } from "./features/placeholders/Placeholder";
 import { canAudit, roleLabel } from "./format";
 
@@ -127,7 +137,7 @@ export function App() {
             <button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
               {theme === "light" ? "Dark" : "Light"} theme
             </button>
-            <span>{user.fullName} · {roleLabel(user.role)}</span>
+            <span className="user-chip">{user.fullName} · {roleLabel(user.role)}</span>
             <button type="button" onClick={async () => {
               await api.post("/api/v1/auth/logout");
               setUser(null);
@@ -151,7 +161,14 @@ export function App() {
             <Route path="/parties/:id" element={<KeyedPartyDossier user={user} />} />
             <Route path="/agreements" element={<AgreementsPage user={user} />} />
             <Route path="/agreements/:id" element={<KeyedAgreementDossier user={user} />} />
-            <Route path="/ledger" element={<Placeholder title="Ledger" message="Journal Ledger, payments, expenses, and financial reporting arrive in v2 Phase 2." />} />
+            <Route path="/ledger" element={<LedgerPage user={user} />} />
+            <Route path="/ledger/entries/:id" element={<KeyedJournal user={user} />} />
+            <Route path="/ledger/payments/:id" element={<KeyedPayment user={user} />} />
+            <Route path="/ledger/charges/:id" element={<KeyedCharge user={user} />} />
+            <Route path="/ledger/expenses/:id" element={<KeyedExpense user={user} />} />
+            <Route path="/ledger/accounts/:id" element={<KeyedAccount user={user} />} />
+            <Route path="/ledger/bank-accounts/:id" element={<KeyedBank user={user} />} />
+            <Route path="/ledger/reconciliations/:id" element={<KeyedRecon user={user} />} />
             <Route path="/operations" element={<Placeholder title="Operations" message="Work orders, inspections, and compliance tracking arrive in v2 Phase 4." />} />
             <Route path="/vault" element={<Placeholder title="Inbox & Vault" message="Triage Inbox, Document Vault, and OCR review queue arrive in v2 Phase 4." />} />
             <Route path="/admin" element={<AdminPage user={user} />} />
@@ -168,6 +185,7 @@ export function App() {
           else if (action === "New Space") navigate("/assets?new=space");
           else if (action === "New Party") navigate("/parties?new=1");
           else if (action === "New Holding Entity") navigate("/admin?new=1");
+          else if (action === "Log Payment" || action === "Post Charge" || action === "Record Expense") navigate("/ledger");
         }}
       />
     </div>
@@ -193,4 +211,32 @@ function KeyedPartyDossier({ user }: { user: AuthUser }) {
 function KeyedAgreementDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
   return <AgreementDossier key={id} user={user} />;
+}
+function KeyedJournal({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <JournalEntryDossier key={id} user={user} />;
+}
+function KeyedPayment({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <PaymentDossier key={id} user={user} />;
+}
+function KeyedCharge({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <ChargeDossier key={id} user={user} />;
+}
+function KeyedExpense({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <ExpenseDossier key={id} user={user} />;
+}
+function KeyedAccount({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <AccountDossier key={id} user={user} />;
+}
+function KeyedBank({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <BankAccountDossier key={id} user={user} />;
+}
+function KeyedRecon({ user }: { user: AuthUser }) {
+  const { id } = useParams();
+  return <ReconciliationDossier key={id} user={user} />;
 }

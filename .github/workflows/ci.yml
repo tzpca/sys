@@ -111,12 +111,13 @@ jobs:
           else
             range="-1 HEAD"
           fi
-          # Allowed: any GitHub noreply address, including the tzpca noreply address
-          # and GitHub bot addresses such as github-actions[bot] and dependabot[bot].
-          bad=$(git log $range --format='%h %ae%n%h %ce' | grep -v 'users\.noreply\.github\.com$' || true)
-          if [ -n "$bad" ]; then
+          # Authors must use *@users.noreply.github.com.
+          # Committers may also be exactly noreply@github.com (GitHub squash-merge).
+          bad_authors=$(git log $range --format='%h %ae' | grep -v 'users\.noreply\.github\.com$' || true)
+          bad_committers=$(git log $range --format='%h %ce' | grep -vE 'users\.noreply\.github\.com$|^[0-9a-f]+ noreply@github\.com$' || true)
+          if [ -n "$bad_authors" ] || [ -n "$bad_committers" ]; then
             echo "::error::Commits whose author or committer email is not a noreply address (SHAs only):"
-            printf '%s\n' "$bad" | awk '{print "  " $1}' | sort -u
+            printf '%s\n%s\n' "$bad_authors" "$bad_committers" | awk 'NF {print "  " $1}' | sort -u
             exit 1
           fi
           echo "OK: commit emails use a noreply address"

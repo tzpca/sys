@@ -22,19 +22,30 @@ Actions CI for this repository.
 | `tests/unit/ac7-agreements.test.ts` | Unit | Agreements reject float money, block overlapping exclusive occupancy including concurrent activation, append immutable versions, and release spaces on termination | `@Code` |
 | `tests/unit/ac8-rent-roll-search.test.ts` | Unit | Rent Roll derives occupied and vacant rows with filters and area, Overview counts all spaces, and search matches party roles only within the actor's visible entities | `@Code` |
 | `tests/unit/ac9-frontend-client.test.ts` | Unit | Legacy `public/` is gone, the Vite build output exists, `schema.d.ts` is generated from OpenAPI, the SPA uses the typed `openapi-fetch` client, and bootstrap completion/logout refresh `needsBootstrap` so Sign out shows Sign In | `@Code` |
+| `tests/unit/phase2-helpers.ts` | Unit | Shared helpers for ledger setup, idempotency keys, and synthetic Phase 2 fixtures | `@Code` |
+| `tests/unit/ac-phase2-ledger.test.ts` | Unit | Phase 2 ledger migration, chart of accounts, posting invariants, idempotency, charges/payments/credits, rent roll and aging, expenses, deposits, bank reconciliation, periods, reports, RBAC/scoping, financial audit/search, and the CI commit-identity rule | `@Code` |
+| `tests/unit/phase2-review-fixes.test.ts` | Unit | Review fixes: reversed charges/payments/expenses, cross-agreement allocations, scoped book lookup, CSV in-file duplicates, split reconciliation matches, loan cash-flow category, and deposit-due audit events | `@Code` |
+| `tests/unit/phase2-cycle2-fixes.test.ts` | Unit | Paid-charge reversal keeps Accounts Receivable and Unapplied Credits synchronized, and charge lists honor the `assetId` filter | `@Code` |
+| `tests/unit/phase2-cycle3-fixes.test.ts` | Unit | Reversing a charge settled by credit allocation or deposit application restores Unapplied Credits on both the 2200 ledger balance and tenant-statement `unappliedCredit` | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for runtime synthetic credentials, bootstrap, role setup, and dossier assertions | `@Test` |
+| `tests/e2e/ledger-helpers.ts` | E2E | Shared Playwright helpers for Phase 2 ledger setup, charge posting, and financial dossier assertions | `@Test` |
 | `tests/e2e/ac10-auth-rbac.spec.ts` | E2E | First-admin bootstrap and 409 on repeat, Sign In/Sign out with an HttpOnly session cookie, and RBAC UI plus 403 checks for all four core roles | `@Test` |
-| `tests/e2e/ac11-shell-dossiers.spec.ts` | E2E | Eight-item navigation rail, honest Phase 2/4 placeholders, Light/Dark theme tokens persisted in `localStorage`, and read-only dossiers with no inline editors | `@Test` |
+| `tests/e2e/ac11-shell-dossiers.spec.ts` | E2E | Eight-item navigation rail, Ledger workspace, honest Phase 4 placeholders, Light/Dark theme tokens persisted in `localStorage`, and read-only dossiers with no inline editors | `@Test` |
 | `tests/e2e/ac12-navigation-activity.spec.ts` | E2E | Bi-directional dossier navigation including terminated agreements, plus breadcrumbs, status badges, KPIs, tabs, and chronological Activity | `@Test` |
 | `tests/e2e/ac13-lifecycle.spec.ts` | E2E | Drawer creates for entities, assets, nested spaces, and parties, then Move-In, Renew/Escalate, and Move-Out steppers with Review steps | `@Test` |
 | `tests/e2e/ac14-rentroll-search.spec.ts` | E2E | Live Rent Roll filters and dossier links, `Cmd/Ctrl+K` command bar with permission-gated actions, and 1280×800 / 390×844 layout with no runtime errors or overflow | `@Test` |
+| `tests/e2e/ac14-ledger-dossiers.spec.ts` | E2E | Phase 2 Ledger tabs stay read-only; journal, payment, charge, expense, account, bank-account, and reconciliation Dossiers open by URL with breadcrumbs, header, one Actions menu, and Activity; Entity, Asset, Space, Party, and Agreement financial tabs keep working bi-directional links | `@Test` |
+| `tests/e2e/ac15-receivables-expenses.spec.ts` | E2E | Through the SPA: post a charge from preview, cancel posts nothing, log a partial payment across charges with an unapplied credit, allocate or refund that credit, record paid and unpaid expenses, and pay a bill after Review | `@Test` |
+| `tests/e2e/ac16-deposit-settlement.spec.ts` | E2E | Through the SPA: receive a held security deposit, run Move-Out and Deposit Settlement with deduction, application, and refund, and block a settlement that exceeds the held amount without partial posting | `@Test` |
+| `tests/e2e/ac17-bank-reconciliation-periods.spec.ts` | E2E | Through the SPA: preview and commit a synthetic bank CSV, confirm a suggested match, make a manual match, create a missing ledger entry, block reconciliation while unbalanced, complete it at zero difference, then close and reopen a period as Owner / Admin with a reason | `@Test` |
+| `tests/e2e/ac18-reports-search-rbac.spec.ts` | E2E | Extended Rent Roll, aging buckets, P&L, NOI, cash flow, trial balance, and Overview figures drill to journal entries; `Cmd/Ctrl+K` finds a payment by cheque number; viewer UI hides financial actions; 1280×800 and 390×844 show no runtime errors or horizontal overflow | `@Test` |
 
-`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for AC-10 through AC-14 is owned by `@Test`.
+`npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for Phase 1 AC-10 through AC-14 and Phase 2 AC-14 through AC-18 is owned by `@Test`.
 
 ## Manual-only or intentionally not automated
 
-- AC-15 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check on physical mobile devices and in Safari/Firefox.
+- AC-20 (`manual-only: requires real hardware/browsers outside Linux Chromium CI`): visual polish and keyboard/screen-reader spot check of Phase 2 screens in Safari/Firefox and on physical mobile devices.
 
 ## How to run
 

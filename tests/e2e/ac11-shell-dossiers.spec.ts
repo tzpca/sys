@@ -26,7 +26,7 @@ test.describe("AC-11 navigation rail, themes, and view/edit separation", () => {
     await ensureOwnerAdmin(page);
   });
 
-  test("renders all eight navigation items and honest Phase 2/4 placeholders", async ({ page }) => {
+  test("renders all eight navigation items and honest Phase 4 placeholders", async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on("console", (message) => {
       if (message.type() === "error") consoleErrors.push(message.text());
@@ -39,10 +39,7 @@ test.describe("AC-11 navigation rail, themes, and view/edit separation", () => {
     }
 
     await page.getByRole("link", { name: "Ledger", exact: true }).click();
-    await expect(
-      page.getByText("Journal Ledger, payments, expenses, and financial reporting arrive in v2 Phase 2."),
-    ).toBeVisible();
-    await expect(page.locator("form, input, textarea, select")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Ledger" })).toBeVisible();
 
     await page.getByRole("link", { name: "Operations", exact: true }).click();
     await expect(

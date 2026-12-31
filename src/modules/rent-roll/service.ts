@@ -11,6 +11,9 @@ export interface RentRollFilters {
   assetId?: string;
   spaceType?: string;
   occupancy?: string;
+  portfolioId?: string;
+  partyId?: string;
+  asOf?: string;
 }
 
 export async function deriveRentRoll(
@@ -26,6 +29,10 @@ export async function deriveRentRoll(
   if (filters.entityId) {
     clauses.push("a.holding_entity_id = ?");
     params.push(filters.entityId);
+  }
+  if (filters.portfolioId) {
+    clauses.push("e.portfolio_id = ?");
+    params.push(filters.portfolioId);
   }
   if (filters.assetId) {
     clauses.push("s.asset_id = ?");
@@ -57,6 +64,17 @@ export async function deriveRentRoll(
        WHERE x.space_id = ? AND ag.status = 'active' LIMIT 1`,
       [space.id],
     );
+    if (filters.partyId) {
+      const partyHit = agreement
+        ? await db.get("SELECT party_id FROM agreement_parties WHERE agreement_id = ? AND party_id = ?", [
+            agreement.id,
+            filters.partyId,
+          ])
+        : undefined;
+      if (!partyHit) {
+        continue;
+      }
+    }
     let version: Record<string, unknown> | undefined;
     let parties: Array<{ id: string; displayName: string; role: string }> = [];
     if (agreement) {
@@ -96,9 +114,30 @@ export async function deriveRentRoll(
       depositCents: version ? Number(version.deposit_cents) : null,
       escalationType: version ? version.escalation_type : null,
       escalationValue: version ? parseJsonColumn(version.escalation_value_json) : null,
+      ...(await rentRollMoney(db, agreement ? String(agreement.id) : null, filters.asOf)),
     });
   }
   return pageResult(rows.slice(page.offset, page.offset + page.limit), rows.length, page);
+}
+
+async function rentRollMoney(db: DbAdapter, agreementId: string | null, asOf?: string) {
+  if (!agreementId) {
+    return { chargedCents: 0, paidCents: 0, outstandingCents: 0, overdueCents: 0, depositHeldCents: 0 };
+  }
+  try {
+    const { agreementReceivable } = await import("../ledger/statements.js");
+    const asOfDate = asOf ?? new Date().toISOString().slice(0, 10);
+    const rec = await agreementReceivable(db, agreementId, asOfDate);
+    return {
+      chargedCents: rec.chargedCents,
+      paidCents: rec.paidCents,
+      outstandingCents: rec.outstandingCents,
+      overdueCents: rec.overdueCents,
+      depositHeldCents: rec.depositHeldCents,
+    };
+  } catch {
+    return { chargedCents: 0, paidCents: 0, outstandingCents: 0, overdueCents: 0, depositHeldCents: 0 };
+  }
 }
 
 export async function deriveOverview(db: DbAdapter, actor: AuthUser) {
@@ -156,5 +195,15 @@ export async function deriveOverview(db: DbAdapter, actor: AuthUser) {
       escalationType: row.escalation_type,
       kind: row.escalation_type && row.escalation_type !== "none" ? "escalation" : "expiration",
     })),
+    financials: await overviewMoney(db, actor),
   };
+}
+
+async function overviewMoney(db: DbAdapter, actor: AuthUser) {
+  try {
+    const { overviewFinancials } = await import("../ledger/reports.js");
+    return overviewFinancials(db, actor);
+  } catch {
+    return { totalsByCurrency: {} };
+  }
 }

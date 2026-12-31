@@ -20,27 +20,57 @@ export class ApiError extends Error {
 
 type SchemaPath = keyof paths & string;
 
+const TEMPLATES: Array<[RegExp, string]> = [
+  [/^\/admin\/users\/[^/]+\/scopes$/, "/admin/users/{id}/scopes"],
+  [/^\/admin\/users\/[^/]+$/, "/admin/users/{id}"],
+  [/^\/entities\/[^/]+$/, "/entities/{id}"],
+  [/^\/assets\/[^/]+\/space-tree$/, "/assets/{id}/space-tree"],
+  [/^\/assets\/[^/]+$/, "/assets/{id}"],
+  [/^\/spaces\/[^/]+$/, "/spaces/{id}"],
+  [/^\/parties\/duplicates$/, "/parties/duplicates"],
+  [/^\/parties\/[^/]+$/, "/parties/{id}"],
+  [/^\/agreements\/[^/]+\/activate$/, "/agreements/{id}/activate"],
+  [/^\/agreements\/[^/]+\/amend$/, "/agreements/{id}/amend"],
+  [/^\/agreements\/[^/]+\/terminate$/, "/agreements/{id}/terminate"],
+  [/^\/agreements\/[^/]+$/, "/agreements/{id}"],
+  [/^\/ledger\/books\/by-entity\/[^/]+$/, "/ledger/books/by-entity/{id}"],
+  [/^\/ledger\/accounts\/[^/]+$/, "/ledger/accounts/{id}"],
+  [/^\/ledger\/periods\/[^/]+\/close-checklist$/, "/ledger/periods/{id}/close-checklist"],
+  [/^\/ledger\/periods\/[^/]+\/close$/, "/ledger/periods/{id}/close"],
+  [/^\/ledger\/periods\/[^/]+\/reopen$/, "/ledger/periods/{id}/reopen"],
+  [/^\/ledger\/entries\/preview$/, "/ledger/entries/preview"],
+  [/^\/ledger\/entries\/[^/]+\/reverse$/, "/ledger/entries/{id}/reverse"],
+  [/^\/ledger\/entries\/[^/]+\/adjust$/, "/ledger/entries/{id}/adjust"],
+  [/^\/ledger\/entries\/[^/]+$/, "/ledger/entries/{id}"],
+  [/^\/ledger\/charges\/preview$/, "/ledger/charges/preview"],
+  [/^\/ledger\/charges\/[^/]+$/, "/ledger/charges/{id}"],
+  [/^\/ledger\/payments\/preview$/, "/ledger/payments/preview"],
+  [/^\/ledger\/payments\/[^/]+\/allocations$/, "/ledger/payments/{id}/allocations"],
+  [/^\/ledger\/payments\/[^/]+$/, "/ledger/payments/{id}"],
+  [/^\/ledger\/expenses\/preview$/, "/ledger/expenses/preview"],
+  [/^\/ledger\/expenses\/[^/]+\/payments\/preview$/, "/ledger/expenses/{id}/payments/preview"],
+  [/^\/ledger\/expenses\/[^/]+\/payments$/, "/ledger/expenses/{id}/payments"],
+  [/^\/ledger\/expenses\/[^/]+$/, "/ledger/expenses/{id}"],
+  [/^\/ledger\/bank-accounts\/[^/]+\/imports\/preview$/, "/ledger/bank-accounts/{id}/imports/preview"],
+  [/^\/ledger\/bank-accounts\/[^/]+\/imports$/, "/ledger/bank-accounts/{id}/imports"],
+  [/^\/ledger\/bank-accounts\/[^/]+\/statement-lines$/, "/ledger/bank-accounts/{id}/statement-lines"],
+  [/^\/ledger\/bank-accounts\/[^/]+\/journal-lines$/, "/ledger/bank-accounts/{id}/journal-lines"],
+  [/^\/ledger\/bank-accounts\/[^/]+$/, "/ledger/bank-accounts/{id}"],
+  [/^\/ledger\/statement-lines\/[^/]+\/suggestions$/, "/ledger/statement-lines/{id}/suggestions"],
+  [/^\/ledger\/statement-lines\/[^/]+\/create-entry$/, "/ledger/statement-lines/{id}/create-entry"],
+  [/^\/ledger\/matches\/[^/]+\/unmatch$/, "/ledger/matches/{id}/unmatch"],
+  [/^\/ledger\/reconciliations\/[^/]+\/complete$/, "/ledger/reconciliations/{id}/complete"],
+  [/^\/ledger\/reconciliations\/[^/]+\/reopen$/, "/ledger/reconciliations/{id}/reopen"],
+  [/^\/ledger\/reconciliations\/[^/]+$/, "/ledger/reconciliations/{id}"],
+];
+
 function toSchemaPath(url: string): { path: SchemaPath; query: Record<string, string> } {
   const stripped = url.replace(/^\/api\/v1/, "");
   const [pathname, search = ""] = stripped.split("?");
   const query = Object.fromEntries(new URLSearchParams(search).entries());
-  const templates = [
-    [/^\/admin\/users\/[^/]+\/scopes$/, "/admin/users/{id}/scopes"],
-    [/^\/admin\/users\/[^/]+$/, "/admin/users/{id}"],
-    [/^\/entities\/[^/]+$/, "/entities/{id}"],
-    [/^\/assets\/[^/]+\/space-tree$/, "/assets/{id}/space-tree"],
-    [/^\/assets\/[^/]+$/, "/assets/{id}"],
-    [/^\/spaces\/[^/]+$/, "/spaces/{id}"],
-    [/^\/parties\/duplicates$/, "/parties/duplicates"],
-    [/^\/parties\/[^/]+$/, "/parties/{id}"],
-    [/^\/agreements\/[^/]+\/activate$/, "/agreements/{id}/activate"],
-    [/^\/agreements\/[^/]+\/amend$/, "/agreements/{id}/amend"],
-    [/^\/agreements\/[^/]+\/terminate$/, "/agreements/{id}/terminate"],
-    [/^\/agreements\/[^/]+$/, "/agreements/{id}"],
-  ] as const;
-  for (const [pattern, template] of templates) {
+  for (const [pattern, template] of TEMPLATES) {
     if (pattern.test(pathname)) {
-      return { path: template, query };
+      return { path: template as SchemaPath, query };
     }
   }
   return { path: pathname as SchemaPath, query };
@@ -55,15 +85,34 @@ function pathParams(url: string): Record<string, string> {
   if (["entities", "assets", "spaces", "parties", "agreements"].includes(parts[0]) && parts[1] && parts[1] !== "duplicates") {
     return { id: parts[1] };
   }
+  if (parts[0] === "ledger") {
+    if (parts[1] === "books" && parts[2] === "by-entity" && parts[3]) return { id: parts[3] };
+    if (parts[1] === "accounts" && parts[2]) return { id: parts[2] };
+    if (parts[1] === "periods" && parts[2]) return { id: parts[2] };
+    if (parts[1] === "entries" && parts[2] && parts[2] !== "preview") return { id: parts[2] };
+    if (parts[1] === "charges" && parts[2] && parts[2] !== "preview") return { id: parts[2] };
+    if (parts[1] === "payments" && parts[2] && parts[2] !== "preview") return { id: parts[2] };
+    if (parts[1] === "expenses" && parts[2] && parts[2] !== "preview") return { id: parts[2] };
+    if (parts[1] === "bank-accounts" && parts[2]) return { id: parts[2] };
+    if (parts[1] === "statement-lines" && parts[2]) return { id: parts[2] };
+    if (parts[1] === "matches" && parts[2]) return { id: parts[2] };
+    if (parts[1] === "reconciliations" && parts[2]) return { id: parts[2] };
+  }
   return {};
 }
 
-async function request<T>(method: "GET" | "POST" | "PATCH" | "PUT", url: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: "GET" | "POST" | "PATCH" | "PUT",
+  url: string,
+  body?: unknown,
+  headers?: Record<string, string>,
+): Promise<T> {
   const { path, query } = toSchemaPath(url);
   const params = { path: pathParams(url), query };
   const init = {
     params,
     body: body as never,
+    headers,
   };
   const result =
     method === "GET"
@@ -84,9 +133,15 @@ async function request<T>(method: "GET" | "POST" | "PATCH" | "PUT", url: string,
   return result.data as T;
 }
 
+function idempotencyHeaders(): Record<string, string> {
+  return { "Idempotency-Key": crypto.randomUUID() };
+}
+
 export const api = {
   get: <T>(path: `/api/v1${string}`) => request<T>("GET", path),
   post: <T>(path: `/api/v1${string}`, body?: unknown) => request<T>("POST", path, body),
+  postFinancial: <T>(path: `/api/v1${string}`, body?: unknown) =>
+    request<T>("POST", path, body, idempotencyHeaders()),
   patch: <T>(path: `/api/v1${string}`, body?: unknown) => request<T>("PATCH", path, body),
   put: <T>(path: `/api/v1${string}`, body?: unknown) => request<T>("PUT", path, body),
 };

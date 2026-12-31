@@ -25,7 +25,14 @@ export async function migrate(db: DbAdapter, dir = migrationsDir()): Promise<str
     }
     const sql = readFileSync(join(dir, file), "utf8");
     await db.transaction(async (tx) => {
-      await tx.exec(sql);
+      if (db.driver === "postgres") {
+        await tx.exec(stripSqliteTriggers(sql));
+        if (file === "0002_v2_ledger.sql") {
+          await tx.exec(POSTGRES_APPEND_ONLY);
+        }
+      } else {
+        await tx.exec(sql);
+      }
       await tx.run("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)", [
         file,
         new Date().toISOString(),
@@ -38,3 +45,28 @@ export async function migrate(db: DbAdapter, dir = migrationsDir()): Promise<str
   }
   return ran;
 }
+
+function stripSqliteTriggers(sql: string): string {
+  return sql.replace(/CREATE TRIGGER[\s\S]*?END;/g, "");
+}
+
+const POSTGRES_APPEND_ONLY = `
+CREATE OR REPLACE FUNCTION prevent_append_only_mutation()
+RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'append-only table';
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS journal_entries_no_update ON journal_entries;
+CREATE TRIGGER journal_entries_no_update BEFORE UPDATE ON journal_entries FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS journal_entries_no_delete ON journal_entries;
+CREATE TRIGGER journal_entries_no_delete BEFORE DELETE ON journal_entries FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS journal_lines_no_update ON journal_lines;
+CREATE TRIGGER journal_lines_no_update BEFORE UPDATE ON journal_lines FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS journal_lines_no_delete ON journal_lines;
+CREATE TRIGGER journal_lines_no_delete BEFORE DELETE ON journal_lines FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS audit_events_no_update ON audit_events;
+CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON audit_events FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+DROP TRIGGER IF EXISTS audit_events_no_delete ON audit_events;
+CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events FOR EACH ROW EXECUTE PROCEDURE prevent_append_only_mutation();
+`;

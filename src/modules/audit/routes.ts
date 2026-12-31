@@ -102,6 +102,7 @@ export async function activityFor(
     `SELECT * FROM audit_events WHERE target_type = ? AND target_id = ?${categoryClause} ORDER BY occurred_at`,
     [targetType, targetId],
   );
+  const related = await relatedFinancialAudits(db, user, targetType, targetId, categoryClause);
   const events = agreementId
     ? await db.all<Record<string, unknown>>(
         "SELECT * FROM agreement_events WHERE agreement_id = ? ORDER BY occurred_at",
@@ -109,7 +110,7 @@ export async function activityFor(
       )
     : [];
   const items = [
-    ...audits.map((row) => ({
+    ...[...audits, ...related].map((row) => ({
       id: row.id,
       source: "audit",
       summary: String(row.action),
@@ -127,6 +128,37 @@ export async function activityFor(
     })),
   ].sort((a, b) => String(a.occurredAt).localeCompare(String(b.occurredAt)));
   return { items };
+}
+
+async function relatedFinancialAudits(
+  db: DbAdapter,
+  user: AuthUser,
+  targetType: string,
+  targetId: string,
+  categoryClause: string,
+) {
+  const filter = entityFilterSql(user, "holding_entity_id");
+  if (targetType === "holding_entity") {
+    return db.all<Record<string, unknown>>(
+      `SELECT * FROM audit_events WHERE holding_entity_id = ? AND category = 'financial'${categoryClause} AND target_id != ? ORDER BY occurred_at`,
+      [targetId, targetId],
+    );
+  }
+  if (targetType === "agreement") {
+    return db.all<Record<string, unknown>>(
+      `SELECT * FROM audit_events WHERE category = 'financial' AND ${filter.sql}${categoryClause}
+         AND (after_json LIKE ? OR before_json LIKE ?) ORDER BY occurred_at`,
+      [...filter.params, `%${targetId}%`, `%${targetId}%`],
+    );
+  }
+  if (targetType === "party" || targetType === "asset" || targetType === "space") {
+    return db.all<Record<string, unknown>>(
+      `SELECT * FROM audit_events WHERE category = 'financial' AND ${filter.sql}${categoryClause}
+         AND (after_json LIKE ? OR before_json LIKE ?) ORDER BY occurred_at`,
+      [...filter.params, `%${targetId}%`, `%${targetId}%`],
+    );
+  }
+  return [];
 }
 
 async function assertActivityTargetVisible(
@@ -168,7 +200,46 @@ async function assertActivityTargetVisible(
     }
     return;
   }
+  const financial = await financialTargetEntity(db, targetType, targetId);
+  if (financial) {
+    assertEntityVisible(user, financial);
+    return;
+  }
   throw forbidden("Activity target is not visible");
+}
+
+async function financialTargetEntity(db: DbAdapter, targetType: string, targetId: string): Promise<string | null> {
+  const tables: Record<string, string> = {
+    journal_entry: "journal_entries",
+    payment: "payments",
+    charge: "charges",
+    expense: "expenses",
+    bank_account: "bank_accounts",
+    ledger_book: "ledger_books",
+    accounting_period: "accounting_periods",
+  };
+  if (tables[targetType]) {
+    const row = await db.get<{ holding_entity_id: string }>(
+      `SELECT holding_entity_id FROM ${tables[targetType]} WHERE id = ?`,
+      [targetId],
+    );
+    return row?.holding_entity_id ?? null;
+  }
+  if (targetType === "ledger_account") {
+    const row = await db.get<{ holding_entity_id: string }>(
+      `SELECT b.holding_entity_id FROM ledger_accounts a JOIN ledger_books b ON b.id = a.book_id WHERE a.id = ?`,
+      [targetId],
+    );
+    return row?.holding_entity_id ?? null;
+  }
+  if (targetType === "reconciliation") {
+    const row = await db.get<{ holding_entity_id: string }>(
+      `SELECT b.holding_entity_id FROM reconciliations r JOIN bank_accounts b ON b.id = r.bank_account_id WHERE r.id = ?`,
+      [targetId],
+    );
+    return row?.holding_entity_id ?? null;
+  }
+  return null;
 }
 
 async function assertAgreementVisible(db: DbAdapter, user: AuthUser, agreementId: string): Promise<void> {
@@ -206,6 +277,9 @@ export async function registerAuditRoutes(app: FastifyInstance, db: DbAdapter): 
       assetId: typeof query.assetId === "string" ? query.assetId : undefined,
       spaceType: typeof query.spaceType === "string" ? query.spaceType : undefined,
       occupancy: typeof query.occupancy === "string" ? query.occupancy : undefined,
+      portfolioId: typeof query.portfolioId === "string" ? query.portfolioId : undefined,
+      partyId: typeof query.partyId === "string" ? query.partyId : undefined,
+      asOf: typeof query.asOf === "string" ? query.asOf : undefined,
     });
   });
 
