@@ -6,6 +6,7 @@ import { chargeIsReversed, chargeOpenAmount } from "./charges.js";
 import { daysBetween, todayIso } from "./dates.js";
 import { unappliedCredit } from "./payments.js";
 import { requireLedgerCapability } from "./rbac.js";
+import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
 
 export async function agreementReceivable(db: DbAdapter, agreementId: string, asOf: string) {
   const charges = await db.all<Record<string, unknown>>(
@@ -168,10 +169,6 @@ export async function agingReport(
     clauses.push("c.party_id = ?");
     params.push(filters.partyId);
   }
-  if (filters.spaceId) {
-    clauses.push("c.space_id = ?");
-    params.push(filters.spaceId);
-  }
   if (filters.assetId) {
     clauses.push("c.space_id IN (SELECT id FROM spaces WHERE asset_id = ?)");
     params.push(filters.assetId);
@@ -180,8 +177,28 @@ export async function agingReport(
     `SELECT c.* FROM charges c WHERE ${clauses.join(" AND ")} ORDER BY c.due_date`,
     params,
   );
-  const byAgreement = new Map<string, Record<string, unknown>>();
+  const matched = [];
+  const seenCharges = new Set<string>();
   for (const charge of charges) {
+    if (filters.spaceId) {
+      const recorded = (charge.space_id as string | null) ?? null;
+      const direct = recorded === filters.spaceId;
+      const inherited = await inheritedRecordMatchesSpace(
+        db,
+        filters.spaceId,
+        (charge.agreement_id as string | null) ?? null,
+        recorded,
+        asOf,
+      );
+      if (!direct && !inherited) continue;
+    }
+    const chargeId = String(charge.id);
+    if (seenCharges.has(chargeId)) continue;
+    seenCharges.add(chargeId);
+    matched.push(charge);
+  }
+  const byAgreement = new Map<string, Record<string, unknown>>();
+  for (const charge of matched) {
     if (await chargeIsReversed(db, String(charge.id))) continue;
     const open = await chargeOpenAmount(db, String(charge.id));
     if (open <= 0) continue;

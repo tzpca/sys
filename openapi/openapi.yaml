@@ -828,7 +828,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Derived rent roll with occupancy rollups
+          description: Derived rent roll with occupancy rollups. Successor spaces created by a split or merge with occupancyResolution continue show the continued agreement at read time without rewriting agreement_spaces. continuedFromLineage is true when the row agreement comes only through continuity. totalsByCurrency is computed from all filtered rows before pagination and counts each agreement once per currency.
           content:
             application/json:
               schema:
@@ -1114,6 +1114,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Restricts entries to those recorded on the space, plus continued-agreement entries inherited by a successor after continuity has begun.
       responses:
         "200":
           $ref: "#/components/responses/Page"
@@ -1245,6 +1250,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Restricts charges to the space and its descendants. Successor spaces with recorded occupancy continuity also include the continued agreement charges recorded on the original space.
       responses:
         "200":
           $ref: "#/components/responses/Page"
@@ -1377,6 +1387,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Restricts aging to charges recorded on the space, plus continued-agreement charges inherited by a successor after continuity has begun as of the report date.
       responses:
         "200":
           description: Delinquency aging
@@ -1690,24 +1705,52 @@ paths:
   /ledger/reports/profit-and-loss:
     get:
       operationId: getProfitAndLoss
+      parameters:
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Space filter. Direct recorded-space matches are preserved. A successor with occupancy continuity also includes continued-agreement lines whose recorded space is empty or linked to the same agreement, when the report cutoff is on or after continuity began.
       responses:
         "200":
           description: Accrual profit and loss grouped by currency
   /ledger/reports/noi:
     get:
       operationId: getNoi
+      parameters:
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Space filter using the same continuity matching as profit and loss.
       responses:
         "200":
           description: Accrual net operating income grouped by currency
   /ledger/reports/cash-flow:
     get:
       operationId: getCashFlow
+      parameters:
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Space filter using the same continuity matching as profit and loss.
       responses:
         "200":
           description: Cash-basis cash flow grouped by currency
   /ledger/reports/trial-balance:
     get:
       operationId: getTrialBalance
+      parameters:
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Space filter using continuity matching at the as-of cutoff.
+        - name: asOf
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: Trial balance as posted
@@ -1720,6 +1763,11 @@ paths:
           required: true
           schema:
             type: string
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+          description: Space filter using the same continuity matching as profit and loss.
       responses:
         "200":
           description: General ledger lines
@@ -3330,6 +3378,7 @@ components:
               occupancy: { type: string }
               tenantSummary: { type: [string, "null"] }
               areaSqFt: { type: [number, "null"] }
+              continuedFromLineage: { type: boolean }
               parties:
                 type: array
                 items:
@@ -3340,5 +3389,17 @@ components:
         total: { type: integer }
         limit: { type: integer }
         offset: { type: integer }
+        totalsByCurrency:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              baseRentCents: { type: integer }
+              depositCents: { type: integer }
+              chargedCents: { type: integer }
+              paidCents: { type: integer }
+              outstandingCents: { type: integer }
+              overdueCents: { type: integer }
+              depositHeldCents: { type: integer }
 security:
   - cookieAuth: []

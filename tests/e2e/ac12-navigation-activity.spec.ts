@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   AGREEMENT_A,
   ASSET_A,
@@ -11,6 +11,15 @@ import {
   openActivity,
   uniqueLabel,
 } from "./helpers";
+
+async function openLoadedActivity(page: Page): Promise<string> {
+  await openActivity(page);
+  await expect(page.getByText("No activity recorded yet.")).toHaveCount(0);
+  await expect(page.locator("ol li time").first()).toBeVisible();
+  const activity = await page.locator("body").innerText();
+  expect(activity).not.toContain("No activity recorded yet.");
+  return activity;
+}
 
 async function expectDossierChrome(page: import("@playwright/test").Page, tabs: string[]): Promise<void> {
   await expect(page.locator("body")).toContainText("→");
@@ -176,13 +185,13 @@ test.describe("AC-12 bi-directional dossier navigation and activity", () => {
     for (const path of dossiers) {
       await page.goto(path);
       await expect(page.getByRole("button", { name: "Activity", exact: true })).toBeVisible();
-      const activity = await openActivity(page);
+      const activity = await openLoadedActivity(page);
       expect(activity).not.toContain("No activity recorded yet.");
       expect(activity.toLowerCase()).toMatch(/audit|agreement|create|activ/);
     }
 
     await page.goto(`/agreements/${agreement.id}`);
-    const agreementActivity = await openActivity(page);
+    const agreementActivity = await openLoadedActivity(page);
     const stamps = [...agreementActivity.matchAll(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g)].map((match) => match[0]);
     const sorted = [...stamps].sort();
     expect(stamps).toEqual(sorted);

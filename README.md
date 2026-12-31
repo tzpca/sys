@@ -5,6 +5,13 @@ Assets, recursive Spaces, canonical Parties, versioned Agreements, a live
 Rent Roll, and a ledger-first double-entry journal with receivables, deposits,
 bank reconciliation, and financial reports.
 
+When a leased space is split or merged with occupancy continued, Rent Roll,
+space-filtered ledger reports, and Space or Asset dossiers resolve the
+continued agreement from `space_lineage_continuity` at read time. Historical
+`agreement_spaces` rows stay on the original space. Each successor row shows
+the full agreement amounts; Rent Roll `totalsByCurrency` counts each agreement
+once.
+
 ## Setup
 
 Requires Node.js 22.

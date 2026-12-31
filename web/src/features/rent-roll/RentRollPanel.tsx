@@ -31,6 +31,21 @@ interface Row {
   outstandingCents?: number;
   overdueCents?: number;
   depositHeldCents?: number;
+  continuedFromLineage?: boolean;
+}
+
+interface CurrencyTotals {
+  baseRentCents: number;
+  depositCents: number;
+  chargedCents: number;
+  paidCents: number;
+  outstandingCents: number;
+  overdueCents: number;
+  depositHeldCents: number;
+}
+
+interface RentRollPage extends Page<Row> {
+  totalsByCurrency?: Record<string, CurrencyTotals>;
 }
 
 const OPTIONAL = ["Charged", "Paid", "Overdue", "Deposit", "Escalation"] as const;
@@ -45,6 +60,7 @@ export function RentRollPanel() {
   const [assets, setAssets] = useState<Array<{ id: string; name: string }>>([]);
   const [extra, setExtra] = useState<string[]>([]);
   const [columnsOpen, setColumnsOpen] = useState(false);
+  const [totalsByCurrency, setTotalsByCurrency] = useState<Record<string, CurrencyTotals>>({});
 
   useEffect(() => {
     api.get<Page<{ id: string; legalName: string }>>("/api/v1/entities?limit=200").then((page) => setEntities(page.items));
@@ -57,7 +73,10 @@ export function RentRollPanel() {
     if (assetId) params.set("assetId", assetId);
     if (spaceType) params.set("spaceType", spaceType);
     if (occupancy) params.set("occupancy", occupancy);
-    api.get<Page<Row>>(`/api/v1/rent-roll?${params}`).then((page) => setRows(page.items));
+    api.get<RentRollPage>(`/api/v1/rent-roll?${params}`).then((page) => {
+      setRows(page.items);
+      setTotalsByCurrency(page.totalsByCurrency ?? {});
+    });
   }, [entityId, assetId, spaceType, occupancy]);
 
   const columns = [
@@ -150,10 +169,13 @@ export function RentRollPanel() {
               ))
               : (row.tenantSummary ?? "—"),
             term: row.agreementId && term ? (
-              <Link className="term-stack" to={`/agreements/${row.agreementId}`}>
-                <span className="nowrap">{term.code}</span>
-                <span className="nowrap">{term.dates}</span>
-              </Link>
+              <span className="term-stack">
+                <Link className="term-stack" to={`/agreements/${row.agreementId}`}>
+                  <span className="nowrap">{term.code}</span>
+                  <span className="nowrap">{term.dates}</span>
+                </Link>
+                {row.continuedFromLineage ? <span className="muted">Continued shared agreement</span> : null}
+              </span>
             ) : "—",
             rent: <span className="nowrap num">{formatMoney(row.baseRentCents, row.currency)}</span>,
             escalation: labelFor(row.escalationType ?? "none"),
@@ -166,6 +188,27 @@ export function RentRollPanel() {
           };
         })}
       />
+      <section className="stack rent-roll-totals">
+        <h2>Total for filtered results</h2>
+        {Object.keys(totalsByCurrency).length === 0 ? (
+          <p className="muted">No agreement totals for the current filters.</p>
+        ) : (
+          <ul className="rent-roll-totals-list">
+            {Object.entries(totalsByCurrency).map(([currency, totals]) => (
+              <li key={currency}>
+                <strong>{currency}</strong>
+                {` · Rent ${formatMoney(totals.baseRentCents, currency)}`}
+                {` · Deposit ${formatMoney(totals.depositCents, currency)}`}
+                {` · Charged ${formatMoney(totals.chargedCents, currency)}`}
+                {` · Paid ${formatMoney(totals.paidCents, currency)}`}
+                {` · Outstanding ${formatMoney(totals.outstandingCents, currency)}`}
+                {` · Overdue ${formatMoney(totals.overdueCents, currency)}`}
+                {` · Deposit held ${formatMoney(totals.depositHeldCents, currency)}`}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

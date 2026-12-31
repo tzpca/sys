@@ -6,7 +6,7 @@ import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
 import { assetEntityId } from "../assets/service.js";
 import { utcToday } from "../atlas/dates.js";
-import { descendantIds } from "../atlas/lineage.js";
+import { agreementLinksForSpace, descendantIds, effectiveCoveredSpaces } from "../atlas/lineage.js";
 import { assetAreaSqFt, assetDisplayOccupancy, displayOccupancy, rollupAreaSqFt } from "../atlas/rollups.js";
 import { agreementReceivable } from "../ledger/statements.js";
 import { hasLedgerCapability } from "../ledger/rbac.js";
@@ -85,14 +85,33 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
      WHERE s.asset_id = ?`,
     [assetId],
   );
+  const continued = await db.all<Record<string, unknown>>(
+    `SELECT DISTINCT a.* FROM agreements a
+     JOIN space_lineage_continuity c ON c.agreement_id = a.id
+     JOIN space_operations o ON o.id = c.operation_id
+     JOIN spaces s ON s.id = c.successor_space_id
+     JOIN assets ast ON ast.id = s.asset_id
+     WHERE s.asset_id = ?
+       AND o.occupancy_resolution = 'continue'
+       AND o.effective_date <= ?
+       AND a.holding_entity_id = ast.holding_entity_id
+       AND o.holding_entity_id = ast.holding_entity_id`,
+    [assetId, asOf],
+  );
+  const agreementById = new Map<string, Record<string, unknown>>();
+  for (const agreement of [...agreements, ...continued]) {
+    agreementById.set(String(agreement.id), agreement);
+  }
   const current = [];
   const historical = [];
   const financials: Record<string, ReturnType<typeof moneyBucket>> = {};
   const monthlyRent: Record<string, number> = {};
   const tenants = new Map<string, { id: string; displayName: string }>();
   const seen = new Set<string>();
-  for (const agreement of agreements) {
+  const directIds = new Set(agreements.map((agreement) => String(agreement.id)));
+  for (const agreement of agreementById.values()) {
     if (seen.has(String(agreement.id))) continue;
+    if (!directIds.has(String(agreement.id)) && String(agreement.status) === "draft") continue;
     seen.add(String(agreement.id));
     const version = await db.get<Record<string, unknown>>(
       "SELECT * FROM agreement_versions WHERE agreement_id = ? AND version_number = ?",
@@ -102,10 +121,13 @@ export async function assetSummary(db: DbAdapter, actor: AuthUser, assetId: stri
       `SELECT p.id, p.display_name, ap.role FROM agreement_parties ap JOIN parties p ON p.id = ap.party_id WHERE ap.agreement_id = ?`,
       [agreement.id],
     );
-    const covered = await db.all<{ id: string; code: string; name: string }>(
+    const recorded = await db.all<{ id: string; code: string; name: string }>(
       `SELECT s.id, s.code, s.name FROM agreement_spaces x JOIN spaces s ON s.id = x.space_id WHERE x.agreement_id = ?`,
       [agreement.id],
     );
+    const covered = isCurrentAgreement(agreement, asOf)
+      ? await effectiveCoveredSpaces(db, String(agreement.id), asOf)
+      : recorded;
     const tenant = tenantFromParties(parties);
     const row = {
       id: agreement.id,
@@ -180,15 +202,56 @@ export async function spaceSummary(db: DbAdapter, actor: AuthUser, spaceId: stri
      WHERE x.space_id IN (${placeholders})`,
     relatedIds,
   );
-  const current = [];
-  const historical = [];
-  const seen = new Set<string>();
-  const financials: Record<string, ReturnType<typeof moneyBucket>> = {};
+  const collected = new Map<string, { agreement: Record<string, unknown>; coveredSpaceId: string; continuedOnly: boolean }>();
   for (const agreement of agreements) {
     const key = String(agreement.id);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const coveredSpace = await db.get<{ code: string; name: string }>("SELECT code, name FROM spaces WHERE id = ?", [agreement.covered_space_id]);
+    const coveredSpaceId = String(agreement.covered_space_id);
+    const existing = collected.get(key);
+    if (!existing) {
+      collected.set(key, { agreement, coveredSpaceId, continuedOnly: false });
+    } else if (coveredSpaceId === spaceId) {
+      existing.coveredSpaceId = spaceId;
+    } else if (existing.coveredSpaceId !== spaceId) {
+      const currentCovered = await db.get<{ code: string }>("SELECT code FROM spaces WHERE id = ?", [existing.coveredSpaceId]);
+      const nextCovered = await db.get<{ code: string }>("SELECT code FROM spaces WHERE id = ?", [coveredSpaceId]);
+      if (
+        String(nextCovered?.code ?? "").localeCompare(String(currentCovered?.code ?? "")) < 0 ||
+        (nextCovered?.code === currentCovered?.code && coveredSpaceId.localeCompare(existing.coveredSpaceId) < 0)
+      ) {
+        existing.coveredSpaceId = coveredSpaceId;
+      }
+    }
+  }
+  for (const relatedId of relatedIds) {
+    for (const link of await agreementLinksForSpace(db, relatedId, asOf)) {
+      if (link.source !== "continued") continue;
+      const agreement = await db.get<Record<string, unknown>>("SELECT * FROM agreements WHERE id = ?", [link.agreementId]);
+      if (!agreement || String(agreement.status) === "draft") continue;
+      const existing = collected.get(link.agreementId);
+      if (!existing) {
+        collected.set(link.agreementId, { agreement, coveredSpaceId: relatedId, continuedOnly: true });
+      } else if (existing.continuedOnly) {
+        if (relatedId === spaceId) {
+          existing.coveredSpaceId = spaceId;
+        } else if (existing.coveredSpaceId !== spaceId) {
+          const currentCovered = await db.get<{ code: string }>("SELECT code FROM spaces WHERE id = ?", [existing.coveredSpaceId]);
+          const nextCovered = await db.get<{ code: string }>("SELECT code FROM spaces WHERE id = ?", [relatedId]);
+          if (
+            String(nextCovered?.code ?? "").localeCompare(String(currentCovered?.code ?? "")) < 0 ||
+            (nextCovered?.code === currentCovered?.code && relatedId.localeCompare(existing.coveredSpaceId) < 0)
+          ) {
+            existing.coveredSpaceId = relatedId;
+          }
+        }
+      }
+    }
+  }
+  const current = [];
+  const historical = [];
+  const financials: Record<string, ReturnType<typeof moneyBucket>> = {};
+  for (const item of collected.values()) {
+    const agreement = item.agreement;
+    const coveredSpace = await db.get<{ code: string; name: string }>("SELECT code, name FROM spaces WHERE id = ?", [item.coveredSpaceId]);
     const version = await db.get<Record<string, unknown>>(
       "SELECT * FROM agreement_versions WHERE agreement_id = ? AND version_number = ?",
       [agreement.id, agreement.current_version_number],
@@ -207,9 +270,12 @@ export async function spaceSummary(db: DbAdapter, actor: AuthUser, spaceId: stri
       tenant: tenant?.display_name ?? null,
       rentCents: version ? Number(version.base_rent_cents) : null,
       currency: version ? String(version.currency) : String(asset?.currency ?? ""),
-      inSpace: String(agreement.covered_space_id) === spaceId ? null : `${coveredSpace?.code ?? ""} ${coveredSpace?.name ?? ""}`.trim(),
+      inSpace: item.coveredSpaceId === spaceId ? null : `${coveredSpace?.code ?? ""} ${coveredSpace?.name ?? ""}`.trim(),
     };
-    if (isCurrentAgreement(agreement, asOf)) current.push(row);
+    if (item.continuedOnly) {
+      if (isCurrentAgreement(agreement, asOf) && String(agreement.status) !== "draft") current.push(row);
+      else historical.push(row);
+    } else if (isCurrentAgreement(agreement, asOf)) current.push(row);
     else historical.push(row);
     if (hasLedgerCapability(actor.role, "ledger_view")) {
       addMoney(financials, row.currency || String(asset?.currency ?? "CAD"), await agreementMoney(db, String(agreement.id), asOf));
@@ -260,17 +326,20 @@ export async function partySummary(db: DbAdapter, actor: AuthUser, partyId: stri
   );
   const current = [];
   const historical = [];
-  const spaces = [];
+  const spaces: Array<{ id: string; code: string; name: string }> = [];
   const balances: Record<string, number> = {};
   for (const agreement of agreements) {
     const version = await db.get<Record<string, unknown>>(
       "SELECT * FROM agreement_versions WHERE agreement_id = ? AND version_number = ?",
       [agreement.id, agreement.current_version_number],
     );
-    const covered = await db.all<{ id: string; code: string; name: string }>(
+    const recorded = await db.all<{ id: string; code: string; name: string }>(
       `SELECT s.id, s.code, s.name FROM agreement_spaces x JOIN spaces s ON s.id = x.space_id WHERE x.agreement_id = ?`,
       [agreement.id],
     );
+    const covered = isCurrentAgreement(agreement, asOf)
+      ? await effectiveCoveredSpaces(db, String(agreement.id), asOf)
+      : recorded;
     const row = {
       id: agreement.id,
       code: agreement.code,
@@ -284,7 +353,11 @@ export async function partySummary(db: DbAdapter, actor: AuthUser, partyId: stri
     };
     if (isCurrentAgreement(agreement, asOf)) {
       current.push(row);
-      if (isInForce(agreement, asOf)) spaces.push(...covered);
+      if (isInForce(agreement, asOf)) {
+        for (const space of covered) {
+          if (!spaces.some((item) => item.id === space.id)) spaces.push(space);
+        }
+      }
       if (hasLedgerCapability(actor.role, "ledger_view")) {
         const rec = await agreementMoney(db, String(agreement.id), asOf);
         balances[row.currency] = (balances[row.currency] ?? 0) + rec.outstandingCents;

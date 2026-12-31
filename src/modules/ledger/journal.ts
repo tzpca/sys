@@ -7,6 +7,8 @@ import { accountByCode, ensureBook, requireBook, systemAccount } from "./books.j
 import { assertIsoDate } from "./dates.js";
 import { postJournalEntry, loadEntry, validatePosting, type JournalLineInput } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
+import { utcToday } from "../atlas/dates.js";
+import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
 
 export interface EntryFilters {
   holdingEntityId?: string;
@@ -40,7 +42,10 @@ export async function listEntries(db: DbAdapter, actor: AuthUser, page: PageQuer
     params.push(filters.assetId, filters.assetId);
   }
   if (filters.spaceId) {
-    clauses.push("(e.space_id = ? OR EXISTS (SELECT 1 FROM journal_lines l WHERE l.entry_id = e.id AND l.space_id = ?))");
+    clauses.push(`(
+      e.space_id = ? OR EXISTS (SELECT 1 FROM journal_lines l WHERE l.entry_id = e.id AND l.space_id = ?)
+      OR e.agreement_id IS NOT NULL
+    )`);
     params.push(filters.spaceId, filters.spaceId);
   }
   if (filters.partyId) {
@@ -68,16 +73,59 @@ export async function listEntries(db: DbAdapter, actor: AuthUser, page: PageQuer
     params.push(filters.accountId);
   }
   const where = clauses.join(" AND ");
-  const total = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM journal_entries e WHERE ${where}`, params);
-  const rows = await db.all<{ id: string }>(
-    `SELECT e.id FROM journal_entries e WHERE ${where} ORDER BY e.posting_date, e.entry_number LIMIT ? OFFSET ?`,
-    [...params, page.limit, page.offset],
+  const candidates = await db.all<{
+    id: string;
+    space_id: string | null;
+    agreement_id: string | null;
+  }>(
+    `SELECT e.id, e.space_id, e.agreement_id FROM journal_entries e WHERE ${where} ORDER BY e.posting_date, e.entry_number`,
+    params,
   );
-  const items = [];
-  for (const row of rows) {
-    items.push(await loadEntry(db, row.id));
+  const matchedIds: string[] = [];
+  const seen = new Set<string>();
+  const cutoff = filters.to && filters.to < utcToday() ? filters.to : utcToday();
+  for (const row of candidates) {
+    if (seen.has(row.id)) continue;
+    if (filters.spaceId) {
+      const lines = await db.all<{ space_id: string | null; agreement_id: string | null }>(
+        "SELECT space_id, agreement_id FROM journal_lines WHERE entry_id = ?",
+        [row.id],
+      );
+      const recordedSpaces = [row.space_id, ...lines.map((line) => line.space_id)];
+      const direct = recordedSpaces.some((spaceId) => spaceId === filters.spaceId);
+      let inherited = false;
+      if (!direct) {
+        const agreementId = row.agreement_id ?? lines.find((line) => line.agreement_id)?.agreement_id ?? null;
+        if (await inheritedRecordMatchesSpace(db, filters.spaceId, agreementId, row.space_id, cutoff)) {
+          inherited = true;
+        } else {
+          for (const line of lines) {
+            if (
+              await inheritedRecordMatchesSpace(
+                db,
+                filters.spaceId,
+                line.agreement_id ?? agreementId,
+                line.space_id ?? row.space_id,
+                cutoff,
+              )
+            ) {
+              inherited = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!direct && !inherited) continue;
+    }
+    seen.add(row.id);
+    matchedIds.push(row.id);
   }
-  return pageResult(items, Number(total?.n ?? 0), page);
+  const pageIds = matchedIds.slice(page.offset, page.offset + page.limit);
+  const items = [];
+  for (const id of pageIds) {
+    items.push(await loadEntry(db, id));
+  }
+  return pageResult(items, matchedIds.length, page);
 }
 
 export async function getEntry(db: DbAdapter, actor: AuthUser, id: string) {

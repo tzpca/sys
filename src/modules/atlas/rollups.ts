@@ -1,6 +1,6 @@
 import type { DbAdapter } from "../../db/adapter.js";
-import { descendantIds } from "./lineage.js";
-import { agreementsOnSpace, occupancyStatus } from "./occupancy-lineage.js";
+import { agreementInForce, agreementLinksForSpace, descendantIds } from "./lineage.js";
+import { occupancyStatus } from "./occupancy-lineage.js";
 import { inHalfOpen, utcToday } from "./dates.js";
 
 export interface DisplayOccupancy {
@@ -18,16 +18,23 @@ async function tenantPartiesForSpace(
   spaceId: string,
   asOf: string,
 ): Promise<Array<{ id: string; displayName: string }>> {
-  const rows = await db.all<{ id: string; display_name: string }>(
-    `SELECT DISTINCT p.id, p.display_name FROM agreement_spaces x
-     JOIN agreements a ON a.id = x.agreement_id
-     JOIN agreement_parties ap ON ap.agreement_id = a.id
-     JOIN parties p ON p.id = ap.party_id
-     WHERE x.space_id = ? AND a.status = 'active' AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date >= ?)
-       AND ap.role IN ('occupant', 'co_tenant')`,
-    [spaceId, asOf, asOf],
-  );
-  return rows.map((row) => ({ id: row.id, displayName: row.display_name }));
+  const parties = new Map<string, { id: string; displayName: string }>();
+  for (const link of await agreementLinksForSpace(db, spaceId, asOf)) {
+    const agreement = await db.get<Record<string, unknown>>("SELECT * FROM agreements WHERE id = ?", [link.agreementId]);
+    if (!agreement || !agreementInForce(agreement, asOf)) {
+      continue;
+    }
+    const rows = await db.all<{ id: string; display_name: string }>(
+      `SELECT DISTINCT p.id, p.display_name FROM agreement_parties ap
+       JOIN parties p ON p.id = ap.party_id
+       WHERE ap.agreement_id = ? AND ap.role IN ('occupant', 'co_tenant')`,
+      [link.agreementId],
+    );
+    for (const row of rows) {
+      parties.set(row.id, { id: row.id, displayName: row.display_name });
+    }
+  }
+  return [...parties.values()];
 }
 
 async function tenantNamesForSpace(db: DbAdapter, spaceId: string, asOf: string): Promise<string[]> {
@@ -58,11 +65,15 @@ async function activeChildren(db: DbAdapter, spaceId: string, asOf: string) {
 }
 
 async function directLease(db: DbAdapter, spaceId: string, asOf: string): Promise<"occupied" | "vacant" | "notice"> {
-  const agreements = (await agreementsOnSpace(db, spaceId)).filter(
-    (item) => item.status === "active" && item.startDate <= asOf && (item.endDate == null || asOf <= item.endDate),
-  );
+  const agreements = [];
+  for (const link of await agreementLinksForSpace(db, spaceId, asOf)) {
+    const row = await db.get<Record<string, unknown>>("SELECT * FROM agreements WHERE id = ?", [link.agreementId]);
+    if (row && agreementInForce(row, asOf)) {
+      agreements.push(row);
+    }
+  }
   if (agreements.length === 0) return "vacant";
-  if (agreements.some((item) => item.moveOutDate && item.moveOutDate >= asOf)) return "notice";
+  if (agreements.some((item) => item.move_out_date && String(item.move_out_date) >= asOf)) return "notice";
   return "occupied";
 }
 

@@ -79,14 +79,20 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
 
   await page.getByRole("listitem").filter({ hasText: "Synthetic vendor payment" }).getByRole("button", { name: "Manual match" }).click();
   await expect(matchDrawer.getByRole("heading", { name: /Manual match/i })).toBeVisible();
-  const statementOptions = await matchDrawer.getByLabel("Statement line").locator("option").allTextContents();
+  const statementSelect = matchDrawer.getByLabel("Statement line");
+  await expect(statementSelect).toBeVisible();
+  await expect(statementSelect.locator("option", { hasText: "Synthetic vendor payment" })).toHaveCount(1);
+  const statementOptions = await statementSelect.locator("option").allTextContents();
   const vendorLine = statementOptions.find((label) => label.includes("Synthetic vendor payment"));
   expect(vendorLine, "vendor statement line").toBeTruthy();
-  await matchDrawer.getByLabel("Statement line").selectOption({ label: vendorLine! });
-  const journalOptions = await matchDrawer.getByLabel("Journal line").locator("option").allTextContents();
+  await statementSelect.selectOption({ label: vendorLine! });
+  const journalSelect = matchDrawer.getByLabel("Journal line");
+  await expect(journalSelect).toBeVisible();
+  await expect(journalSelect.locator("option").filter({ hasText: /CAD 25\.00/ })).not.toHaveCount(0);
+  const journalOptions = await journalSelect.locator("option").allTextContents();
   const expenseLine = journalOptions.find((label) => label.includes("-CAD 25.00") || label.includes("CAD 25.00"));
   expect(expenseLine, "manual match journal line").toBeTruthy();
-  await matchDrawer.getByLabel("Journal line").selectOption({ label: expenseLine! });
+  await journalSelect.selectOption({ label: expenseLine! });
   await matchDrawer.getByRole("button", { name: "Review" }).click();
   await matchDrawer.getByRole("button", { name: /Post|Confirm|Save/ }).click();
   await expect(matchDrawer).toBeHidden();
