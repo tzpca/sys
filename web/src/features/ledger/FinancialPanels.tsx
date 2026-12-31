@@ -81,15 +81,23 @@ export function PartyFinancialsPanel({ partyId }: { partyId: string }) {
   );
 }
 
-export function AgreementReceivablesPanel({ agreementId }: { agreementId: string }) {
+export function AgreementReceivablesPanel({ agreementId, currency }: { agreementId: string; currency?: string }) {
   const [statement, setStatement] = useState<any>(null);
+  const [agreementCurrency, setAgreementCurrency] = useState(currency ?? "");
   useEffect(() => {
     api.get(`/api/v1/ledger/statements?agreementId=${agreementId}`).then(setStatement).catch(() => setStatement(null));
-  }, [agreementId]);
+    if (currency) setAgreementCurrency(currency);
+    else {
+      api.get<any>(`/api/v1/agreements/${agreementId}`).then((agreement) => {
+        setAgreementCurrency(agreement.currentVersion?.currency ?? agreement.currency ?? "");
+      }).catch(() => setAgreementCurrency(""));
+    }
+  }, [agreementId, currency]);
   const item = statement?.items?.[0];
+  const moneyCurrency = agreementCurrency || undefined;
   return (
     <div className="stack">
-      <p>Outstanding {formatMoney(item?.outstandingCents ?? 0, "CAD")} · unapplied credit {formatMoney(item?.unappliedCreditCents ?? 0, "CAD")}</p>
+      <p>Outstanding {formatMoney(item?.outstandingCents ?? 0, moneyCurrency)} · unapplied credit {formatMoney(item?.unappliedCreditCents ?? 0, moneyCurrency)}</p>
       <ul>{item?.lines?.map((line: any) => {
         const href = line.kind === "charge" || line.kind === "deposit_required"
           ? `/ledger/charges/${line.id}`
@@ -100,7 +108,7 @@ export function AgreementReceivablesPanel({ agreementId }: { agreementId: string
               : null;
         return (
           <li key={`${line.kind}-${line.id}`}>
-            {href ? <Link to={href}>{line.kind}</Link> : line.kind} {line.date} {formatMoney(line.amountCents, "CAD")}
+            {href ? <Link to={href}>{line.kind}</Link> : line.kind} {line.date} {formatMoney(line.amountCents, moneyCurrency)}
           </li>
         );
       })}</ul>

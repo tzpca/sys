@@ -79,7 +79,7 @@ export function AgreementDossier({ user }: { user: AuthUser }) {
           <li key={item.id}>v{item.versionNumber} {item.changeType} · {formatMoney(item.baseRentCents, item.currency)} · {item.effectiveDate}</li>
         ))}</ol>
       ) : null}
-      {tab === "Receivables" && id ? <AgreementReceivablesPanel agreementId={id} /> : null}
+      {tab === "Receivables" && id ? <AgreementReceivablesPanel agreementId={id} currency={version?.currency} /> : null}
       {tab === "Deposits" && id ? <AgreementDepositsPanel agreementId={id} /> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <AmendDrawer open={amendOpen} agreement={data} onClose={() => { setAmendOpen(false); reload(); }} />

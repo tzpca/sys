@@ -1,6 +1,6 @@
 export { SetupLedgerDrawer, PostChargeDrawer, LogPaymentDrawer, AllocatePaymentDrawer, RecordExpenseDrawer } from "./ChargePaymentDrawers";
 export { SettlementDrawer, CreditDrawer, DepositReceiptDrawer } from "./DepositCreditDrawers";
-export { OpeningBalanceDrawer, ManualEntryDrawer, AdjustEntryDrawer, ReasonActionDrawer, ReverseEntryDrawer } from "./JournalDrawers";
+export { OpeningBalanceDrawer, ManualEntryDrawer, AdjustEntryDrawer, ReasonActionDrawer, ReverseEntryDrawer, RenameAccountDrawer, DeactivateAccountDrawer } from "./JournalDrawers";
 export {
   PayBillDrawer,
   BankAccountDrawer,

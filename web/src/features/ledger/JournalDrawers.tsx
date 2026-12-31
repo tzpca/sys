@@ -201,6 +201,61 @@ export function ReverseEntryDrawer({
   );
 }
 
+export function RenameAccountDrawer({
+  open, accountId, currentName, onClose, onSaved,
+}: { open: boolean; accountId: string; currentName: string; onClose: () => void; onSaved: () => void }) {
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState(currentName);
+  useEffect(() => { setStep(0); setName(currentName); }, [open, currentName]);
+  return (
+    <Drawer title="Rename account" open={open} onClose={onClose}>
+      <Stepper steps={["Name", "Review"]} current={step}>
+        {step === 0 ? (
+          <div className="stack">
+            <label>Account name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <button type="button" onClick={() => { if (name.trim()) setStep(1); }}>Review</button>
+          </div>
+        ) : (
+          <div className="stack">
+            <p>Rename this account to {name}.</p>
+            <button className="primary" type="button" onClick={async () => {
+              await api.patch(`/api/v1/ledger/accounts/${accountId}`, { name });
+              onSaved(); onClose();
+            }}>Save</button>
+          </div>
+        )}
+      </Stepper>
+    </Drawer>
+  );
+}
+
+export function DeactivateAccountDrawer({
+  open, accountId, accountLabel, onClose, onSaved,
+}: { open: boolean; accountId: string; accountLabel: string; onClose: () => void; onSaved: () => void }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => { setStep(0); }, [open, accountId]);
+  return (
+    <Drawer title="Deactivate account" open={open} onClose={onClose}>
+      <Stepper steps={["Details", "Review"]} current={step}>
+        {step === 0 ? (
+          <div className="stack">
+            <p>Deactivate {accountLabel}. Inactive accounts cannot receive new postings.</p>
+            <button type="button" onClick={() => setStep(1)}>Review</button>
+          </div>
+        ) : (
+          <div className="stack">
+            <p>Confirm deactivation of {accountLabel}.</p>
+            <button className="primary" type="button" onClick={async () => {
+              await api.patch(`/api/v1/ledger/accounts/${accountId}`, { isActive: false });
+              onSaved(); onClose();
+            }}>Save</button>
+          </div>
+        )}
+      </Stepper>
+    </Drawer>
+  );
+}
+
 export function ReasonActionDrawer({
   open, title, confirmLabel, requireReason, onClose, onConfirm,
 }: {

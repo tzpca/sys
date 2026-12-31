@@ -9,7 +9,7 @@ import { formatMoney } from "../../format";
 import { canFullPost, canLogPayments, canManageCoa, canReconcile, canRecordExpenses, canRefundCredits, canReopen } from "./permissions";
 import {
   AdjustEntryDrawer, AllocatePaymentDrawer, CreateBankEntryDrawer, CreateReconciliationDrawer, CreditDrawer, CsvImportDrawer,
-  ManualMatchDrawer, MatchSuggestionDrawer, PayBillDrawer, ReasonActionDrawer, ReverseEntryDrawer,
+  DeactivateAccountDrawer, ManualMatchDrawer, MatchSuggestionDrawer, PayBillDrawer, ReasonActionDrawer, RenameAccountDrawer, ReverseEntryDrawer,
 } from "./LedgerWorkflows";
 
 function useActivity(targetType: string, id: string | undefined) {
@@ -208,13 +208,12 @@ export function AccountDossier({ user }: { user: AuthUser }) {
   const [data, setData] = useState<any>(null);
   const [entries, setEntries] = useState<any[]>([]);
   const [renameOpen, setRenameOpen] = useState(false);
-  const [name, setName] = useState("");
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
   const activity = useActivity("ledger_account", id);
   async function reload() {
     if (!id) return;
     const account = await api.get<any>(`/api/v1/ledger/accounts/${id}`);
     setData(account);
-    setName(account.name);
     const from = "2000-01-01";
     const to = new Date().toISOString().slice(0, 10);
     const gl = await api.get<{ items: any[] }>(`/api/v1/ledger/reports/general-ledger?accountId=${id}&from=${from}&to=${to}`).catch(() => ({ items: [] }));
@@ -233,7 +232,7 @@ export function AccountDossier({ user }: { user: AuthUser }) {
         <ActionsMenu>
           <button type="button" onClick={() => setRenameOpen(true)}>Rename</button>
           {!data.systemKey && data.isActive ? (
-            <button type="button" onClick={async () => { await api.patch(`/api/v1/ledger/accounts/${data.id}`, { isActive: false }); await reload(); }}>Deactivate</button>
+            <button type="button" onClick={() => setDeactivateOpen(true)}>Deactivate</button>
           ) : null}
         </ActionsMenu>
       ) : null} />
@@ -244,16 +243,14 @@ export function AccountDossier({ user }: { user: AuthUser }) {
         </li>
       ))}</ul>
       <ActivityFeed items={activity} />
-      {renameOpen ? (
-        <div className="stack">
-          <label>Account name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <button className="primary" type="button" onClick={async () => {
-            await api.patch(`/api/v1/ledger/accounts/${data.id}`, { name });
-            setRenameOpen(false);
-            await reload();
-          }}>Save</button>
-        </div>
-      ) : null}
+      <RenameAccountDrawer open={renameOpen} accountId={data.id} currentName={data.name} onClose={() => setRenameOpen(false)} onSaved={reload} />
+      <DeactivateAccountDrawer
+        open={deactivateOpen}
+        accountId={data.id}
+        accountLabel={`${data.code} ${data.name}`}
+        onClose={() => setDeactivateOpen(false)}
+        onSaved={reload}
+      />
     </section>
   );
 }
