@@ -22,7 +22,13 @@ import {
   PaymentDossier,
   ReconciliationDossier,
 } from "./features/ledger/LedgerDossiers";
-import { Placeholder } from "./features/placeholders/Placeholder";
+import { VaultPage } from "./features/vault/VaultPage";
+import { TriageReviewPage } from "./features/vault/TriageReviewPage";
+import { VaultDossier } from "./features/vault/VaultDossier";
+import { OperationsPage } from "./features/operations/OperationsPage";
+import { WorkOrderDossier } from "./features/operations/WorkOrderDossier";
+import { InspectionDossier } from "./features/operations/InspectionDossier";
+import { CoiDossier, MaintenanceDossier } from "./features/operations/SimpleDossiers";
 import { canAudit, roleLabel } from "./format";
 
 const NAV = [
@@ -171,8 +177,14 @@ export function App() {
             <Route path="/ledger/accounts/:id" element={<KeyedAccount user={user} />} />
             <Route path="/ledger/bank-accounts/:id" element={<KeyedBank user={user} />} />
             <Route path="/ledger/reconciliations/:id" element={<KeyedRecon user={user} />} />
-            <Route path="/operations" element={<Placeholder title="Operations" message="Work orders, inspections, and compliance tracking arrive in v2 Phase 4." />} />
-            <Route path="/vault" element={<Placeholder title="Inbox & Vault" message="Triage Inbox, Document Vault, and OCR review queue arrive in v2 Phase 4." />} />
+            <Route path="/operations" element={<OperationsPage user={user} />} />
+            <Route path="/operations/work-orders/:id" element={<WorkOrderDossier user={user} />} />
+            <Route path="/operations/inspections/:id" element={<InspectionDossier user={user} />} />
+            <Route path="/operations/maintenance/:id" element={<MaintenanceDossier user={user} />} />
+            <Route path="/operations/coi/:id" element={<CoiDossier user={user} />} />
+            <Route path="/vault" element={<VaultPage user={user} />} />
+            <Route path="/vault/triage/:id" element={<TriageReviewPage user={user} />} />
+            <Route path="/vault/documents/:id" element={<VaultDossier user={user} />} />
             <Route path="/admin" element={<AdminPage user={user} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -189,6 +201,10 @@ export function App() {
           else if (action === "New Holding Entity") navigate("/admin?new=1");
           else if (action === "Log Payment" || action === "Post Charge" || action === "Record Expense") navigate("/ledger");
           else if (action === "Split space" || action === "Merge spaces") navigate("/assets?view=hierarchy");
+          else if (action === "Upload document") navigate("/vault?section=triage&upload=1");
+          else if (action === "Create work order") navigate("/operations?section=work-orders&new=work-order");
+          else if (action === "Schedule inspection") navigate("/operations?section=inspections&new=inspection");
+          else if (action === "Add insurance certificate") navigate("/operations?section=insurance&new=coi");
         }}
       />
     </div>

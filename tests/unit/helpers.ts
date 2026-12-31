@@ -1,8 +1,22 @@
+import { randomBytes } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { migrate } from "../../src/db/migrate.js";
 import { openSqlite } from "../../src/db/sqlite.js";
 import type { DbAdapter } from "../../src/db/adapter.js";
+
+if (!process.env.SYS_VAULT_ENCRYPTION_KEY) {
+  process.env.SYS_VAULT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+}
+if (!process.env.SYS_VAULT_DIR) {
+  process.env.SYS_VAULT_DIR = mkdtempSync(join(tmpdir(), "sys-vault-"));
+}
+if (!process.env.SYS_OCR_ADAPTER) {
+  process.env.SYS_OCR_ADAPTER = "fixture";
+}
 
 export const ADMIN_PASSWORD = "DemoPass12ok";
 

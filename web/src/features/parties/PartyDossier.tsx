@@ -8,6 +8,8 @@ import { DossierHeader } from "../../components/DossierHeader";
 import { canMutate } from "../../format";
 import { EditPartyDrawer } from "../assets/EditDrawers";
 import { PartyFinancialsPanel } from "../ledger/FinancialPanels";
+import { DocumentsPanel } from "../vault/DocumentsPanel";
+import { UploadDrawer } from "../vault/UploadDrawer";
 
 export function PartyDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
@@ -15,6 +17,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
   const [tab, setTab] = useState("Profile");
   const [activity, setActivity] = useState<any[]>([]);
   const [editOpen, setEditOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   async function reload() {
     if (!id) return;
     setData(await api.get(`/api/v1/parties/${id}`));
@@ -37,7 +40,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       <div className="tabs">
-        {["Profile", "Roles & Agreements", "Financials", "Activity"].map((item) => (
+        {["Profile", "Roles & Agreements", "Financials", "Work Orders", "COIs & Docs", "Activity"].map((item) => (
           <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>
         ))}
       </div>
@@ -58,8 +61,16 @@ export function PartyDossier({ user }: { user: AuthUser }) {
         </div>
       ) : null}
       {tab === "Financials" && id ? <PartyFinancialsPanel partyId={id} /> : null}
+      {tab === "Work Orders" ? <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul> : null}
+      {tab === "COIs & Docs" ? (
+        <div className="stack">
+          <ul>{data.operations?.cois?.map((item: any) => <li key={item.id}><Link to={`/operations/coi/${item.id}`}>{item.policyNumber}</Link> · {item.status}</li>)}</ul>
+          <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="party" role={user.role} onUpload={() => setUploadOpen(true)} />
+        </div>
+      ) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditPartyDrawer open={editOpen} party={data} onClose={() => setEditOpen(false)} onSaved={reload} />
+      <UploadDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} suggestedTarget={id ? { targetType: "party", targetId: id, label: data.displayName } : undefined} suggestedLabel={data.displayName} />
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,6 +52,9 @@ const env = {
   SYS_DB_PATH: dbPath,
   SYS_HOST: "127.0.0.1",
   SYS_PORT: String(port),
+  SYS_VAULT_DIR: mkdtempSync(join(tmpdir(), "sys-e2e-vault-")),
+  SYS_VAULT_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+  SYS_OCR_ADAPTER: process.env.SYS_OCR_ADAPTER ?? "fixture",
 };
 
 await run(process.execPath, ["dist/src/scripts/seed.js"], env);

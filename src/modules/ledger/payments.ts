@@ -29,6 +29,8 @@ export interface PaymentInput {
   cashAccountId?: string;
   allocations?: AllocationInput[];
   currency?: string;
+  sourceDocumentType?: string | null;
+  sourceDocumentId?: string | null;
 }
 
 async function agreementEntity(db: DbAdapter, agreementId: string) {
@@ -202,8 +204,8 @@ export async function postPayment(
       currency: book.currency,
       partyId: input.partyId,
       agreementId: input.agreementId,
-      sourceDocumentType: "payment",
-      sourceDocumentId: paymentId,
+      sourceDocumentType: input.sourceDocumentType ?? "payment",
+      sourceDocumentId: input.sourceDocumentId ?? paymentId,
       idempotencyRecordId,
       lines,
     },
@@ -416,7 +418,7 @@ export async function getPayment(db: DbAdapter, actor: AuthUser, id: string) {
     "SELECT * FROM payment_allocations WHERE source_type = 'payment' AND source_id = ? ORDER BY created_at",
     [id],
   );
-  return {
+  const mapped = {
     ...mapPayment(row, await paymentUnallocated(db, id)),
     allocations: allocations.map((item) => ({
       id: item.id,
@@ -425,4 +427,7 @@ export async function getPayment(db: DbAdapter, actor: AuthUser, id: string) {
       reversedByEntryId: item.reversed_by_entry_id,
     })),
   };
+  const { documentsForTarget } = await import("../vault/documents.js");
+  const summary = await documentsForTarget(db, actor, "payment", id);
+  return { ...mapped, documents: summary.documents, pendingTriageCount: summary.pendingTriageCount };
 }

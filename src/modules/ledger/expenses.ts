@@ -26,6 +26,8 @@ export interface ExpenseInput {
   paidNow: boolean;
   cashAccountId?: string;
   currency?: string;
+  sourceDocumentType?: string | null;
+  sourceDocumentId?: string | null;
 }
 
 export async function billOpenAmount(db: DbAdapter, expenseId: string): Promise<number> {
@@ -104,8 +106,8 @@ export async function postExpense(
       partyId: input.vendorPartyId ?? null,
       assetId: input.assetId ?? null,
       spaceId: input.spaceId ?? null,
-      sourceDocumentType: "expense",
-      sourceDocumentId: expenseId,
+      sourceDocumentType: input.sourceDocumentType ?? "expense",
+      sourceDocumentId: input.sourceDocumentId ?? expenseId,
       idempotencyRecordId,
       lines: [
         { accountId: String(expenseAccount.id), debitCents: input.amountCents, creditCents: 0 },
@@ -266,5 +268,8 @@ export async function getExpense(db: DbAdapter, actor: AuthUser, id: string) {
   const row = await db.get<Record<string, unknown>>("SELECT * FROM expenses WHERE id = ?", [id]);
   if (!row) throw notFound();
   assertEntityVisible(actor, String(row.holding_entity_id));
-  return mapExpense(db, row, await billOpenAmount(db, id));
+  const mapped = await mapExpense(db, row, await billOpenAmount(db, id));
+  const { documentsForTarget } = await import("../vault/documents.js");
+  const summary = await documentsForTarget(db, actor, "expense", id);
+  return { ...mapped, documents: summary.documents, pendingTriageCount: summary.pendingTriageCount };
 }

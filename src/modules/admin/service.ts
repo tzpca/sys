@@ -265,7 +265,8 @@ export async function getEntity(db: DbAdapter, actor: AuthUser, id: string) {
     "SELECT id, name, asset_class, status FROM assets WHERE holding_entity_id = ? ORDER BY name",
     [id],
   );
-  return {
+  const { withDossierVault } = await import("../vault/dossier.js");
+  return withDossierVault(db, actor, "holding_entity", id, {
     ...mapEntity(row),
     assets: assets.map((asset) => ({
       id: asset.id,
@@ -273,7 +274,7 @@ export async function getEntity(db: DbAdapter, actor: AuthUser, id: string) {
       assetClass: asset.asset_class,
       status: asset.status,
     })),
-  };
+  });
 }
 
 export async function createEntity(

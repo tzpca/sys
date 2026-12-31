@@ -6,6 +6,7 @@ import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
 import { formatMoney } from "../../format";
+import { DocumentsPanel } from "../vault/DocumentsPanel";
 import { canFullPost, canLogPayments, canManageCoa, canReconcile, canRecordExpenses, canRefundCredits, canReopen } from "./permissions";
 import {
   AdjustEntryDrawer, AllocatePaymentDrawer, CreateBankEntryDrawer, CreateReconciliationDrawer, CreditDrawer, CsvImportDrawer,
@@ -45,7 +46,7 @@ export function JournalEntryDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       <div className="tabs">
-        {["Lines", "Links", "Activity"].map((item) => (
+        {["Lines", "Links", "Documents", "Activity"].map((item) => (
           <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>
         ))}
       </div>
@@ -62,6 +63,7 @@ export function JournalEntryDossier({ user }: { user: AuthUser }) {
           {data.assetId ? <Link to={`/assets/${data.assetId}`}>Asset</Link> : null}
         </div>
       ) : null}
+      {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="journal entry" role={user.role} /> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <ReverseEntryDrawer
         open={reverseOpen}
@@ -111,6 +113,7 @@ export function PaymentDossier({ user }: { user: AuthUser }) {
       ) : null} />
       <p><Link to={`/agreements/${data.agreementId}`}>Agreement</Link> · <Link to={`/parties/${data.partyId}`}>Party</Link></p>
       {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
+      <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="payment" role={user.role} />
       <ActivityFeed items={activity} />
       <AllocatePaymentDrawer open={allocateOpen} paymentId={data.id} agreementId={data.agreementId} onClose={() => setAllocateOpen(false)} onSaved={reload} />
       <CreditDrawer open={refundOpen} agreementId={data.agreementId} mode="refund" onClose={() => setRefundOpen(false)} onSaved={reload} />
@@ -188,6 +191,7 @@ export function ExpenseDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
+      <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="expense" role={user.role} />
       <ActivityFeed items={activity} />
       <PayBillDrawer open={payOpen} expense={data} onClose={() => setPayOpen(false)} onSaved={reload} />
       <ReverseEntryDrawer

@@ -22,7 +22,7 @@ const PUBLIC = new Set([
 ]);
 
 function concrete(path: string): string {
-  return path.replace("{id}", "missing-id");
+  return path.replaceAll("{id}", "missing-id").replaceAll("{versionId}", "missing-version").replaceAll("{token}", "missing-token");
 }
 
 describe("AC-3 Default-deny RBAC and entity scoping", () => {

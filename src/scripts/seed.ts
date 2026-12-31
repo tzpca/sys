@@ -387,6 +387,67 @@ async function main(): Promise<void> {
     }
   }
 
+  const { storageIsAvailable, getStorageAdapter, newObjectKey } = await import("../modules/vault/storage.js");
+  const { todayUtc } = await import("../clock.js");
+  const today = todayUtc();
+  const woOpen = newId();
+  await db.run(
+    `INSERT INTO work_orders (
+      id, holding_entity_id, number, asset_id, space_id, title, description, category, priority,
+      assignee_user_id, vendor_party_id, due_date, estimated_cost_cents, currency, status, completion_notes,
+      cancel_reason, maintenance_schedule_id, occurrence_date, inspection_id, version, created_at, updated_at
+    ) VALUES (?, ?, 'WO-000001', ?, ?, 'Sample lobby latch', 'Synthetic work order', 'repair', 'normal', NULL, NULL, ?, 15000, 'CAD', 'open', NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
+    [woOpen, entityA, assetA, suite, today, now, now],
+  );
+  const scheduleId = newId();
+  await db.run(
+    `INSERT INTO maintenance_schedules (
+      id, holding_entity_id, title, asset_id, space_id, instructions, checklist_json, priority,
+      assignee_user_id, vendor_party_id, start_date, anchor_day, frequency, "interval", next_due_date,
+      state, version, created_at, updated_at
+    ) VALUES (?, ?, 'Sample monthly filter', ?, ?, 'Replace sample filter', '[]', 'normal', NULL, NULL, ?, 1, 'monthly', 1, ?, 'active', 1, ?, ?)`,
+    [scheduleId, entityA, assetA, suite, today, today, now, now],
+  );
+  const coiSoon = newId();
+  const expirySoon = new Date(`${today}T00:00:00Z`);
+  expirySoon.setUTCDate(expirySoon.getUTCDate() + 7);
+  await db.run(
+    `INSERT INTO cois (
+      id, holding_entity_id, insured_party_id, holder_name, asset_id, space_id, agreement_id, insurer, policy_number,
+      coverage_type, coverage_amount_cents, currency, effective_date, expiry_date, vault_document_id,
+      supersedes_coi_id, superseded_by_coi_id, version, created_at, updated_at
+    ) VALUES (?, ?, ?, 'Sample Holder', ?, ?, NULL, 'Sample Mutual', 'POL-DEMO-7', 'general', 100000000, 'CAD', ?, ?, NULL, NULL, NULL, 1, ?, ?)`,
+    [coiSoon, entityA, occupant, assetA, suite, today, expirySoon.toISOString().slice(0, 10), now, now],
+  );
+  await db.run(
+    `INSERT INTO critical_dates (
+      id, holding_entity_id, title, type, due_date, target_type, target_id, assignee_user_id, notes, status, status_reason, version, created_at, updated_at
+    ) VALUES (?, ?, 'Sample custom deadline', 'custom', ?, 'asset', ?, NULL, 'Synthetic critical date', 'open', NULL, 1, ?, ?)`,
+    [newId(), entityA, today, assetA, now, now],
+  );
+  if (storageIsAvailable()) {
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+    const key = newObjectKey();
+    const stored = await getStorageAdapter().put(key, pdf);
+    const fileId = newId();
+    const triageId = newId();
+    await db.run(
+      `INSERT INTO stored_files (
+        id, holding_entity_id, storage_adapter, object_key, original_filename, content_type, byte_size, sha256,
+        encryption_alg, encryption_key_id, page_count, width_px, height_px, uploaded_by, created_at
+      ) VALUES (?, ?, ?, ?, 'sample-receipt.pdf', 'application/pdf', ?, ?, 'AES-256-GCM', ?, 1, NULL, NULL, NULL, ?)`,
+      [fileId, entityA, getStorageAdapter().name, key, stored.byteSize, stored.sha256, stored.keyId, now],
+    );
+    await db.run(
+      `INSERT INTO triage_items (
+        id, holding_entity_id, stored_file_id, uploaded_by, detected_category, selected_category, sensitivity,
+        extraction_state, review_state, draft_json, suggested_links_json, rejection_reason, vault_document_id,
+        replacement_for_document_id, suggested_target_json, version, created_at, updated_at
+      ) VALUES (?, ?, ?, NULL, 'receipt', 'receipt', 'financial', 'manual', 'awaiting_review', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
+      [triageId, entityA, fileId, now, now],
+    );
+  }
+
   await db.close();
   console.log("Synthetic demo data loaded");
 }

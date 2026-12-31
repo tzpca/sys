@@ -96,8 +96,69 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string) {
     })),
     payments: await searchPayments(db, actor, query, like),
     journalEntries: await searchEntries(db, actor, query, like),
+    documents: await searchDocuments(db, actor, query, like),
+    workOrders: await searchWorkOrders(db, actor, query, like),
+    cois: await searchCois(db, actor, query, like),
+    triageWaitingCount: await triageWaitingCount(db, actor),
     actions: permittedActions(actor.role),
   };
+}
+
+async function searchDocuments(db: DbAdapter, actor: AuthUser, query: string, like: string) {
+  if (!query) return [];
+  const filter = entityFilterSql(actor, "holding_entity_id");
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT id, title, reference, category FROM vault_documents
+     WHERE status = 'active' AND ${filter.sql}
+       AND (LOWER(title) LIKE ? OR LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(COALESCE(metadata_json, '')) LIKE ?)
+     ORDER BY title LIMIT 20`,
+    [...filter.params, like, like, like],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    reference: row.reference,
+    href: `/vault/documents/${row.id}`,
+  }));
+}
+
+async function searchWorkOrders(db: DbAdapter, actor: AuthUser, query: string, like: string) {
+  if (!query) return [];
+  const filter = entityFilterSql(actor, "holding_entity_id");
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT id, number, title FROM work_orders
+     WHERE ${filter.sql} AND (LOWER(title) LIKE ? OR LOWER(number) LIKE ?)
+     ORDER BY created_at DESC LIMIT 20`,
+    [...filter.params, like, like],
+  );
+  return rows.map((row) => ({ id: row.id, number: row.number, title: row.title, href: `/operations/work-orders/${row.id}` }));
+}
+
+async function searchCois(db: DbAdapter, actor: AuthUser, query: string, like: string) {
+  if (!query) return [];
+  const filter = entityFilterSql(actor, "holding_entity_id");
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT id, policy_number, insurer FROM cois
+     WHERE ${filter.sql} AND (LOWER(policy_number) LIKE ? OR LOWER(insurer) LIKE ?)
+     ORDER BY expiry_date LIMIT 20`,
+    [...filter.params, like, like],
+  );
+  return rows.map((row) => ({ id: row.id, policyNumber: row.policy_number, insurer: row.insurer, href: `/operations/coi/${row.id}` }));
+}
+
+async function triageWaitingCount(db: DbAdapter, actor: AuthUser) {
+  if (actor.role === "viewer" || actor.role === "partner_portal" || actor.role === "occupant_portal") return 0;
+  const filter = entityFilterSql(actor, "holding_entity_id");
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT selected_category, detected_category, uploaded_by FROM triage_items WHERE review_state = 'awaiting_review' AND ${filter.sql}`,
+    filter.params,
+  );
+  if (actor.role !== "accountant_bookkeeper") return rows.length;
+  return rows.filter((row) => {
+    const category = (row.selected_category ?? row.detected_category) as string | null;
+    if (!category) return row.uploaded_by === actor.id;
+    return ["cheque", "receipt", "vendor_invoice", "bank_statement"].includes(category);
+  }).length;
 }
 
 async function searchPayments(db: DbAdapter, actor: AuthUser, query: string, like: string) {

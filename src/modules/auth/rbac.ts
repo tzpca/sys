@@ -68,5 +68,11 @@ export function permittedActions(role: Role): string[] {
   if (role === "owner_admin" || role === "operator_manager" || role === "accountant_bookkeeper") {
     actions.push("Log Payment", "Post Charge", "Record Expense");
   }
+  if (role === "owner_admin" || role === "operator_manager" || role === "accountant_bookkeeper") {
+    actions.push("Upload document");
+  }
+  if (role === "owner_admin" || role === "operator_manager") {
+    actions.push("Create work order", "Schedule inspection", "Add insurance certificate");
+  }
   return actions;
 }

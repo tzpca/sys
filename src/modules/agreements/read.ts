@@ -147,5 +147,9 @@ export async function getAgreement(db: DbAdapter, actor: AuthUser, id: string) {
   requireCapability(actor.role, "view");
   const detail = await loadAgreementDetail(db, id);
   assertEntityVisible(actor, String(detail.holdingEntityId));
-  return detail;
+  const { withDossierVault, operationsSummary } = await import("../vault/dossier.js");
+  return {
+    ...(await withDossierVault(db, actor, "agreement", id, detail as Record<string, unknown>)),
+    operations: await operationsSummary(db, actor, { agreementId: id }),
+  };
 }

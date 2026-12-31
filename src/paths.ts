@@ -32,3 +32,7 @@ export function webDistDir(): string {
 export function defaultDbPath(): string {
   return join(projectRoot(), "data", "sys-v2.sqlite");
 }
+
+export function defaultVaultDir(): string {
+  return join(projectRoot(), "data", "vault");
+}

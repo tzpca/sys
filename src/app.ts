@@ -6,7 +6,7 @@ import fastifyStatic from "@fastify/static";
 import { parse as parseYaml } from "yaml";
 import type { DbAdapter } from "./db/adapter.js";
 import { ApiError, errorBody } from "./errors.js";
-import { correlationIdFrom, PUBLIC_ROUTES, readCookie, routeKey } from "./http.js";
+import { correlationIdFrom, PUBLIC_ROUTES, readCookie, redactSignedFileUrl, routeKey } from "./http.js";
 import { registerAdminRoutes } from "./modules/admin/routes.js";
 import { registerAgreementRoutes } from "./modules/agreements/routes.js";
 import { registerAssetRoutes } from "./modules/assets/routes.js";
@@ -16,7 +16,10 @@ import { userFromSession } from "./modules/auth/service.js";
 import { SESSION_COOKIE } from "./modules/auth/types.js";
 import { registerAtlasRoutes } from "./modules/atlas/routes.js";
 import { registerLedgerRoutes } from "./modules/ledger/routes.js";
+import { registerOperationsRoutes } from "./modules/operations/routes.js";
 import { registerPartyRoutes } from "./modules/parties/routes.js";
+import { recoverInterruptedExtractions } from "./modules/vault/extraction.js";
+import { registerVaultRoutes } from "./modules/vault/routes.js";
 import { assertCanAccessData } from "./scope.js";
 import { openApiYamlPath, webDistDir } from "./paths.js";
 
@@ -32,7 +35,24 @@ function loadOpenApi(): unknown {
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 8 * 1024 * 1024 });
+  const app = Fastify({
+    logger: options.logger
+      ? {
+          serializers: {
+            req(request) {
+              return {
+                method: request.method,
+                url: redactSignedFileUrl(request.url),
+                host: request.host,
+                remoteAddress: request.ip,
+              };
+            },
+          },
+        }
+      : false,
+    bodyLimit: 8 * 1024 * 1024,
+    routerOptions: { maxParamLength: 2048 },
+  });
   await app.register(cookie);
 
   app.decorateRequest("correlationId", "");
@@ -93,7 +113,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await registerAgreementRoutes(app, options.db);
   await registerLedgerRoutes(app, options.db);
   await registerAtlasRoutes(app, options.db);
+  await registerVaultRoutes(app, options.db);
+  await registerOperationsRoutes(app, options.db);
   await registerAuditRoutes(app, options.db);
+  await recoverInterruptedExtractions(options.db);
 
   const webRoot = webDistDir();
   if (existsSync(webRoot)) {

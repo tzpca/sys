@@ -9,15 +9,12 @@ import type { AuthUser } from "../auth/types.js";
 import { assetEntityId } from "../assets/service.js";
 import { assertExpectedVersions, requireEffectiveDate } from "./mutations.js";
 import { currentAssetVersion } from "./versions.js";
+import { detectRasterImage, type DetectedImage } from "../vault/file-detect.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_DIM = 10000;
 
-export interface DetectedImage {
-  contentType: "image/png" | "image/jpeg" | "image/webp";
-  width: number;
-  height: number;
-}
+export type { DetectedImage };
 
 export interface FloorplanStore {
   save(bytes: Uint8Array): Promise<Uint8Array>;
@@ -33,66 +30,11 @@ export const dbFloorplanStore: FloorplanStore = {
   },
 };
 
-function u16(bytes: Uint8Array, offset: number): number {
-  return (bytes[offset] << 8) | bytes[offset + 1];
-}
-
-function u32(bytes: Uint8Array, offset: number): number {
-  return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
-}
-
-function detectPng(bytes: Uint8Array): DetectedImage | null {
-  if (bytes.length < 24) return null;
-  if (bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) return null;
-  return { contentType: "image/png", width: u32(bytes, 16), height: u32(bytes, 20) };
-}
-
-function detectJpeg(bytes: Uint8Array): DetectedImage | null {
-  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return null;
-  let offset = 2;
-  while (offset + 9 < bytes.length) {
-    if (bytes[offset] !== 0xff) {
-      offset += 1;
-      continue;
-    }
-    const marker = bytes[offset + 1];
-    const size = u16(bytes, offset + 2);
-    if (marker >= 0xc0 && marker <= 0xc3) {
-      return { contentType: "image/jpeg", height: u16(bytes, offset + 5), width: u16(bytes, offset + 7) };
-    }
-    offset += 2 + size;
-  }
-  return null;
-}
-
-function detectWebp(bytes: Uint8Array): DetectedImage | null {
-  if (bytes.length < 30) return null;
-  const riff = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
-  const webp = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
-  if (riff !== "RIFF" || webp !== "WEBP") return null;
-  const chunk = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
-  if (chunk === "VP8X" && bytes.length >= 30) {
-    const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
-    const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
-    return { contentType: "image/webp", width, height };
-  }
-  if (chunk === "VP8 " && bytes.length >= 30) {
-    const width = bytes[26] | (bytes[27] << 8);
-    const height = bytes[28] | (bytes[29] << 8);
-    return { contentType: "image/webp", width: width & 0x3fff, height: height & 0x3fff };
-  }
-  if (chunk === "VP8L" && bytes.length >= 25) {
-    const bits = bytes[21] | (bytes[22] << 8) | (bytes[23] << 16) | (bytes[24] << 24);
-    return { contentType: "image/webp", width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
-  }
-  return null;
-}
-
 export function detectFloorplanImage(bytes: Uint8Array): DetectedImage {
   if (bytes.byteLength > MAX_BYTES) {
     throw apiError(400, "floorplan_too_large", "Floorplan images must be 5 MiB or smaller");
   }
-  const detected = detectPng(bytes) ?? detectJpeg(bytes) ?? detectWebp(bytes);
+  const detected = detectRasterImage(bytes);
   if (!detected) {
     throw apiError(400, "unsupported_floorplan_type", "Floorplans must be PNG, JPEG, or WebP");
   }

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Project Sys API
   version: 2.0.0
-  description: Versioned REST API for Project Sys v2 Phase 3 Portfolio Atlas. Error codes include invalid_input, invalid_geometry, geometry_outside_parent, geometry_overlap_sibling, effective_date_backdated, effective_date_future, use_spatial_endpoint, area_not_conserved, child_assignment_required, merge_not_adjacent, occupancy_conflict, space_retired, space_not_effective, space_code_conflict, stale_version, unsupported_floorplan_type, floorplan_too_large, idempotency_key_required, and idempotency_key_reused.
+  description: Versioned REST API for Project Sys v2 Phase 4 Triage Inbox, Document Vault, and Operations. Error codes include invalid_input, invalid_geometry, geometry_outside_parent, geometry_overlap_sibling, effective_date_backdated, effective_date_future, use_spatial_endpoint, area_not_conserved, child_assignment_required, merge_not_adjacent, occupancy_conflict, space_retired, space_not_effective, space_code_conflict, stale_version, unsupported_floorplan_type, floorplan_too_large, idempotency_key_required, and idempotency_key_reused.
 servers:
   - url: /api/v1
 paths:
@@ -1634,6 +1634,762 @@ paths:
       responses:
         "200":
           description: General ledger lines
+  /documents/config:
+    get:
+      operationId: getDocumentsConfig
+      responses:
+        "200":
+          description: Upload limits, categories, and adapter availability
+          content:
+            application/json:
+              schema:
+                type: object
+  /triage:
+    get:
+      operationId: listTriage
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - in: query
+          name: reviewState
+          schema: { type: string }
+        - in: query
+          name: holdingEntityId
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+      responses:
+        "200":
+          description: Scoped triage items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: uploadTriage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriageUploadRequest"
+      responses:
+        "201":
+          description: Created triage item
+          content:
+            application/json:
+              schema: { type: object }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503":
+          description: Storage unavailable
+  /triage/{id}:
+    get:
+      operationId: getTriage
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Triage item and extraction
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: patchTriage
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriageDraftRequest"
+      responses:
+        "200":
+          description: Updated draft
+          content:
+            application/json:
+              schema: { type: object }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /triage/{id}/extract:
+    post:
+      operationId: retryTriageExtract
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Extraction retried
+          content:
+            application/json:
+              schema: { type: object }
+  /triage/{id}/preview:
+    post:
+      operationId: previewTriageApproval
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriageApproveRequest"
+      responses:
+        "200":
+          description: Preview of filing without changes
+          content:
+            application/json:
+              schema: { type: object }
+  /triage/{id}/approve:
+    post:
+      operationId: approveTriage
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriageApproveRequest"
+      responses:
+        "200":
+          description: Filed document
+          content:
+            application/json:
+              schema: { type: object }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /triage/{id}/reject:
+    post:
+      operationId: rejectTriage
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonVersionRequest"
+      responses:
+        "200":
+          description: Rejected item
+          content:
+            application/json:
+              schema: { type: object }
+  /triage/{id}/restore:
+    post:
+      operationId: restoreTriage
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpectedVersionRequest"
+      responses:
+        "200":
+          description: Restored item
+          content:
+            application/json:
+              schema: { type: object }
+  /triage/{id}/file-access:
+    post:
+      operationId: issueTriageFileAccess
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileAccessRequest"
+      responses:
+        "200":
+          description: Short-lived signed URL
+          content:
+            application/json:
+              schema: { type: object }
+  /vault/documents:
+    get:
+      operationId: listVaultDocuments
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - in: query
+          name: holdingEntityId
+          schema: { type: string }
+        - in: query
+          name: assetId
+          schema: { type: string }
+        - in: query
+          name: spaceId
+          schema: { type: string }
+        - in: query
+          name: partyId
+          schema: { type: string }
+        - in: query
+          name: agreementId
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: year
+          schema: { type: string }
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        "200":
+          description: Approved vault documents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+  /vault/documents/{id}:
+    get:
+      operationId: getVaultDocument
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Vault dossier
+          content:
+            application/json:
+              schema: { type: object }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: patchVaultDocument
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VaultPatchRequest"
+      responses:
+        "200":
+          description: Updated document
+          content:
+            application/json:
+              schema: { type: object }
+  /vault/documents/{id}/versions:
+    post:
+      operationId: uploadVaultReplacement
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplacementUploadRequest"
+      responses:
+        "201":
+          description: Replacement queued in triage
+          content:
+            application/json:
+              schema: { type: object }
+  /vault/documents/{id}/archive:
+    post:
+      operationId: archiveVaultDocument
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonVersionRequest"
+      responses:
+        "200":
+          description: Archived document
+          content:
+            application/json:
+              schema: { type: object }
+  /vault/documents/{id}/restore:
+    post:
+      operationId: restoreVaultDocument
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonVersionRequest"
+      responses:
+        "200":
+          description: Restored document
+          content:
+            application/json:
+              schema: { type: object }
+  /vault/documents/{id}/versions/{versionId}/file-access:
+    post:
+      operationId: issueVaultFileAccess
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - in: path
+          name: versionId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileAccessRequest"
+      responses:
+        "200":
+          description: Short-lived signed URL
+          content:
+            application/json:
+              schema: { type: object }
+  /document-files/{token}:
+    get:
+      operationId: getDocumentFile
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Authorized file bytes
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /operations/work-orders:
+    get:
+      operationId: listWorkOrders
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Work orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+    post:
+      operationId: createWorkOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkOrderCreateRequest"
+      responses:
+        "200":
+          description: Created work order
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/work-orders/{id}:
+    get:
+      operationId: getWorkOrder
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Work order dossier
+          content:
+            application/json:
+              schema: { type: object }
+    patch:
+      operationId: patchWorkOrder
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkOrderPatchRequest"
+      responses:
+        "200":
+          description: Updated work order
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/work-orders/{id}/transition:
+    post:
+      operationId: transitionWorkOrder
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkOrderTransitionRequest"
+      responses:
+        "200":
+          description: Transitioned work order
+          content:
+            application/json:
+              schema: { type: object }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /operations/work-orders/{id}/expenses:
+    post:
+      operationId: linkWorkOrderExpense
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkOrderExpenseRequest"
+      responses:
+        "200":
+          description: Work order with updated actual cost
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/maintenance-schedules:
+    get:
+      operationId: listMaintenanceSchedules
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Maintenance schedules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+    post:
+      operationId: createMaintenanceSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaintenanceScheduleCreateRequest"
+      responses:
+        "200":
+          description: Created schedule
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/maintenance-schedules/generate/preview:
+    post:
+      operationId: previewMaintenanceGeneration
+      responses:
+        "200":
+          description: Due occurrences without creating work orders
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/maintenance-schedules/generate:
+    post:
+      operationId: generateMaintenance
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Generated work orders
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/maintenance-schedules/{id}:
+    get:
+      operationId: getMaintenanceSchedule
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Maintenance schedule
+          content:
+            application/json:
+              schema: { type: object }
+    patch:
+      operationId: patchMaintenanceSchedule
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaintenanceSchedulePatchRequest"
+      responses:
+        "200":
+          description: Updated schedule
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/inspections:
+    get:
+      operationId: listInspections
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Inspections
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+    post:
+      operationId: createInspection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InspectionCreateRequest"
+      responses:
+        "200":
+          description: Created inspection
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/inspections/{id}:
+    get:
+      operationId: getInspection
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Inspection dossier
+          content:
+            application/json:
+              schema: { type: object }
+    patch:
+      operationId: patchInspection
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InspectionPatchRequest"
+      responses:
+        "200":
+          description: Updated inspection
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/inspections/{id}/complete:
+    post:
+      operationId: completeInspection
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpectedVersionRequest"
+      responses:
+        "200":
+          description: Completed inspection
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/inspections/{id}/revise:
+    post:
+      operationId: reviseInspection
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        "200":
+          description: Inspection revision
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/inspections/{id}/comparison:
+    get:
+      operationId: compareInspection
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Move-in versus move-out comparison
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/coi:
+    get:
+      operationId: listCois
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Certificates of insurance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+    post:
+      operationId: createCoi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoiCreateRequest"
+      responses:
+        "200":
+          description: Created certificate
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/coi/{id}:
+    get:
+      operationId: getCoi
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Certificate dossier
+          content:
+            application/json:
+              schema: { type: object }
+    patch:
+      operationId: patchCoi
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoiPatchRequest"
+      responses:
+        "200":
+          description: Updated certificate
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/coi/{id}/renew:
+    post:
+      operationId: renewCoi
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoiRenewRequest"
+      responses:
+        "200":
+          description: Renewal certificate
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/critical-dates:
+    get:
+      operationId: listCriticalDates
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Combined critical dates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+    post:
+      operationId: createCriticalDate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CriticalDateCreateRequest"
+      responses:
+        "200":
+          description: Created custom critical date
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/critical-dates/{id}:
+    get:
+      operationId: getCriticalDate
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Critical date
+          content:
+            application/json:
+              schema: { type: object }
+    patch:
+      operationId: patchCriticalDate
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CriticalDatePatchRequest"
+      responses:
+        "200":
+          description: Updated custom critical date
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/alerts:
+    get:
+      operationId: listAlerts
+      responses:
+        "200":
+          description: In-app alerts
+          content:
+            application/json:
+              schema: { type: object }
+  /operations/alerts/{id}/acknowledge:
+    post:
+      operationId: acknowledgeAlert
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Alert acknowledged
+          content:
+            application/json:
+              schema: { type: object }
 components:
   securitySchemes:
     cookieAuth:
@@ -2082,5 +2838,272 @@ components:
           type: string
         reason:
           type: string
+
+    TriageUploadRequest:
+      type: object
+      additionalProperties: false
+      required: [holdingEntityId, fileName, contentBase64]
+      properties:
+        holdingEntityId: { type: string }
+        fileName: { type: string }
+        contentBase64: { type: string }
+        contentType: { type: string }
+        category: { type: string }
+        suggestedTarget:
+          type: object
+          additionalProperties: false
+          properties:
+            targetType: { type: string }
+            targetId: { type: string }
+            label: { type: string }
+        replacementForDocumentId: { type: string }
+    TriageDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+        draft: {}
+        selectedCategory: { type: string }
+        markManual: { type: boolean }
+    TriageApproveRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, title, category, action]
+      properties:
+        expectedVersion: { type: integer }
+        title: { type: string }
+        category: { type: string }
+        documentDate: { type: [string, "null"] }
+        reference: { type: [string, "null"] }
+        metadata: { type: object }
+        links:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [targetType, targetId]
+            properties:
+              targetType: { type: string }
+              targetId: { type: string }
+        duplicateOverrideReason: { type: string }
+        action:
+          type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type: { type: string }
+            expense: { type: object }
+            payment: { type: object }
+            ledgerType: { type: string }
+            ledgerId: { type: string }
+            existingDocumentId: { type: string }
+            coi: { type: object }
+            agreementId: { type: string }
+            inspectionId: { type: string }
+            inspectionItemId: { type: string }
+    FileAccessRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose: { type: string, enum: [preview, download] }
+    VaultPatchRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+        title: { type: string }
+        category: { type: string }
+        documentDate: { type: [string, "null"] }
+        reference: { type: [string, "null"] }
+        metadata: { type: object }
+        addLinks: { type: array, items: { type: object } }
+        removeLinks: { type: array, items: { type: object } }
+    ReplacementUploadRequest:
+      type: object
+      additionalProperties: false
+      required: [fileName, contentBase64]
+      properties:
+        fileName: { type: string }
+        contentBase64: { type: string }
+        contentType: { type: string }
+    ReasonVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, reason]
+      properties:
+        expectedVersion: { type: integer }
+        reason: { type: string }
+    ExpectedVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+    WorkOrderCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [holdingEntityId, assetId, title]
+      properties:
+        holdingEntityId: { type: string }
+        assetId: { type: string }
+        spaceId: { type: [string, "null"] }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        category: { type: [string, "null"] }
+        priority: { type: string }
+        assigneeUserId: { type: [string, "null"] }
+        vendorPartyId: { type: [string, "null"] }
+        dueDate: { type: [string, "null"] }
+        estimatedCostCents: { type: [integer, "null"] }
+        currency: { type: [string, "null"] }
+        inspectionId: { type: [string, "null"] }
+    WorkOrderPatchRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        category: { type: [string, "null"] }
+        priority: { type: string }
+        assigneeUserId: { type: [string, "null"] }
+        vendorPartyId: { type: [string, "null"] }
+        dueDate: { type: [string, "null"] }
+        estimatedCostCents: { type: [integer, "null"] }
+    WorkOrderTransitionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, status]
+      properties:
+        expectedVersion: { type: integer }
+        status: { type: string }
+        reason: { type: string }
+        completionNotes: { type: string }
+    WorkOrderExpenseRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, mode]
+      properties:
+        expectedVersion: { type: integer }
+        mode: { type: string, enum: [record, link] }
+        expense: { type: object }
+        expenseId: { type: string }
+    MaintenanceScheduleCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [holdingEntityId, title, assetId, startDate, frequency, interval]
+      properties:
+        holdingEntityId: { type: string }
+        title: { type: string }
+        assetId: { type: string }
+        spaceId: { type: [string, "null"] }
+        instructions: { type: [string, "null"] }
+        checklist: { type: array, items: {} }
+        priority: { type: string }
+        assigneeUserId: { type: [string, "null"] }
+        vendorPartyId: { type: [string, "null"] }
+        startDate: { type: string }
+        frequency: { type: string }
+        interval: { type: integer }
+    MaintenanceSchedulePatchRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+        title: { type: string }
+        instructions: { type: string }
+        state: { type: string }
+        priority: { type: string }
+    InspectionCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [agreementId, type, spaceIds]
+      properties:
+        agreementId: { type: string }
+        type: { type: string }
+        spaceIds: { type: array, items: { type: string } }
+        scheduledDate: { type: [string, "null"] }
+        inspectorUserId: { type: [string, "null"] }
+        compareToInspectionId: { type: [string, "null"] }
+        items: { type: array, items: { type: object } }
+    InspectionPatchRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+        status: { type: string }
+        cancelReason: { type: string }
+        items: { type: array, items: { type: object } }
+    CoiCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [holdingEntityId, insuredPartyId, insurer, policyNumber, effectiveDate, expiryDate]
+      properties:
+        holdingEntityId: { type: string }
+        insuredPartyId: { type: string }
+        holderName: { type: [string, "null"] }
+        assetId: { type: [string, "null"] }
+        spaceId: { type: [string, "null"] }
+        agreementId: { type: [string, "null"] }
+        insurer: { type: string }
+        policyNumber: { type: string }
+        coverageType: { type: [string, "null"] }
+        coverageAmountCents: { type: [integer, "null"] }
+        currency: { type: [string, "null"] }
+        effectiveDate: { type: string }
+        expiryDate: { type: string }
+        vaultDocumentId: { type: [string, "null"] }
+    CoiPatchRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+        holderName: { type: [string, "null"] }
+        insurer: { type: string }
+        coverageType: { type: [string, "null"] }
+    CoiRenewRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, effectiveDate, expiryDate]
+      properties:
+        expectedVersion: { type: integer }
+        effectiveDate: { type: string }
+        expiryDate: { type: string }
+        insurer: { type: string }
+        policyNumber: { type: string }
+        vaultDocumentId: { type: [string, "null"] }
+        coverageAmountCents: { type: [integer, "null"] }
+        currency: { type: [string, "null"] }
+    CriticalDateCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [holdingEntityId, title, type, dueDate]
+      properties:
+        holdingEntityId: { type: string }
+        title: { type: string }
+        type: { type: string }
+        dueDate: { type: string }
+        targetType: { type: [string, "null"] }
+        targetId: { type: [string, "null"] }
+        assigneeUserId: { type: [string, "null"] }
+        notes: { type: [string, "null"] }
+    CriticalDatePatchRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer }
+        title: { type: string }
+        dueDate: { type: string }
+        status: { type: string }
+        statusReason: { type: string }
+        notes: { type: string }
 security:
   - cookieAuth: []
