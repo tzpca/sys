@@ -602,6 +602,53 @@ describe("PostgreSQL parity review fixes for monetary reads and sums", () => {
     setClockForTests(null);
   });
 
+  it("rejects unsafe or fractional bank CSV amounts with HTTP 400 and no writes", async () => {
+    const { app, db, cookie, seeded } = await setupLedgerApp();
+    const cash = await accountByKey(app, cookie, seeded.entityA.id, "cash_operating");
+    const bank = await json(app, "POST", "/api/v1/ledger/bank-accounts", {
+      holdingEntityId: seeded.entityA.id, name: "Operating", ledgerAccountId: cash.id, last4: "1234",
+    }, idem(cookie));
+    assert.equal(bank.status, 200, JSON.stringify(bank.body));
+    const mapping = { date: "date", description: "description", amount: "amount", reference: "reference" };
+    const beforeImports = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM bank_imports");
+    const beforeLines = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM bank_statement_lines");
+    const beforeAudit = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events");
+    for (const amount of ["90071992547409.92", "10.555"]) {
+      const csvText = `date,description,amount,reference\n2026-06-14,Unsafe,${amount},REF-UNSAFE`;
+      const preview = await json(app, "POST", `/api/v1/ledger/bank-accounts/${bank.body.id}/imports/preview`, {
+        csvText, mapping,
+      }, { cookie });
+      assert.equal(preview.status, 400, JSON.stringify(preview.body));
+      assert.equal(preview.body.error.code, "invalid_input");
+      const commit = await json(app, "POST", `/api/v1/ledger/bank-accounts/${bank.body.id}/imports`, {
+        csvText, mapping,
+      }, idem(cookie));
+      assert.equal(commit.status, 400, JSON.stringify(commit.body));
+      assert.equal(commit.body.error.code, "invalid_input");
+    }
+    const debitCredit = await json(app, "POST", `/api/v1/ledger/bank-accounts/${bank.body.id}/imports`, {
+      csvText: "date,description,debit,credit,reference\n2026-06-14,Unsafe,90071992547409.92,0.00,REF-DC",
+      mapping: { date: "date", description: "description", debit: "debit", credit: "credit", reference: "reference" },
+    }, idem(cookie));
+    assert.equal(debitCredit.status, 400, JSON.stringify(debitCredit.body));
+    assert.equal(debitCredit.body.error.code, "invalid_input");
+    const afterImports = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM bank_imports");
+    const afterLines = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM bank_statement_lines");
+    const afterAudit = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events");
+    assert.equal(afterImports?.n, beforeImports?.n);
+    assert.equal(afterLines?.n, beforeLines?.n);
+    assert.equal(afterAudit?.n, beforeAudit?.n);
+    const valid = await json(app, "POST", `/api/v1/ledger/bank-accounts/${bank.body.id}/imports`, {
+      csvText: "date,description,amount,reference\n2026-06-14,Sample deposit,100.00,REF-OK",
+      mapping,
+    }, idem(cookie));
+    assert.equal(valid.status, 200, JSON.stringify(valid.body));
+    assert.equal(valid.body.imported, 1);
+    await app.close();
+    await db.close();
+    setClockForTests(null);
+  });
+
   it("rejects fractional or out-of-range payment allocations with HTTP 400", async () => {
     const { app, db, cookie, seeded } = await setupLedgerApp();
     const agreement = await createActiveAgreement(app, cookie, seeded);
