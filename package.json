@@ -13,7 +13,7 @@
     "dev": "npm run gen:api-types && tsc -p tsconfig.json && vite --config web/vite.config.ts",
     "gen:api-types": "openapi-typescript openapi/openapi.yaml -o web/src/api/schema.d.ts",
     "test": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && node --test dist-test/tests/unit/*.test.js",
-    "test:postgres": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && node scripts/run-postgres-tests.mjs",
+    "test:postgres": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsc -p web/tsconfig.json --noEmit && vite build --config web/vite.config.ts && node scripts/run-postgres-tests.mjs",
     "migrate": "node dist/src/scripts/migrate.js",
     "verify:postgres-migrations": "node dist/src/scripts/verify-postgres-migrations.js",
     "test:e2e": "node scripts/run-e2e.mjs",
