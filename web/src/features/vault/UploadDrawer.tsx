@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
+import { DuplicateWarning } from "./DuplicateWarning";
 
 interface Entity { id: string; legalName: string }
 
@@ -21,7 +22,7 @@ export function UploadDrawer({
   const [entities, setEntities] = useState<Entity[]>([]);
   const [entityId, setEntityId] = useState(defaultEntityId ?? "");
   const [config, setConfig] = useState<{ maxUploadBytes: number; acceptedContentTypes: string[] } | null>(null);
-  const [results, setResults] = useState<Array<{ name: string; status: string; id?: string; error?: string; duplicates?: any[] }>>([]);
+  const [results, setResults] = useState<Array<{ name: string; status: string; id?: string; version?: number; error?: string; duplicates?: any[] }>>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export function UploadDrawer({
         });
         row.status = "Uploaded";
         (row as any).id = created.id;
+        (row as any).version = created.version;
         (row as any).duplicates = created.duplicates;
       } catch (error) {
         row.status = "Failed";
@@ -105,13 +107,14 @@ export function UploadDrawer({
               {item.name}: {item.status}
               {item.error ? ` — ${item.error}` : ""}
               {item.id ? <> · <Link to={`/vault/triage/${item.id}`}>Review this file</Link></> : null}
-              {item.duplicates?.length ? (
-                <div>
-                  Duplicate warning: {item.duplicates.map((dup: any) => dup.title).join(", ")}
-                  {item.duplicates[0]?.vaultDocumentId ? <> · <Link to={`/vault/documents/${item.duplicates[0].vaultDocumentId}`}>Open existing file</Link></> : null}
-                  {item.id ? <> · <Link to={`/vault?section=triage`}>Reject as duplicate</Link></> : null}
-                </div>
-              ) : null}
+              <DuplicateWarning
+                duplicates={item.duplicates}
+                onReject={item.id && item.duplicates?.length ? () => {
+                  void api.post(`/api/v1/triage/${item.id}/reject`, { expectedVersion: item.version ?? 1, reason: "Rejected as duplicate" }).then(() => {
+                    setResults((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: "Rejected as duplicate" } : entry));
+                  });
+                } : undefined}
+              />
             </li>
           ))}
         </ul>

@@ -32,7 +32,7 @@ export async function findExactFileDuplicates(
   );
   for (const file of files) {
     const triage = await db.all<Record<string, unknown>>(
-      "SELECT id, selected_category, detected_category, uploaded_by, review_state FROM triage_items WHERE stored_file_id = ?",
+      "SELECT id, selected_category, detected_category, uploaded_by, review_state, vault_document_id FROM triage_items WHERE stored_file_id = ?",
       [file.id],
     );
     for (const item of triage) {
@@ -40,10 +40,17 @@ export async function findExactFileDuplicates(
       if (!canViewTriage(actor.role)) continue;
       const category = (item.selected_category ?? item.detected_category) as string | null;
       if (!categoryVisibleTo(actor, category, item.uploaded_by as string | null)) continue;
+      const vaultDocumentId = item.vault_document_id ? String(item.vault_document_id) : undefined;
+      let title = "Existing uploaded file";
+      if (vaultDocumentId) {
+        const doc = await db.get<{ title: string }>("SELECT title FROM vault_documents WHERE id = ?", [vaultDocumentId]);
+        if (doc?.title) title = String(doc.title);
+      }
       hits.push({
         kind: "exact_file",
         triageItemId: String(item.id),
-        title: "Existing uploaded file",
+        vaultDocumentId,
+        title,
       });
     }
     const versions = await db.all<Record<string, unknown>>(
@@ -53,9 +60,11 @@ export async function findExactFileDuplicates(
       [file.id],
     );
     for (const version of versions) {
+      const vaultDocumentId = String(version.document_id);
+      if (hits.some((hit) => hit.vaultDocumentId === vaultDocumentId)) continue;
       hits.push({
         kind: "exact_file",
-        vaultDocumentId: String(version.document_id),
+        vaultDocumentId,
         title: String(version.title),
       });
     }

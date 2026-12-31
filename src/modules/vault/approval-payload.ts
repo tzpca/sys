@@ -72,12 +72,35 @@ export function readVaultListSearch(params: URLSearchParams): {
   status: string | null;
   category: string | null;
   selected: string | null;
+  doc: string | null;
 } {
   return {
     section: params.get("section"),
     q: params.get("q") ?? "",
     status: params.get("status"),
     category: params.get("category"),
-    selected: params.get("selected"),
+    selected: params.get("selected") ?? params.get("doc"),
+    doc: params.get("doc"),
   };
+}
+
+export interface DuplicateFileHit {
+  kind?: string;
+  title?: string;
+  vaultDocumentId?: string | null;
+  triageItemId?: string | null;
+}
+
+export function existingFileHref(duplicates: DuplicateFileHit[] | undefined | null): string | null {
+  const filed = (duplicates ?? []).find((hit) => hit.vaultDocumentId);
+  if (filed?.vaultDocumentId) return `/vault/documents/${filed.vaultDocumentId}`;
+  const triage = (duplicates ?? []).find((hit) => hit.triageItemId);
+  if (triage?.triageItemId) return `/vault/triage/${triage.triageItemId}`;
+  return null;
+}
+
+export function existingVaultListHref(duplicates: DuplicateFileHit[] | undefined | null): string | null {
+  const filed = (duplicates ?? []).find((hit) => hit.vaultDocumentId);
+  if (filed?.vaultDocumentId) return `/vault?section=vault&doc=${encodeURIComponent(filed.vaultDocumentId)}`;
+  return existingFileHref(duplicates);
 }

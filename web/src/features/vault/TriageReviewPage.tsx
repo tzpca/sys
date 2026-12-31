@@ -5,6 +5,7 @@ import { api, type AuthUser, type Page } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Stepper } from "../../components/Stepper";
 import { extractionLabel } from "./labels";
+import { DuplicateWarning } from "./DuplicateWarning";
 import { TriageCoiFields, TriageLedgerPreview, TriagePaymentFields } from "./TriageActionFields";
 import { TriageDetailsStep, TriageLinksStep } from "./TriageReviewSteps";
 
@@ -214,6 +215,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       ) : null}
       {conflict ? <p>This file was changed by someone else. <button type="button" onClick={() => { setConflict(false); void reload(); }}>Reload latest version</button></p> : null}
       {error ? <p>{error}</p> : null}
+      <DuplicateWarning duplicates={item.duplicates} onReject={item.reviewState === "awaiting_review" ? () => { void api.post(`/api/v1/triage/${id}/reject`, { expectedVersion: item.version, reason: "Rejected as duplicate" }).then(() => navigate("/vault?section=rejected")); } : undefined} />
       <Stepper steps={STEPS} current={step}>
         {step === 0 ? (
           <TriageDetailsStep
@@ -358,6 +360,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               <div>
                 <p>Duplicate warnings</p>
                 <ul>{preview.duplicates.map((dup: any, index: number) => <li key={index}>{dup.kind}: {dup.title}</li>)}</ul>
+                <DuplicateWarning duplicates={preview.duplicates} />
                 {preview.duplicates.some((dup: any) => dup.kind === "suspected_financial") ? (
                   <label>Override reason for suspected duplicate<input value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} /></label>
                 ) : null}
@@ -382,16 +385,11 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       {item.reviewState === "awaiting_review" ? (
         <div className="stack">
           <label>Reject reason<input value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} /></label>
-          <button type="button" onClick={async () => {
-            await api.post(`/api/v1/triage/${id}/reject`, { expectedVersion: item.version, reason: rejectReason || "Rejected" });
-            navigate("/vault?section=rejected");
-          }}>Reject file</button>
+          <button type="button" onClick={async () => { await api.post(`/api/v1/triage/${id}/reject`, { expectedVersion: item.version, reason: rejectReason || "Rejected" }); navigate("/vault?section=rejected"); }}>Reject file</button>
           <p>The file will not be added to the Vault.</p>
         </div>
       ) : null}
-      {item.reviewState === "rejected" && user.role !== "viewer" ? (
-        <button type="button" onClick={() => api.post(`/api/v1/triage/${id}/restore`, { expectedVersion: item.version }).then(reload)}>Restore to inbox</button>
-      ) : null}
+      {item.reviewState === "rejected" && user.role !== "viewer" ? <button type="button" onClick={() => api.post(`/api/v1/triage/${id}/restore`, { expectedVersion: item.version }).then(reload)}>Restore to inbox</button> : null}
     </section>
   );
 }

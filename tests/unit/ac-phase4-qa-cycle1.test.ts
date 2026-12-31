@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { setClockForTests } from "../../src/clock.js";
 import {
   allocationsFromInputs,
+  existingFileHref,
   fifoAllocations,
   readVaultListSearch,
   sanitizeApprovalLinks,
@@ -28,6 +29,7 @@ describe("Phase 4 QA Cycle 1 fixes", () => {
       status: "all",
       category: null,
       selected: "doc-1",
+      doc: null,
     });
     assert.deepEqual(
       fifoAllocations([{ id: "c1", openCents: 4000 }, { id: "c2", openCents: 8000 }], 10000),
@@ -168,5 +170,55 @@ describe("Phase 4 QA Cycle 1 fixes", () => {
     assert.ok(Number(overview.body.phase4.expiringOrExpiredCois) >= 1);
     setClockForTests(null);
     await app.close();
+  });
+
+  it("returns a vault document id on exact file duplicates so Open existing file can link", async () => {
+    assert.equal(
+      existingFileHref([
+        { kind: "exact_file", triageItemId: "triage-1", title: "Existing uploaded file" },
+        { kind: "exact_file", vaultDocumentId: "doc-1", title: "Receipt" },
+      ]),
+      "/vault/documents/doc-1",
+    );
+    const { app, db } = await createTestApp();
+    const { cookie } = await bootstrapAdmin(app);
+    const seeded = await seedPortfolio(app, cookie);
+    await setupLedger(app, cookie, seeded.entityA.id);
+    const expenseAccount = (await json(app, "GET", `/api/v1/ledger/accounts?holdingEntityId=${seeded.entityA.id}&limit=200`, undefined, { cookie })).body.items.find((item: { code: string }) => item.code === "5000");
+    const pdf = syntheticPdf("Receipt CAD 40.00 DUP-16");
+    const first = await uploadFile(app, cookie, seeded.entityA.id, "receipt.pdf", pdf, { category: "receipt" });
+    const item = await waitForTriage(app, cookie, first.body.id);
+    const approved = await json(app, "POST", `/api/v1/triage/${item.id}/approve`, {
+      expectedVersion: item.version,
+      title: "Receipt DUP-16",
+      category: "receipt",
+      reference: "DUP-16",
+      action: {
+        type: "record_expense",
+        expense: {
+          holdingEntityId: seeded.entityA.id,
+          accountId: expenseAccount.id,
+          amountCents: 4000,
+          expenseDate: "2026-01-15",
+          paidNow: true,
+          reference: "DUP-16",
+        },
+      },
+    }, idemHeaders(cookie));
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    const again = await uploadFile(app, cookie, seeded.entityA.id, "receipt.pdf", pdf, { category: "receipt" });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    assert.ok(again.body.duplicates.some((hit: { vaultDocumentId?: string }) => hit.vaultDocumentId === approved.body.document.id));
+    assert.equal(existingFileHref(again.body.duplicates), `/vault/documents/${approved.body.document.id}`);
+    const listed = await json(app, "GET", "/api/v1/triage?reviewState=awaiting_review&limit=50", undefined, { cookie });
+    const listedDup = listed.body.items.find((row: { id: string }) => row.id === again.body.id);
+    assert.ok(listedDup.duplicates.some((hit: { vaultDocumentId?: string }) => hit.vaultDocumentId === approved.body.document.id));
+    const expensesBefore = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM expenses");
+    const rejected = await json(app, "POST", `/api/v1/triage/${again.body.id}/reject`, { expectedVersion: again.body.version, reason: "Rejected as duplicate" }, { cookie });
+    assert.equal(rejected.status, 200);
+    const expensesAfter = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM expenses");
+    assert.equal(Number(expensesAfter?.n), Number(expensesBefore?.n));
+    await app.close();
+    await db.close();
   });
 });

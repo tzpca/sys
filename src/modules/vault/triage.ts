@@ -80,8 +80,16 @@ export async function listTriage(
   const slice = visible.slice(page.offset, page.offset + page.limit);
   const items = [];
   for (const row of slice) {
-    const file = await db.get<Record<string, unknown>>("SELECT original_filename, content_type, byte_size FROM stored_files WHERE id = ?", [row.stored_file_id]);
-    items.push(mapTriage(row, { fileName: file?.original_filename, contentType: file?.content_type, byteSize: file?.byte_size }));
+    const file = await db.get<Record<string, unknown>>("SELECT original_filename, content_type, byte_size, sha256 FROM stored_files WHERE id = ?", [row.stored_file_id]);
+    const duplicates = file
+      ? await findExactFileDuplicates(db, actor, String(row.holding_entity_id), String(file.sha256), String(row.id))
+      : [];
+    items.push(mapTriage(row, {
+      fileName: file?.original_filename,
+      contentType: file?.content_type,
+      byteSize: file?.byte_size,
+      duplicates,
+    }));
   }
   return pageResult(items, visible.length, page);
 }

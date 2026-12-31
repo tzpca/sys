@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { readVaultListSearch, vaultListSearchParams } from "../../../../src/modules/vault/approval-payload";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { canReviewTriage, canUpload, extractionLabel, reviewLabel } from "./labels";
+import { DuplicateWarning } from "./DuplicateWarning";
 import { UploadDrawer } from "./UploadDrawer";
 
 export function VaultPage({ user }: { user: AuthUser }) {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const defaultSection = user.role === "viewer" ? "vault" : "triage";
   const restored = readVaultListSearch(params);
@@ -52,6 +54,9 @@ export function VaultPage({ user }: { user: AuthUser }) {
 
   useEffect(() => { setQ(restored.q); }, [restored.q]);
   useEffect(() => { void reload(); }, [section, q, status, restored.category]);
+  useEffect(() => {
+    if (restored.doc) navigate(`/vault/documents/${restored.doc}`, { replace: true });
+  }, [restored.doc, navigate]);
 
   const waiting = triage?.total ?? 0;
   const title = useMemo(() => {
@@ -81,14 +86,29 @@ export function VaultPage({ user }: { user: AuthUser }) {
       <h2>{title}</h2>
       {section === "triage" ? (
         triage ? (
-          <DataTable
-            columns={[{ key: "file", label: "File" }, { key: "state", label: "Status" }, { key: "open", label: "Review" }]}
-            rows={triage.items.map((item) => ({
-              file: item.fileName ?? item.id,
-              state: `${extractionLabel(item.extractionState)} · ${reviewLabel(item.reviewState)}`,
-              open: <Link to={`/vault/triage/${item.id}`} onClick={() => writeParams({ selected: item.id })}>Review this file</Link>,
-            }))}
-          />
+          <div className="stack">
+            {triage.items.some((item) => item.duplicates?.length) ? (
+              <p>One or more uploaded files match an existing file. Open the existing file or reject the duplicate.</p>
+            ) : null}
+            <DataTable
+              columns={[{ key: "file", label: "File" }, { key: "state", label: "Status" }, { key: "open", label: "Review" }]}
+              rows={triage.items.map((item) => ({
+                file: (
+                  <div>
+                    {item.fileName ?? item.id}
+                    <DuplicateWarning
+                      duplicates={item.duplicates}
+                      onReject={() => {
+                        void api.post(`/api/v1/triage/${item.id}/reject`, { expectedVersion: item.version, reason: "Rejected as duplicate" }).then(() => reload());
+                      }}
+                    />
+                  </div>
+                ),
+                state: `${extractionLabel(item.extractionState)} · ${reviewLabel(item.reviewState)}`,
+                open: <Link to={`/vault/triage/${item.id}`} onClick={() => writeParams({ selected: item.id })}>Review this file</Link>,
+              }))}
+            />
+          </div>
         ) : <p>Loading inbox…</p>
       ) : null}
       {section === "rejected" ? (
