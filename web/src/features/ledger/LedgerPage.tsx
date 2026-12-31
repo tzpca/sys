@@ -316,7 +316,10 @@ export function LedgerPage({ user }: { user: AuthUser }) {
         entityId={setupEntityId || entityId}
         entities={entities.filter((entity) => books[entity.id] === false && (!entityId || entity.id === entityId))}
         onClose={() => setSetupOpen(false)}
-        onSaved={reload}
+        onSaved={(initializedId) => {
+          if (initializedId) setEntityId(initializedId);
+          else void reload();
+        }}
       />
       <PostChargeDrawer open={chargeOpen} agreementId={agreementId} onClose={() => setChargeOpen(false)} onSaved={(id) => navigate(`/ledger/charges/${id}`)} />
       <LogPaymentDrawer open={payOpen} agreementId={agreementId} partyId={partyId} onClose={() => setPayOpen(false)} onSaved={(id) => navigate(`/ledger/payments/${id}`)} />

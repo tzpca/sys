@@ -8,7 +8,7 @@ import { ReviewLines, today } from "./workflowShared";
 
 export function SetupLedgerDrawer({
   open, entityId, entities = [], onClose, onSaved,
-}: { open: boolean; entityId: string; entities?: Array<{ id: string; legalName: string }>; onClose: () => void; onSaved: () => void }) {
+}: { open: boolean; entityId: string; entities?: Array<{ id: string; legalName: string }>; onClose: () => void; onSaved: (entityId: string) => void }) {
   const [periodStart, setPeriodStart] = useState(today());
   const [review, setReview] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState(entityId);
@@ -38,7 +38,7 @@ export function SetupLedgerDrawer({
           <p>Create the ledger book{selectedName ? ` for ${selectedName}` : ""} and first open period starting {periodStart}.</p>
           <button className="primary" type="button" onClick={async () => {
             await api.postFinancial("/api/v1/ledger/books", { holdingEntityId: selectedEntityId, periodStart });
-            onSaved(); onClose();
+            onSaved(selectedEntityId); onClose();
           }}>Save</button>
         </div>
       )}
