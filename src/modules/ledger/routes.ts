@@ -37,6 +37,7 @@ import {
   createReconciliation,
   getReconciliation,
   listReconciliations,
+  listUnmatchedJournalLines,
   reopenReconciliation,
   suggestionsForLine,
   unmatch,
@@ -284,6 +285,9 @@ export async function registerLedgerRoutes(app: FastifyInstance, db: DbAdapter):
   );
   app.get("/api/v1/ledger/bank-accounts/:id/statement-lines", async (request) =>
     listStatementLines(db, actor(request), (request.params as { id: string }).id, parsePage(request.query as Record<string, unknown>)),
+  );
+  app.get("/api/v1/ledger/bank-accounts/:id/journal-lines", async (request) =>
+    listUnmatchedJournalLines(db, actor(request), (request.params as { id: string }).id),
   );
   app.get("/api/v1/ledger/statement-lines/:id/suggestions", async (request) =>
     suggestionsForLine(db, actor(request), (request.params as { id: string }).id),

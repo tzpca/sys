@@ -6,9 +6,10 @@ import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
 import { formatMoney } from "../../format";
-import { canFullPost, canReconcile, canRecordExpenses, canReopen } from "./permissions";
+import { canFullPost, canLogPayments, canManageCoa, canReconcile, canRecordExpenses, canRefundCredits, canReopen } from "./permissions";
 import {
-  AdjustEntryDrawer, CreateBankEntryDrawer, ManualMatchDrawer, MatchSuggestionDrawer, PayBillDrawer, ReasonActionDrawer, ReverseEntryDrawer,
+  AdjustEntryDrawer, AllocatePaymentDrawer, CreateBankEntryDrawer, CreateReconciliationDrawer, CreditDrawer, CsvImportDrawer,
+  ManualMatchDrawer, MatchSuggestionDrawer, PayBillDrawer, ReasonActionDrawer, ReverseEntryDrawer,
 } from "./LedgerWorkflows";
 
 function useActivity(targetType: string, id: string | undefined) {
@@ -82,12 +83,18 @@ export function JournalEntryDossier({ user }: { user: AuthUser }) {
   );
 }
 
-export function PaymentDossier() {
+export function PaymentDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
+  const [reverseOpen, setReverseOpen] = useState(false);
+  const [allocateOpen, setAllocateOpen] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
   const activity = useActivity("payment", id);
-  useEffect(() => { if (id) api.get(`/api/v1/ledger/payments/${id}`).then(setData); }, [id]);
+  async function reload() { if (id) setData(await api.get(`/api/v1/ledger/payments/${id}`)); }
+  useEffect(() => { reload().catch(() => undefined); }, [id]);
   if (!data) return <p>Loading…</p>;
+  const showActions = canFullPost(user.role) || canLogPayments(user.role) || canRefundCredits(user.role);
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: "Payment" }]} />
@@ -95,17 +102,36 @@ export function PaymentDossier() {
         { label: "Amount", value: formatMoney(data.amountCents, data.currency) },
         { label: "Unallocated", value: formatMoney(data.unallocatedCents, data.currency) },
         { label: "Reference", value: data.reference ?? "—" },
-      ]} />
+      ]} actions={showActions ? (
+        <ActionsMenu>
+          {canLogPayments(user.role) && data.unallocatedCents > 0 ? <button type="button" onClick={() => setAllocateOpen(true)}>Allocate</button> : null}
+          {canRefundCredits(user.role) ? <button type="button" onClick={() => setRefundOpen(true)}>Refund</button> : null}
+          {canFullPost(user.role) && data.journalEntryId ? <button type="button" onClick={() => setReverseOpen(true)}>Reverse</button> : null}
+        </ActionsMenu>
+      ) : null} />
       <p><Link to={`/agreements/${data.agreementId}`}>Agreement</Link> · <Link to={`/parties/${data.partyId}`}>Party</Link></p>
       {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
       <ActivityFeed items={activity} />
+      <AllocatePaymentDrawer open={allocateOpen} paymentId={data.id} agreementId={data.agreementId} onClose={() => setAllocateOpen(false)} onSaved={reload} />
+      <CreditDrawer open={refundOpen} agreementId={data.agreementId} mode="refund" onClose={() => setRefundOpen(false)} onSaved={reload} />
+      <ReverseEntryDrawer
+        open={reverseOpen}
+        defaultDate={data.paymentDate}
+        onClose={() => setReverseOpen(false)}
+        onConfirm={async (reason, postingDate) => {
+          const created = await api.postFinancial<{ id: string }>(`/api/v1/ledger/entries/${data.journalEntryId}/reverse`, { reason, postingDate });
+          navigate(`/ledger/entries/${created.id}`);
+        }}
+      />
     </section>
   );
 }
 
-export function ChargeDossier() {
+export function ChargeDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
+  const [reverseOpen, setReverseOpen] = useState(false);
   const activity = useActivity("charge", id);
   useEffect(() => { if (id) api.get(`/api/v1/ledger/charges/${id}`).then(setData); }, [id]);
   if (!data) return <p>Loading…</p>;
@@ -116,22 +142,38 @@ export function ChargeDossier() {
         { label: "Amount", value: formatMoney(data.amountCents, data.currency) },
         { label: "Open", value: formatMoney(data.openCents, data.currency) },
         { label: "Due", value: data.dueDate },
-      ]} />
+      ]} actions={canFullPost(user.role) ? (
+        <ActionsMenu>
+          {data.journalEntryId ? <button type="button" onClick={() => setReverseOpen(true)}>Reverse</button> : null}
+        </ActionsMenu>
+      ) : null} />
       <p><Link to={`/agreements/${data.agreementId}`}>Agreement</Link></p>
       {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
       <ActivityFeed items={activity} />
+      <ReverseEntryDrawer
+        open={reverseOpen}
+        defaultDate={data.dueDate}
+        onClose={() => setReverseOpen(false)}
+        onConfirm={async (reason, postingDate) => {
+          const created = await api.postFinancial<{ id: string }>(`/api/v1/ledger/entries/${data.journalEntryId}/reverse`, { reason, postingDate });
+          navigate(`/ledger/entries/${created.id}`);
+        }}
+      />
     </section>
   );
 }
 
 export function ExpenseDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [reverseOpen, setReverseOpen] = useState(false);
   const activity = useActivity("expense", id);
   async function reload() { if (id) setData(await api.get(`/api/v1/ledger/expenses/${id}`)); }
   useEffect(() => { reload().catch(() => undefined); }, [id]);
   if (!data) return <p>Loading…</p>;
+  const showActions = canRecordExpenses(user.role) || canFullPost(user.role);
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: "Expense" }]} />
@@ -139,23 +181,46 @@ export function ExpenseDossier({ user }: { user: AuthUser }) {
         { label: "Amount", value: formatMoney(data.amountCents, data.currency) },
         { label: "Open", value: formatMoney(data.openCents, data.currency) },
         { label: "Date", value: data.expenseDate },
-      ]} actions={canRecordExpenses(user.role) && data.openCents > 0 ? (
+      ]} actions={showActions ? (
         <ActionsMenu>
-          <button type="button" onClick={() => setPayOpen(true)}>Pay bill</button>
+          {canRecordExpenses(user.role) && data.openCents > 0 ? <button type="button" onClick={() => setPayOpen(true)}>Pay bill</button> : null}
+          {canFullPost(user.role) && data.journalEntryId ? <button type="button" onClick={() => setReverseOpen(true)}>Reverse</button> : null}
         </ActionsMenu>
       ) : null} />
       {data.journalEntryId ? <Link to={`/ledger/entries/${data.journalEntryId}`}>Journal entry</Link> : null}
       <ActivityFeed items={activity} />
       <PayBillDrawer open={payOpen} expense={data} onClose={() => setPayOpen(false)} onSaved={reload} />
+      <ReverseEntryDrawer
+        open={reverseOpen}
+        defaultDate={data.expenseDate}
+        onClose={() => setReverseOpen(false)}
+        onConfirm={async (reason, postingDate) => {
+          const created = await api.postFinancial<{ id: string }>(`/api/v1/ledger/entries/${data.journalEntryId}/reverse`, { reason, postingDate });
+          navigate(`/ledger/entries/${created.id}`);
+        }}
+      />
     </section>
   );
 }
 
-export function AccountDossier() {
+export function AccountDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
   const [data, setData] = useState<any>(null);
+  const [entries, setEntries] = useState<any[]>([]);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [name, setName] = useState("");
   const activity = useActivity("ledger_account", id);
-  useEffect(() => { if (id) api.get(`/api/v1/ledger/accounts/${id}`).then(setData); }, [id]);
+  async function reload() {
+    if (!id) return;
+    const account = await api.get<any>(`/api/v1/ledger/accounts/${id}`);
+    setData(account);
+    setName(account.name);
+    const from = "2000-01-01";
+    const to = new Date().toISOString().slice(0, 10);
+    const gl = await api.get<{ items: any[] }>(`/api/v1/ledger/reports/general-ledger?accountId=${id}&from=${from}&to=${to}`).catch(() => ({ items: [] }));
+    setEntries(gl.items ?? []);
+  }
+  useEffect(() => { reload().catch(() => undefined); }, [id]);
   if (!data) return <p>Loading…</p>;
   return (
     <section className="stack">
@@ -164,8 +229,31 @@ export function AccountDossier() {
         { label: "Type", value: data.type },
         { label: "Classification", value: data.classification },
         { label: "System key", value: data.systemKey ?? "—" },
-      ]} />
+      ]} actions={canManageCoa(user.role) ? (
+        <ActionsMenu>
+          <button type="button" onClick={() => setRenameOpen(true)}>Rename</button>
+          {!data.systemKey && data.isActive ? (
+            <button type="button" onClick={async () => { await api.patch(`/api/v1/ledger/accounts/${data.id}`, { isActive: false }); await reload(); }}>Deactivate</button>
+          ) : null}
+        </ActionsMenu>
+      ) : null} />
+      <h2>Journal entries</h2>
+      <ul>{entries.map((item) => (
+        <li key={`${item.entryId}-${item.postingDate}-${item.debitCents}-${item.creditCents}`}>
+          <Link to={`/ledger/entries/${item.entryId}`}>{item.postingDate}</Link> debit {item.debitCents} / credit {item.creditCents}
+        </li>
+      ))}</ul>
       <ActivityFeed items={activity} />
+      {renameOpen ? (
+        <div className="stack">
+          <label>Account name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <button className="primary" type="button" onClick={async () => {
+            await api.patch(`/api/v1/ledger/accounts/${data.id}`, { name });
+            setRenameOpen(false);
+            await reload();
+          }}>Save</button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -176,7 +264,10 @@ export function BankAccountDossier({ user }: { user: AuthUser }) {
   const [data, setData] = useState<any>(null);
   const [lines, setLines] = useState<any[]>([]);
   const [matchLine, setMatchLine] = useState("");
+  const [manualLine, setManualLine] = useState("");
   const [createLine, setCreateLine] = useState("");
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [reconOpen, setReconOpen] = useState(false);
   const activity = useActivity("bank_account", id);
   async function reload() {
     if (!id) return;
@@ -192,20 +283,35 @@ export function BankAccountDossier({ user }: { user: AuthUser }) {
         { label: "Currency", value: data.currency },
         { label: "Last 4", value: data.last4 ?? "—" },
         { label: "Lines", value: String(lines.length) },
-      ]} />
+      ]} actions={canReconcile(user.role) ? (
+        <ActionsMenu>
+          <button type="button" onClick={() => setCsvOpen(true)}>Import CSV</button>
+          <button type="button" onClick={() => setReconOpen(true)}>Start reconciliation</button>
+        </ActionsMenu>
+      ) : null} />
       <ul>{lines.map((line) => (
         <li key={line.id}>
           {line.postedDate} {line.description} {line.amountCents} ({line.status})
           {canReconcile(user.role) && line.status === "unmatched" ? (
             <span className="row">
               <button type="button" onClick={() => setMatchLine(line.id)}>Suggestions</button>
+              <button type="button" onClick={() => setManualLine(line.id)}>Manual match</button>
               <button type="button" onClick={() => setCreateLine(line.id)}>Create entry</button>
             </span>
           ) : null}
         </li>
       ))}</ul>
       <ActivityFeed items={activity} />
+      <CsvImportDrawer open={csvOpen} bankAccountId={data.id} onClose={() => setCsvOpen(false)} onSaved={reload} />
+      <CreateReconciliationDrawer open={reconOpen} banks={[data]} onClose={() => setReconOpen(false)} onSaved={(reconId) => navigate(`/ledger/reconciliations/${reconId}`)} />
       <MatchSuggestionDrawer open={Boolean(matchLine)} statementLineId={matchLine} onClose={() => setMatchLine("")} onSaved={reload} />
+      <ManualMatchDrawer
+        open={Boolean(manualLine)}
+        bankAccountId={data.id}
+        preferredStatementLineId={manualLine}
+        onClose={() => setManualLine("")}
+        onSaved={reload}
+      />
       <CreateBankEntryDrawer
         open={Boolean(createLine)}
         statementLineId={createLine}
@@ -226,7 +332,7 @@ export function ReconciliationDossier({ user }: { user: AuthUser }) {
   async function reload() { if (id) setData(await api.get(`/api/v1/ledger/reconciliations/${id}`)); }
   useEffect(() => { reload().catch(() => undefined); }, [id]);
   if (!data) return <p>Loading…</p>;
-  const showActions = (canReconcile(user.role) && data.status === "open") || (canReopen(user.role) && data.status === "completed");
+  const showActions = canReconcile(user.role) || canReopen(user.role);
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Ledger", to: "/ledger" }, { label: "Reconciliation" }]} />

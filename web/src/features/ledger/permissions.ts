@@ -41,3 +41,7 @@ export function canSetupLedger(role: string): boolean {
 export function canRefundCredits(role: string): boolean {
   return canFullPost(role);
 }
+
+export function canManageCoa(role: string): boolean {
+  return canFullPost(role);
+}

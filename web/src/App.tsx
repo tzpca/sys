@@ -137,7 +137,7 @@ export function App() {
             <button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
               {theme === "light" ? "Dark" : "Light"} theme
             </button>
-            <span>{user.fullName} · {roleLabel(user.role)}</span>
+            <span className="user-chip">{user.fullName} · {roleLabel(user.role)}</span>
             <button type="button" onClick={async () => {
               await api.post("/api/v1/auth/logout");
               setUser(null);
@@ -163,10 +163,10 @@ export function App() {
             <Route path="/agreements/:id" element={<KeyedAgreementDossier user={user} />} />
             <Route path="/ledger" element={<LedgerPage user={user} />} />
             <Route path="/ledger/entries/:id" element={<KeyedJournal user={user} />} />
-            <Route path="/ledger/payments/:id" element={<KeyedPayment />} />
-            <Route path="/ledger/charges/:id" element={<KeyedCharge />} />
+            <Route path="/ledger/payments/:id" element={<KeyedPayment user={user} />} />
+            <Route path="/ledger/charges/:id" element={<KeyedCharge user={user} />} />
             <Route path="/ledger/expenses/:id" element={<KeyedExpense user={user} />} />
-            <Route path="/ledger/accounts/:id" element={<KeyedAccount />} />
+            <Route path="/ledger/accounts/:id" element={<KeyedAccount user={user} />} />
             <Route path="/ledger/bank-accounts/:id" element={<KeyedBank user={user} />} />
             <Route path="/ledger/reconciliations/:id" element={<KeyedRecon user={user} />} />
             <Route path="/operations" element={<Placeholder title="Operations" message="Work orders, inspections, and compliance tracking arrive in v2 Phase 4." />} />
@@ -216,21 +216,21 @@ function KeyedJournal({ user }: { user: AuthUser }) {
   const { id } = useParams();
   return <JournalEntryDossier key={id} user={user} />;
 }
-function KeyedPayment() {
+function KeyedPayment({ user }: { user: AuthUser }) {
   const { id } = useParams();
-  return <PaymentDossier key={id} />;
+  return <PaymentDossier key={id} user={user} />;
 }
-function KeyedCharge() {
+function KeyedCharge({ user }: { user: AuthUser }) {
   const { id } = useParams();
-  return <ChargeDossier key={id} />;
+  return <ChargeDossier key={id} user={user} />;
 }
 function KeyedExpense({ user }: { user: AuthUser }) {
   const { id } = useParams();
   return <ExpenseDossier key={id} user={user} />;
 }
-function KeyedAccount() {
+function KeyedAccount({ user }: { user: AuthUser }) {
   const { id } = useParams();
-  return <AccountDossier key={id} />;
+  return <AccountDossier key={id} user={user} />;
 }
 function KeyedBank({ user }: { user: AuthUser }) {
   const { id } = useParams();

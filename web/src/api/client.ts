@@ -54,6 +54,7 @@ const TEMPLATES: Array<[RegExp, string]> = [
   [/^\/ledger\/bank-accounts\/[^/]+\/imports\/preview$/, "/ledger/bank-accounts/{id}/imports/preview"],
   [/^\/ledger\/bank-accounts\/[^/]+\/imports$/, "/ledger/bank-accounts/{id}/imports"],
   [/^\/ledger\/bank-accounts\/[^/]+\/statement-lines$/, "/ledger/bank-accounts/{id}/statement-lines"],
+  [/^\/ledger\/bank-accounts\/[^/]+\/journal-lines$/, "/ledger/bank-accounts/{id}/journal-lines"],
   [/^\/ledger\/bank-accounts\/[^/]+$/, "/ledger/bank-accounts/{id}"],
   [/^\/ledger\/statement-lines\/[^/]+\/suggestions$/, "/ledger/statement-lines/{id}/suggestions"],
   [/^\/ledger\/statement-lines\/[^/]+\/create-entry$/, "/ledger/statement-lines/{id}/create-entry"],

@@ -210,17 +210,19 @@ export function CreateReconciliationDrawer({
 }
 
 export function ManualMatchDrawer({
-  open, reconciliationId, bankAccountId, outstanding, onClose, onSaved,
+  open, reconciliationId, bankAccountId, outstanding, preferredStatementLineId, onClose, onSaved,
 }: {
   open: boolean;
-  reconciliationId: string;
+  reconciliationId?: string;
   bankAccountId: string;
-  outstanding: any[];
+  outstanding?: any[];
+  preferredStatementLineId?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [step, setStep] = useState(0);
   const [lines, setLines] = useState<any[]>([]);
+  const [journalLines, setJournalLines] = useState<any[]>(outstanding ?? []);
   const [statementLineId, setStatementLineId] = useState("");
   const [journalLineId, setJournalLineId] = useState("");
   const [error, setError] = useState("");
@@ -230,13 +232,25 @@ export function ManualMatchDrawer({
       api.get<Page<any>>(`/api/v1/ledger/bank-accounts/${bankAccountId}/statement-lines?limit=200`).then((page) => {
         const unmatched = page.items.filter((item) => item.status === "unmatched");
         setLines(unmatched);
-        setStatementLineId(unmatched[0]?.id ?? "");
+        setStatementLineId(preferredStatementLineId || unmatched[0]?.id || "");
       });
-      setJournalLineId(outstanding[0]?.journalLineId ?? "");
+      const applyJournal = (items: any[]) => {
+        setJournalLines(items);
+        setJournalLineId(items[0]?.journalLineId ?? "");
+      };
+      if (outstanding?.length) applyJournal(outstanding);
+      else {
+        api.get<{ items: any[] }>(`/api/v1/ledger/bank-accounts/${bankAccountId}/journal-lines`).then((page) => applyJournal(page.items)).catch(() => applyJournal([]));
+      }
     }
-  }, [open, bankAccountId, outstanding]);
+  }, [open, bankAccountId, outstanding, preferredStatementLineId]);
   const statement = lines.find((line) => line.id === statementLineId);
-  const journal = outstanding.find((item) => item.journalLineId === journalLineId);
+  const journal = journalLines.find((item) => item.journalLineId === journalLineId);
+  useEffect(() => {
+    if (!statement || journalLines.length === 0) return;
+    const match = journalLines.find((item) => Number(item.amountCents) === Number(statement.amountCents));
+    if (match) setJournalLineId(match.journalLineId);
+  }, [statement?.id, statement?.amountCents, journalLines]);
   return (
     <Drawer title="Manual match" open={open} onClose={onClose}>
       <Stepper steps={["Select lines", "Review"]} current={step}>
@@ -249,7 +263,7 @@ export function ManualMatchDrawer({
             </label>
             <label>Journal line
               <select value={journalLineId} onChange={(e) => setJournalLineId(e.target.value)}>
-                {outstanding.map((item) => <option key={item.journalLineId} value={item.journalLineId}>{item.entryNumber} {item.postingDate} {item.amountCents}</option>)}
+                {journalLines.map((item) => <option key={item.journalLineId} value={item.journalLineId}>{item.entryNumber} {item.postingDate} {item.amountCents}</option>)}
               </select>
             </label>
             <button type="button" onClick={() => { if (statementLineId && journalLineId) setStep(1); }}>Review</button>
@@ -263,7 +277,7 @@ export function ManualMatchDrawer({
                 await api.postFinancial("/api/v1/ledger/matches", {
                   statementLineIds: [statementLineId],
                   journalLineIds: [journalLineId],
-                  reconciliationId,
+                  ...(reconciliationId ? { reconciliationId } : {}),
                 });
                 onSaved(); onClose();
               } catch (err) {

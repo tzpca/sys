@@ -1168,6 +1168,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Page"
+  /ledger/bank-accounts/{id}/journal-lines:
+    get:
+      operationId: listUnmatchedJournalLines
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Unmatched journal lines on the bank ledger account
   /ledger/statement-lines/{id}/suggestions:
     get:
       operationId: getMatchSuggestions

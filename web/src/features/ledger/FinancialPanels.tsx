@@ -89,10 +89,21 @@ export function AgreementReceivablesPanel({ agreementId }: { agreementId: string
   const item = statement?.items?.[0];
   return (
     <div className="stack">
-      <p>Outstanding {item?.outstandingCents ?? 0} · unapplied credit {item?.unappliedCreditCents ?? 0}</p>
-      <ul>{item?.lines?.map((line: any) => (
-        <li key={`${line.kind}-${line.id}`}>{line.date} {line.kind} {line.amountCents}</li>
-      ))}</ul>
+      <p>Outstanding {formatMoney(item?.outstandingCents ?? 0, "CAD")} · unapplied credit {formatMoney(item?.unappliedCreditCents ?? 0, "CAD")}</p>
+      <ul>{item?.lines?.map((line: any) => {
+        const href = line.kind === "charge" || line.kind === "deposit_required"
+          ? `/ledger/charges/${line.id}`
+          : line.kind === "payment"
+            ? `/ledger/payments/${line.id}`
+            : line.journalEntryId
+              ? `/ledger/entries/${line.journalEntryId}`
+              : null;
+        return (
+          <li key={`${line.kind}-${line.id}`}>
+            {href ? <Link to={href}>{line.kind}</Link> : line.kind} {line.date} {formatMoney(line.amountCents, "CAD")}
+          </li>
+        );
+      })}</ul>
     </div>
   );
 }

@@ -3,14 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { formatMoney } from "../../format";
+import { ReportsPanel } from "./LedgerReports";
 import {
   canClosePeriod, canFullPost, canLogPayments, canManageDeposits, canPostCharges,
   canReconcile, canRecordExpenses, canRefundCredits, canReopen, canSetupLedger,
 } from "./permissions";
 import {
-  BankAccountDrawer, CreditDrawer, CreatePeriodDrawer, CreateReconciliationDrawer, CsvImportDrawer,
-  DepositReceiptDrawer, LogPaymentDrawer, ManualEntryDrawer, OpeningBalanceDrawer, PostChargeDrawer,
-  ReasonActionDrawer, RecordExpenseDrawer, SetupLedgerDrawer, SettlementDrawer,
+  BankAccountDrawer, CreditDrawer, CreateBankEntryDrawer, CreatePeriodDrawer, CreateReconciliationDrawer, CsvImportDrawer,
+  DepositReceiptDrawer, LogPaymentDrawer, ManualEntryDrawer, ManualMatchDrawer, MatchSuggestionDrawer, OpeningBalanceDrawer,
+  PostChargeDrawer, ReasonActionDrawer, RecordExpenseDrawer, SetupLedgerDrawer, SettlementDrawer,
 } from "./LedgerWorkflows";
 
 const TABS = [
@@ -49,6 +50,12 @@ export function LedgerPage({ user }: { user: AuthUser }) {
   const [reconOpen, setReconOpen] = useState(false);
   const [periodCreateOpen, setPeriodCreateOpen] = useState(false);
   const [periodAction, setPeriodAction] = useState<{ id: string; kind: "close" | "reopen" } | null>(null);
+  const [statementLines, setStatementLines] = useState<any[]>([]);
+  const [matchLine, setMatchLine] = useState("");
+  const [manualLine, setManualLine] = useState("");
+  const [createLine, setCreateLine] = useState("");
+  const [reconAction, setReconAction] = useState<{ id: string; kind: "complete" | "reopen" } | null>(null);
+  const [reconError, setReconError] = useState("");
   const [agreementId, setAgreementId] = useState("");
   const [partyId, setPartyId] = useState("");
   const [agreements, setAgreements] = useState<any[]>([]);
@@ -63,7 +70,14 @@ export function LedgerPage({ user }: { user: AuthUser }) {
     setPayments((await api.get<Page<any>>(`/api/v1/ledger/payments?limit=200${entityQuery}`)).items);
     setAging((await api.get<{ items: any[] }>(`/api/v1/ledger/aging${entityId ? `?holdingEntityId=${entityId}` : ""}`)).items);
     setExpenses((await api.get<Page<any>>(`/api/v1/ledger/expenses?limit=200${entityQuery}`)).items);
-    setBanks((await api.get<Page<any>>(`/api/v1/ledger/bank-accounts?limit=200${entityQuery}`)).items);
+    const bankPage = await api.get<Page<any>>(`/api/v1/ledger/bank-accounts?limit=200${entityQuery}`);
+    setBanks(bankPage.items);
+    const lines: any[] = [];
+    for (const bank of bankPage.items) {
+      const page = await api.get<Page<any>>(`/api/v1/ledger/bank-accounts/${bank.id}/statement-lines?limit=200`);
+      lines.push(...page.items.map((line) => ({ ...line, bankName: bank.name })));
+    }
+    setStatementLines(lines);
     setRecons((await api.get<Page<any>>("/api/v1/ledger/reconciliations?limit=200")).items);
     setPeriods((await api.get<Page<any>>(`/api/v1/ledger/periods?limit=200${entityQuery}`)).items);
     if (agreementId) {
@@ -210,15 +224,39 @@ export function LedgerPage({ user }: { user: AuthUser }) {
             }))}
           />
           <DataTable
-            columns={[{ key: "id", label: "Reconciliation" }, { key: "status", label: "Status" }]}
+            columns={[{ key: "id", label: "Reconciliation" }, { key: "status", label: "Status" }, { key: "actions", label: "Actions" }]}
             rows={recons.map((recon) => ({
               id: <Link to={`/ledger/reconciliations/${recon.id}`}>{recon.statementStart} → {recon.statementEnd}</Link>,
               status: recon.status,
+              actions: (
+                <span className="row">
+                  {canReconcile(user.role) && recon.status === "open" ? (
+                    <button type="button" onClick={() => { setReconError(""); setReconAction({ id: recon.id, kind: "complete" }); }}>Complete reconciliation</button>
+                  ) : null}
+                  {canReopen(user.role) && recon.status === "completed" ? (
+                    <button type="button" onClick={() => setReconAction({ id: recon.id, kind: "reopen" })}>Reopen</button>
+                  ) : null}
+                </span>
+              ),
             }))}
           />
+          <h2>Statement lines</h2>
+          <ul>{statementLines.map((line) => (
+            <li key={line.id}>
+              {line.postedDate} {line.description} {line.amountCents} ({line.status})
+              {canReconcile(user.role) && line.status === "unmatched" ? (
+                <span className="row">
+                  <button type="button" onClick={() => setMatchLine(line.id)}>Suggestions</button>
+                  <button type="button" onClick={() => setManualLine(line.id)}>Manual match</button>
+                  <button type="button" onClick={() => setCreateLine(line.id)}>Create entry</button>
+                </span>
+              ) : null}
+            </li>
+          ))}</ul>
+          {reconError ? <p role="alert">{reconError}</p> : null}
           {canReconcile(user.role) ? <button type="button" onClick={() => setBankOpen(true)}>Add bank account</button> : null}
           {canReconcile(user.role) && banks[0] ? <button type="button" onClick={() => setCsvOpen(true)}>Import CSV</button> : null}
-          {canReconcile(user.role) && banks[0] ? <button type="button" onClick={() => setReconOpen(true)}>Create reconciliation</button> : null}
+          {canReconcile(user.role) && banks[0] ? <button type="button" onClick={() => setReconOpen(true)}>Start reconciliation</button> : null}
         </div>
       ) : null}
       {tab === "Reports" ? (
@@ -265,6 +303,42 @@ export function LedgerPage({ user }: { user: AuthUser }) {
       <BankAccountDrawer open={bankOpen} entityId={entityId} onClose={() => setBankOpen(false)} onSaved={reload} />
       <CsvImportDrawer open={csvOpen} bankAccountId={banks[0]?.id ?? ""} onClose={() => setCsvOpen(false)} onSaved={reload} />
       <CreateReconciliationDrawer open={reconOpen} banks={banks} onClose={() => setReconOpen(false)} onSaved={(id) => navigate(`/ledger/reconciliations/${id}`)} />
+      <MatchSuggestionDrawer open={Boolean(matchLine)} statementLineId={matchLine} onClose={() => setMatchLine("")} onSaved={reload} />
+      <ManualMatchDrawer
+        open={Boolean(manualLine)}
+        bankAccountId={statementLines.find((line) => line.id === manualLine)?.bankAccountId ?? banks[0]?.id ?? ""}
+        preferredStatementLineId={manualLine}
+        onClose={() => setManualLine("")}
+        onSaved={reload}
+      />
+      <CreateBankEntryDrawer
+        open={Boolean(createLine)}
+        statementLineId={createLine}
+        entityId={entityId}
+        onClose={() => setCreateLine("")}
+        onSaved={(id) => navigate(`/ledger/entries/${id}`)}
+      />
+      <ReasonActionDrawer
+        open={reconAction !== null}
+        title={reconAction?.kind === "reopen" ? "Reopen reconciliation" : "Complete reconciliation"}
+        confirmLabel={reconAction?.kind === "reopen" ? "Reopen" : "Complete"}
+        requireReason={reconAction?.kind === "reopen"}
+        onClose={() => setReconAction(null)}
+        onConfirm={async (reason) => {
+          if (!reconAction) return;
+          try {
+            if (reconAction.kind === "complete") {
+              await api.postFinancial(`/api/v1/ledger/reconciliations/${reconAction.id}/complete`, {});
+            } else {
+              await api.postFinancial(`/api/v1/ledger/reconciliations/${reconAction.id}/reopen`, { reason });
+            }
+            setReconError("");
+            await reload();
+          } catch (err) {
+            setReconError(err instanceof Error ? err.message : "The difference must be zero before this reconciliation can be completed.");
+          }
+        }}
+      />
       <CreatePeriodDrawer open={periodCreateOpen} entityId={entityId} onClose={() => setPeriodCreateOpen(false)} onSaved={reload} />
       <ReasonActionDrawer
         open={periodAction !== null}
@@ -283,85 +357,5 @@ export function LedgerPage({ user }: { user: AuthUser }) {
         }}
       />
     </section>
-  );
-}
-
-function ReportsPanel({
-  entityId, report, setReport, accounts, glAccountId, setGlAccountId,
-}: {
-  entityId: string;
-  report: any;
-  setReport: (value: any) => void;
-  accounts: any[];
-  glAccountId: string;
-  setGlAccountId: (id: string) => void;
-}) {
-  const from = `${new Date().getFullYear()}-01-01`;
-  const to = new Date().toISOString().slice(0, 10);
-  const qs = `from=${from}&to=${to}${entityId ? `&holdingEntityId=${entityId}` : ""}`;
-  return (
-    <div className="stack">
-      <div className="row">
-        <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/profit-and-loss?${qs}`))}>Profit & Loss</button>
-        <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/noi?${qs}`))}>NOI</button>
-        <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/cash-flow?${qs}`))}>Cash flow</button>
-        <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/trial-balance?asOf=${to}${entityId ? `&holdingEntityId=${entityId}` : ""}`))}>Trial balance</button>
-        <label>General ledger account
-          <select value={glAccountId} onChange={(e) => setGlAccountId(e.target.value)}>
-            {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
-          </select>
-        </label>
-        <button type="button" onClick={async () => setReport(await api.get(`/api/v1/ledger/reports/general-ledger?accountId=${glAccountId}&from=${from}&to=${to}`))}>General ledger</button>
-      </div>
-      {report?.items ? (
-        <DataTable
-          columns={[{ key: "date", label: "Date" }, { key: "entry", label: "Entry" }, { key: "debit", label: "Debit" }, { key: "credit", label: "Credit" }, { key: "balance", label: "Balance" }]}
-          rows={report.items.map((item: any) => ({
-            date: item.postingDate,
-            entry: <Link to={`/ledger/entries/${item.entryId}`}>{item.entryId}</Link>,
-            debit: item.debitCents,
-            credit: item.creditCents,
-            balance: item.runningBalanceCents,
-          }))}
-        />
-      ) : null}
-      {report?.totalsByCurrency ? Object.entries(report.totalsByCurrency).map(([currency, totals]: any) => (
-        <div key={currency} className="stack">
-          <h2>{currency}</h2>
-          <DataTable
-            columns={[{ key: "metric", label: "Metric" }, { key: "amount", label: "Amount" }]}
-            rows={Object.entries(totals)
-              .filter(([, value]) => typeof value === "number")
-              .map(([metric, value]) => ({ metric, amount: formatMoney(Number(value), currency) }))}
-          />
-          {totals.categories ? (
-            <DataTable
-              columns={[{ key: "category", label: "Cash flow category" }, { key: "amount", label: "Amount" }]}
-              rows={[
-                ["operating", "Operating"],
-                ["deposits", "Deposits"],
-                ["financing_owner", "Financing & owner"],
-                ["investing_capital", "Investing & capital"],
-                ["other", "Other"],
-              ].map(([key, label]) => ({
-                category: label,
-                amount: formatMoney(Number(totals.categories[key] ?? 0), currency),
-              }))}
-            />
-          ) : null}
-          {totals.accounts ? (
-            <DataTable
-              columns={[{ key: "code", label: "Account" }, { key: "debit", label: "Debit" }, { key: "credit", label: "Credit" }]}
-              rows={totals.accounts.map((account: any) => ({
-                code: `${account.code} ${account.name}`,
-                debit: formatMoney(account.debitCents, currency),
-                credit: formatMoney(account.creditCents, currency),
-              }))}
-            />
-          ) : null}
-          {(totals.entryIds ?? []).map((id: string) => <div key={id}><Link to={`/ledger/entries/${id}`}>Journal entry</Link></div>)}
-        </div>
-      )) : (!report?.items ? <p>Select a report to view derived totals.</p> : null)}
-    </div>
   );
 }

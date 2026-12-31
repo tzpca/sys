@@ -22,6 +22,28 @@ function signedJournalAmount(line: Record<string, unknown>): number {
   return Number(line.debit_cents) - Number(line.credit_cents);
 }
 
+export async function listUnmatchedJournalLines(db: DbAdapter, actor: AuthUser, bankAccountId: string) {
+  requireLedgerCapability(actor.role, "ledger_view");
+  const bank = await getBankAccount(db, actor, bankAccountId);
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT l.*, e.posting_date, e.entry_number FROM journal_lines l
+     JOIN journal_entries e ON e.id = l.entry_id
+     WHERE l.account_id = ? AND e.holding_entity_id = ?
+       AND l.id NOT IN (SELECT journal_line_id FROM reconciliation_matches WHERE unmatched_at IS NULL)
+     ORDER BY e.posting_date, e.entry_number`,
+    [bank.ledgerAccountId, bank.holdingEntityId],
+  );
+  return {
+    items: rows.map((line) => ({
+      journalLineId: line.id,
+      entryId: line.entry_id,
+      entryNumber: line.entry_number,
+      postingDate: line.posting_date,
+      amountCents: signedJournalAmount(line),
+    })),
+  };
+}
+
 export async function suggestionsForLine(db: DbAdapter, actor: AuthUser, statementLineId: string) {
   requireLedgerCapability(actor.role, "ledger_view");
   const line = await loadLine(db, actor, statementLineId);

@@ -83,7 +83,19 @@ export async function unappliedCredit(db: DbAdapter, agreementId: string): Promi
     if (await entryIsReversed(db, event.journal_entry_id)) continue;
     used += Number(event.amount_cents);
   }
-  return leftover - used;
+  const restoredRows = await db.all<{ amount_cents: number; journal_entry_id: string | null }>(
+    `SELECT a.amount_cents, a.journal_entry_id
+     FROM payment_allocations a
+     JOIN charges c ON c.id = a.charge_id
+     WHERE c.agreement_id = ? AND a.reversed_by_entry_id IS NOT NULL AND a.source_type IN ('credit', 'deposit')`,
+    [agreementId],
+  );
+  let restored = 0;
+  for (const row of restoredRows) {
+    if (row.journal_entry_id && (await entryIsReversed(db, row.journal_entry_id))) continue;
+    restored += Number(row.amount_cents);
+  }
+  return leftover - used + restored;
 }
 
 async function applyAllocations(
