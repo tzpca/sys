@@ -4,7 +4,7 @@ import { api, type AuthUser } from "../../api/client";
 import { ActionsMenu } from "../../components/ActionsMenu";
 import { canMutate, formatMoney } from "../../format";
 import { AtlasMap, draftPolygon, type AtlasConfig } from "./AtlasMap";
-import { polygonVertices, type LatLng } from "./atlasDraw";
+import { polygonVertices, reshapeGuard, type LatLng } from "./atlasDraw";
 import { STATUS_ICON, STATUS_LABEL, utcToday } from "./atlasState";
 import { EditMode } from "./EditMode";
 import { FallbackCanvas } from "./FallbackCanvas";
@@ -94,11 +94,17 @@ export function AtlasPage({ user }: { user: AuthUser }) {
     }
   }, [selected]);
 
+  const reshapeStatus = reshapeGuard(selectedFeature?.geometry);
+
   useEffect(() => {
     if (!editMode || tool !== "reshape") return;
+    if (!reshapeStatus.allowed) {
+      setDraftPoints([]);
+      return;
+    }
     const verts = polygonVertices(selectedFeature?.geometry);
     if (verts.length > 0) setDraftPoints(verts);
-  }, [editMode, tool, selected, selectedFeature]);
+  }, [editMode, tool, selected, selectedFeature, reshapeStatus.allowed]);
 
   useEffect(() => {
     if (!selectedFeature) {
@@ -113,6 +119,9 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   }, [selected]);
 
   async function saveLocation() {
+    if (tool === "reshape" && !reshapeStatus.allowed) {
+      return;
+    }
     if (tool === "split" && selectedFeature?.properties?.kind === "space") {
       setSplitSpace(selectedFeature.properties);
       return;
@@ -179,6 +188,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           setLat={setLat}
           setLng={setLng}
           dirty={Boolean((lat && lng) || draftPoints.length > 0 || tool === "split" || tool === "merge")}
+          reshapeBlockedReason={tool === "reshape" ? reshapeStatus.reason : null}
           summary={`Before: ${beforeSummary}. After: ${draftPoints.length >= 3 ? `${draftPoints.length} boundary vertices` : `pin ${lat}, ${lng}`}.`}
           onUndo={() => {
             const prev = draftHistory.at(-1);

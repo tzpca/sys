@@ -9,6 +9,7 @@ export function EditMode({
   setLng,
   dirty,
   summary,
+  reshapeBlockedReason,
   onUndo,
   onRedo,
   onSave,
@@ -22,6 +23,7 @@ export function EditMode({
   setLng: (value: string) => void;
   dirty: boolean;
   summary: string;
+  reshapeBlockedReason?: string | null;
   onUndo: () => void;
   onRedo: () => void;
   onSave: () => void;
@@ -33,13 +35,20 @@ export function EditMode({
       <p className="banner" role="status">Editing map boundaries</p>
       <div className="row">
         {["pin", "draw", "reshape", "split", "merge"].map((item) => (
-          <button key={item} type="button" className={tool === item ? "primary" : ""} onClick={() => setTool(item)}>
+          <button
+            key={item}
+            type="button"
+            className={tool === item ? "primary" : ""}
+            disabled={item === "reshape" && Boolean(reshapeBlockedReason)}
+            onClick={() => setTool(item)}
+          >
             {item === "pin" ? "Place pin" : item === "draw" ? "Draw boundary" : item === "reshape" ? "Reshape" : item === "split" ? "Split boundary" : "Merge boundaries"}
           </button>
         ))}
         <button type="button" onClick={onUndo}>Undo</button>
         <button type="button" onClick={onRedo}>Redo</button>
       </div>
+      {reshapeBlockedReason ? <p role="status">{reshapeBlockedReason}</p> : null}
       <label>Latitude<input value={lat} onChange={(e) => setLat(e.target.value)} /></label>
       <label>Longitude<input value={lng} onChange={(e) => setLng(e.target.value)} /></label>
       {!review ? (

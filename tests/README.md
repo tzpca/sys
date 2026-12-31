@@ -28,6 +28,7 @@ Actions CI for this repository.
 | `tests/unit/phase2-cycle2-fixes.test.ts` | Unit | Paid-charge reversal keeps Accounts Receivable and Unapplied Credits synchronized, and charge lists honor the `assetId` filter | `@Code` |
 | `tests/unit/phase2-cycle3-fixes.test.ts` | Unit | Reversing a charge settled by credit allocation or deposit application restores Unapplied Credits on both the 2200 ledger balance and tenant-statement `unappliedCredit` | `@Code` |
 | `tests/unit/ac-phase3-atlas.test.ts` | Unit | Phase 3 atlas migration and backfill, geometry validation, split/merge lineage, as-of history, occupancy continuity, ledger integrity, scoped atlas queries, OpenAPI, idempotency, RBAC, audit, floorplans, tile configuration, and review fixes for scoped merge preview, floorplan ownership, duplicate merge IDs, and continuing-agreement amendments | `@Code` |
+| `tests/unit/ac-phase3-reshape-guard.test.ts` | Unit | Reshape stays available for a simple polygon and is blocked for MultiPolygon boundaries and polygons with holes so remaining parts are not dropped | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for runtime synthetic credentials, bootstrap, role setup, and dossier assertions | `@Test` |
 | `tests/e2e/ledger-helpers.ts` | E2E | Shared Playwright helpers for Phase 2 ledger setup, charge posting, and financial dossier assertions | `@Test` |
