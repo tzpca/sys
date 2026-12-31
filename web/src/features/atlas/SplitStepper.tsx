@@ -72,10 +72,15 @@ export function SplitStepper({
   }, [space?.id, open]);
 
   const source = detail ?? space;
-  const parentRing = useMemo(
+  const mapRing = useMemo(
     () => ringFromGeometry(source?.geometryGeoJson ?? source?.geometry ?? preview?.geometry),
     [source, preview],
   );
+  const floorplanRing = useMemo(
+    () => ringFromGeometry(source?.floorplanGeometry),
+    [source],
+  );
+  const parentRing = mapRing.length >= 3 ? mapRing : floorplanRing;
   useEffect(() => {
     if (!source?.floorplanId) {
       setFloorplanUrl(null);
@@ -100,9 +105,10 @@ export function SplitStepper({
     setPieceOwner((current) => {
       const next = [...current];
       next[index] = ((next[index] ?? 0) + 1) % successors.length;
+      refreshAreas(pieces, next);
       return next;
     });
-  }, [successors.length]);
+  }, [successors.length, pieces, parentRing, sourceArea]);
 
   function successorPayload() {
     return successors.map((item, index) => {
@@ -172,7 +178,7 @@ export function SplitStepper({
     return `${item.code || `Successor ${index + 1}`} · ${item.areaSqFt ? formatArea(Number(item.areaSqFt)) : area ? formatArea(area) : "Area not recorded"}`;
   });
 
-  const showMap = parentRing.length >= 3 || Boolean(source?.floorplanGeometry) || Boolean(floorplanUrl);
+  const showMap = parentRing.length >= 3 || Boolean(floorplanUrl);
 
   return (
     <Drawer title="Split space" open={open} onClose={onClose}>
@@ -197,7 +203,8 @@ export function SplitStepper({
                   pieces={pieces}
                   labels={pieces.map((_, index) => labels[pieceOwner[index] ?? 0] ?? `Piece ${index + 1}`)}
                   line={line}
-                  floorplanUrl={parentRing.length < 3 ? floorplanUrl : null}
+                  floorplanUrl={floorplanUrl}
+                  floorplanOnly={mapRing.length < 3 && Boolean(floorplanUrl)}
                   onAddPoint={addPoint}
                   onFinishLine={finishLine}
                   onAssign={assignPiece}

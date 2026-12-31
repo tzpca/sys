@@ -116,14 +116,19 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   });
 
   useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      setHighlights([]);
+      return;
+    }
     const [kind, id] = selected.split(":");
     if (kind === "party" || kind === "agreement") {
       api.get<any>(`/api/v1/atlas/locate?type=${kind}&id=${id}`).then((result) => {
         const ids = (result.targets ?? []).map((target: any) => `space:${target.id}`);
         setHighlights(ids);
-      }).catch(() => undefined);
+      }).catch(() => setHighlights([]));
+      return;
     }
+    setHighlights([]);
   }, [selected]);
 
   const reshapeStatus = reshapeDraftDecision(selectedFeature?.geometry, draftPoints);
@@ -324,7 +329,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       <div className={`atlas-layout ${mobilePane}`}>
         <div className="atlas-map-pane">
           {failed || !config ? (
-            <FallbackCanvas features={features} selected={highlights[0] ?? selected} onSelect={(id) => { setHighlights([]); update({ select: id }); }} />
+            <FallbackCanvas features={features} selected={selected} highlights={highlights} onSelect={(id) => { setHighlights([]); update({ select: id }); }} />
           ) : (
             <AtlasMap
               config={config}

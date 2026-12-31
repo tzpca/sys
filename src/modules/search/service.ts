@@ -92,8 +92,18 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
     : [];
   const visible = visibleEntityIds(actor);
   const scopedParties: Array<Record<string, unknown>> = [];
+  const seenParties = new Set<string>();
   for (const party of parties) {
+    const partyId = String(party.id);
+    if (seenParties.has(partyId)) {
+      const existing = scopedParties.find((row) => String(row.id) === partyId);
+      if (existing && party.role) {
+        existing.role = [existing.role, party.role].filter(Boolean).join(" ");
+      }
+      continue;
+    }
     if (visible === null) {
+      seenParties.add(partyId);
       scopedParties.push(party);
       continue;
     }
@@ -106,7 +116,10 @@ export async function searchRecords(db: DbAdapter, actor: AuthUser, q: string, i
        WHERE ap.party_id = ? AND a.holding_entity_id IN (${placeholders})`,
       [party.id, ...visible, party.id, ...visible],
     );
-    if (hit) scopedParties.push(party);
+    if (hit) {
+      seenParties.add(partyId);
+      scopedParties.push(party);
+    }
   }
   const agreementFilter = entityFilterSql(actor, "holding_entity_id");
   const agreements = query

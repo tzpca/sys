@@ -7,7 +7,7 @@ import { Stepper } from "../../components/Stepper";
 import { extractionLabel } from "./labels";
 import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 import { RecordPicker } from "../../components/RecordPicker";
-import { centsToInput, formatDate, formatMoney, inputToCents, labelFor, localToday, tryParseCents } from "../../format";
+import { centsToInput, formatDate, formatMoney, labelFor, localToday, moneyInputError, requireMoneyCents, tryParseCents } from "../../format";
 import { DuplicateWarning } from "./DuplicateWarning";
 import { TriageCoiFields, TriageLedgerPreview, TriagePaymentFields } from "./TriageActionFields";
 import { TriageDetailsStep, TriageLinksStep } from "./TriageReviewSteps";
@@ -108,19 +108,23 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const original = (name: string) => extracted.find((field: any) => field.name === name)?.value;
   const selectedParty = links.find((link) => link.targetType === "party")?.targetId ?? partyId;
   const exactFile = (item.duplicates ?? []).find((dup: any) => dup.kind === "exact_file" && dup.vaultDocumentId);
+  const allocationError = Object.values(allocs).map((value) => moneyInputError(value || "0", false)).find(Boolean) ?? null;
+  const amountError = (actionType === "record_expense" || actionType === "log_payment") ? moneyInputError(amountCents) : moneyInputError(amountCents, false);
   const paymentAllocations = allocationsFromInputs(
     charges,
     Object.fromEntries(Object.entries(allocs).map(([id, value]) => [id, String(value ? tryParseCents(value) : 0)])),
   );
 
   function approveBody() {
+    if (amountError) throw new Error(amountError);
+    if (actionType === "log_payment" && allocationError) throw new Error(allocationError);
     const action: any = { type: actionType };
     if (actionType === "record_expense") {
       action.expense = {
         holdingEntityId: item.holdingEntityId,
         vendorPartyId: selectedParty || undefined,
         accountId,
-        amountCents: amountCents ? inputToCents(amountCents) : 0,
+        amountCents: requireMoneyCents(amountCents),
         expenseDate,
         dueDate: paidNow ? undefined : dueDate,
         paidNow,
@@ -132,7 +136,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       action.payment = {
         partyId: selectedParty,
         agreementId,
-        amountCents: amountCents ? inputToCents(amountCents) : 0,
+        amountCents: requireMoneyCents(amountCents),
         paymentDate,
         method,
         reference: reference || undefined,
@@ -164,7 +168,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       category,
       documentDate: documentDate || null,
       reference: reference || null,
-      metadata: { amountCents: amountCents ? inputToCents(amountCents) : undefined, currency: "CAD" },
+      metadata: { amountCents: amountCents ? requireMoneyCents(amountCents) : undefined, currency: "CAD" },
       links: sanitizeApprovalLinks(links),
       action,
       duplicateOverrideReason: overrideReason || undefined,
@@ -177,7 +181,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
         expectedVersion: item.version,
         selectedCategory: category,
         draft: {
-          title, documentDate, reference, amountCents: amountCents ? inputToCents(amountCents) : "",
+          title, documentDate, reference, amountCents: amountCents ? requireMoneyCents(amountCents) : "",
           links: sanitizeApprovalLinks(links),
           insurer, policyNumber, insuredPartyId, effectiveDate, expiryDate,
         },
@@ -342,6 +346,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               <RecordPicker label="Existing document" targetType="vault_document" value={existingDocumentId || exactFile?.vaultDocumentId || ""} onChange={setExistingDocumentId} holdingEntityId={item.holdingEntityId} />
             ) : null}
             <button type="button" onClick={() => setStep(1)}>Back</button>
+            {amountError || allocationError ? <p role="alert">{amountError || allocationError}</p> : null}
             <button type="button" className="primary" onClick={() => void loadPreview()}>Preview approval</button>
           </div>
         ) : null}

@@ -56,6 +56,7 @@ export function PartyDossier({ user }: { user: AuthUser }) {
         <div className="stack">
           {summaryError ? <ErrorState section="profile" onRetry={() => void reload()} /> : null}
           <p>Party kind: {labelFor(data.kind)}</p>
+          <p>Email: {data.email ?? summary?.email ?? "None"}</p>
           <p>Phone: {data.phone ?? "None"}</p>
           <p>Address: {data.address ?? "None"}</p>
           <p>Current spaces: {(summary?.currentSpaces ?? []).map((space: any) => <Link key={space.id} to={`/spaces/${space.id}`}>{space.code} {space.name} </Link>)}</p>
@@ -69,14 +70,14 @@ export function PartyDossier({ user }: { user: AuthUser }) {
           {(summary?.agreements?.current ?? []).length === 0 ? <EmptyState>No agreements recorded for this party.</EmptyState> : (
             <ul>{(summary?.agreements?.current ?? []).map((item: any) => (
               <li key={`${item.id}-${item.role}`}>
-                <Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.role)} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents, item.currency)}
+                <Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.role)} · {(item.spaces ?? []).map((space: any) => `${space.code} ${space.name}`).join(", ") || "—"} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents, item.currency)}
               </li>
             ))}</ul>
           )}
           <h2>Historical</h2>
           {(summary?.agreements?.historical ?? []).length === 0 ? <EmptyState>No historical agreements recorded for this party.</EmptyState> : (
             <ul>{(summary?.agreements?.historical ?? []).map((item: any) => (
-              <li key={`${item.id}-${item.role}`}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.status)}</li>
+              <li key={`${item.id}-${item.role}`}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.role)} · {(item.spaces ?? []).map((space: any) => `${space.code} ${space.name}`).join(", ") || "—"} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents, item.currency)} · {labelFor(item.status)}</li>
             ))}</ul>
           )}
         </div>

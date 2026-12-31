@@ -9,7 +9,9 @@ import {
   formatTimestamp,
   labelFor,
   localToday,
+  moneyInputError,
   parseMoneyToCents,
+  requireMoneyCents,
   roleLabel,
 } from "../../web/src/format.js";
 
@@ -30,6 +32,8 @@ describe("AC-1 shared formatters", () => {
     assert.ok("error" in parseMoneyToCents(""));
     assert.ok("error" in parseMoneyToCents("12.345"));
     assert.ok("error" in parseMoneyToCents("abc"));
+    assert.equal(moneyInputError("abc"), "Enter a valid currency amount.");
+    assert.throws(() => requireMoneyCents("abc"));
   });
 
   it("returns readable enum, role, area, frequency, and clause labels", () => {

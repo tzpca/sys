@@ -3,7 +3,8 @@ import { api, type Page } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
-import { centsToInput, formatDate, formatMoney, inputToCents } from "../../format";
+import { centsToInput, formatDate, formatMoney, moneyInputError, requireMoneyCents } from "../../format";
+import { MoneyField } from "../../components/MoneyField";
 
 export function PayBillDrawer({
   open, expense, onClose, onSaved,
@@ -17,9 +18,10 @@ export function PayBillDrawer({
       <Stepper steps={["Payment", "Review"]} current={step}>
         {step === 0 ? (
           <div className="stack">
-            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <MoneyField label="Amount" value={amount} onChange={setAmount} required />
             <button type="button" onClick={async () => {
-              setPreview(await api.post(`/api/v1/ledger/expenses/${expense.id}/payments/preview`, { amountCents: inputToCents(amount) }));
+              if (moneyInputError(amount)) return;
+              setPreview(await api.post(`/api/v1/ledger/expenses/${expense.id}/payments/preview`, { amountCents: requireMoneyCents(amount) }));
               setStep(1);
             }}>Review</button>
           </div>
@@ -28,7 +30,7 @@ export function PayBillDrawer({
             <ReviewLines lines={preview?.lines} />
             <button className="primary" type="button" onClick={async () => {
               await api.postFinancial(`/api/v1/ledger/expenses/${expense.id}/payments`, {
-                amountCents: inputToCents(amount), paymentDate: today(), method: "bank_transfer",
+                amountCents: requireMoneyCents(amount), paymentDate: today(), method: "bank_transfer",
               });
               onSaved(); onClose();
             }}>Post</button>
@@ -189,9 +191,9 @@ export function CreateReconciliationDrawer({
             </label>
             <label>Statement start<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
             <label>Statement end<input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
-            <label>Opening balance (CAD)<input value={opening} onChange={(e) => setOpening(e.target.value)} /></label>
-            <label>Closing balance (CAD)<input value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
-            <button type="button" onClick={() => { if (bankAccountId) setStep(1); }}>Review</button>
+            <MoneyField label="Opening balance" value={opening} onChange={setOpening} required />
+            <MoneyField label="Closing balance" value={closing} onChange={setClosing} required />
+            <button type="button" onClick={() => { if (bankAccountId && !moneyInputError(opening) && !moneyInputError(closing)) setStep(1); }}>Review</button>
           </div>
         ) : (
           <div className="stack">
@@ -199,7 +201,7 @@ export function CreateReconciliationDrawer({
             <button className="primary" type="button" onClick={async () => {
               const created = await api.postFinancial<{ id: string }>("/api/v1/ledger/reconciliations", {
                 bankAccountId, statementStart: start, statementEnd: end,
-                openingBalanceCents: inputToCents(opening), closingBalanceCents: inputToCents(closing),
+                openingBalanceCents: requireMoneyCents(opening), closingBalanceCents: requireMoneyCents(closing),
               });
               onSaved(created.id); onClose();
             }}>Post</button>

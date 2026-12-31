@@ -62,6 +62,12 @@ export function AtlasMap({
   const mapRef = useRef<L.Map | null>(null);
   const fitted = useRef(false);
   const fittedSelection = useRef<string | null>(null);
+  const featuresRef = useRef(features);
+  const selectedRef = useRef(selected);
+  const highlightsRef = useRef(highlights);
+  featuresRef.current = features;
+  selectedRef.current = selected;
+  highlightsRef.current = highlights;
 
   useEffect(() => {
     if (!node.current) return;
@@ -242,11 +248,28 @@ export function AtlasMap({
   }, [features, selected, highlights, editMode, tool, draftPoints, floorplanOverlay, onSelect, onMapClick, onDraftChange]);
 
   useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
     if (retryToken) {
-      fitted.current = false;
-      fittedSelection.current = null;
+      const group = L.featureGroup();
+      for (const feature of featuresRef.current) {
+        if (!feature.geometry) continue;
+        if (feature.geometry.type === "Point") {
+          const [lng, lat] = feature.geometry.coordinates;
+          L.circleMarker([lat, lng]).addTo(group);
+        } else {
+          L.geoJSON(feature as GeoJSON.GeoJsonObject).addTo(group);
+        }
+      }
+      if (group.getLayers().length > 0) {
+        map.fitBounds(group.getBounds().pad(0.2));
+      }
+      fitted.current = true;
+      fittedSelection.current = highlightsRef.current?.length
+        ? highlightsRef.current.join("|")
+        : selectedRef.current;
     }
-    mapRef.current?.invalidateSize();
+    map.invalidateSize();
   }, [retryToken, editMode]);
 
   return <div ref={node} className="atlas-map" role="application" aria-label="Portfolio atlas map" />;

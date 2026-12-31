@@ -154,13 +154,13 @@ export function AssetDossier({ user }: { user: AuthUser }) {
           <h2>Active & upcoming</h2>
           {(summary?.agreements?.current ?? related.filter((item) => item.status === "active" || item.status === "draft")).length === 0 ? <EmptyState>No agreements recorded for this property.</EmptyState> : (
             <ul>{(summary?.agreements?.current ?? related).map((item: any) => (
-              <li key={item.id}><RecordLink to={`/agreements/${item.id}`} label={item.code} /> · {item.tenant ?? "—"} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents ?? item.baseRentCents, item.currency)} · {labelFor(item.status)}</li>
+              <li key={item.id}><RecordLink to={`/agreements/${item.id}`} label={item.code} /> · {item.tenant ?? "—"} · {(item.spaces ?? []).map((space: any) => space.code ? `${space.code} ${space.name ?? ""}`.trim() : space.spaceCode).filter(Boolean).join(", ") || "—"} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents ?? item.baseRentCents, item.currency)} · {labelFor(item.status)}</li>
             ))}</ul>
           )}
           <h2>Historical</h2>
           {(summary?.agreements?.historical ?? []).length === 0 ? <EmptyState>No historical agreements recorded for this property.</EmptyState> : (
             <ul>{(summary?.agreements?.historical ?? []).map((item: any) => (
-              <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.status)}</li>
+              <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {item.tenant ?? "—"} · {(item.spaces ?? []).map((space: any) => `${space.code ?? ""} ${space.name ?? ""}`.trim()).filter(Boolean).join(", ") || "—"} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents, item.currency)} · {labelFor(item.status)}</li>
             ))}</ul>
           )}
         </div>
@@ -287,7 +287,7 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
           <h2>Past</h2>
           {(summary?.agreements?.historical ?? related.filter((item) => item.status !== "active")).length === 0 ? <EmptyState>No past agreements recorded for this space.</EmptyState> : (
             <ul>{(summary?.agreements?.historical ?? []).map((item: any) => (
-              <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.status)}</li>
+              <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {item.tenant ?? "—"} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents, item.currency)} · {labelFor(item.status)}{item.inSpace ? ` · In ${item.inSpace}` : ""}</li>
             ))}</ul>
           )}
         </div>

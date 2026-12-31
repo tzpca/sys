@@ -54,6 +54,25 @@ export function tryParseCents(value: string, fallback = 0): number {
   return "cents" in parsed ? parsed.cents : fallback;
 }
 
+export function moneyInputError(value: string, required = true): string | null {
+  if (!value.trim()) {
+    return required ? "Enter an amount." : null;
+  }
+  const parsed = parseMoneyToCents(value);
+  return "error" in parsed ? parsed.error : null;
+}
+
+export function requireMoneyCents(value: string, required = true): number {
+  const error = moneyInputError(value, required);
+  if (error) {
+    throw new Error(error);
+  }
+  if (!value.trim()) {
+    return 0;
+  }
+  return inputToCents(value);
+}
+
 export function centsToInput(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) {
     return "";

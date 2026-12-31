@@ -21,6 +21,7 @@ export function SplitPreviewMap({
   labels,
   line,
   floorplanUrl,
+  floorplanOnly,
   onAddPoint,
   onFinishLine,
   onAssign,
@@ -30,6 +31,7 @@ export function SplitPreviewMap({
   labels: string[];
   line: RingPoint[];
   floorplanUrl?: string | null;
+  floorplanOnly?: boolean;
   onAddPoint: (point: RingPoint) => void;
   onFinishLine: () => void;
   onAssign: (index: number) => void;
@@ -56,7 +58,7 @@ export function SplitPreviewMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !config) return;
+    if (!map || !config || floorplanOnly) return;
     map.eachLayer((item) => {
       if (item instanceof L.TileLayer) map.removeLayer(item);
     });
@@ -66,17 +68,18 @@ export function SplitPreviewMap({
     });
     tiles.on("tileerror", () => setTilesFailed(true));
     tiles.addTo(map);
-  }, [config]);
+  }, [config, floorplanOnly]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const group = L.featureGroup();
-    if (floorplanUrl && parent.length >= 3) {
-      const lats = parent.map((point) => point.lat);
-      const lngs = parent.map((point) => point.lng);
+    if (floorplanUrl) {
+      const source = parent.length >= 3 ? parent : pieces.flat();
+      const lats = source.length ? source.map((point) => point.lat) : [0, 1];
+      const lngs = source.length ? source.map((point) => point.lng) : [0, 1];
       L.imageOverlay(floorplanUrl, [[Math.min(...lats), Math.min(...lngs)], [Math.max(...lats), Math.max(...lngs)]], {
-        opacity: 0.85,
+        opacity: 0.9,
         interactive: false,
       }).addTo(group);
     }
@@ -116,7 +119,7 @@ export function SplitPreviewMap({
       map.off("click", click);
       map.off("dblclick", dbl);
     };
-  }, [parent, pieces, labels, line, floorplanUrl, onAddPoint, onFinishLine, onAssign]);
+  }, [parent, pieces, labels, line, floorplanUrl, floorplanOnly, onAddPoint, onFinishLine, onAssign]);
 
   return (
     <div className="stack">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Page } from "../../api/client";
-import { formatMoney, inputToCents, labelFor, tryParseCents } from "../../format";
+import { formatMoney, inputToCents, labelFor, moneyInputError, requireMoneyCents, tryParseCents } from "../../format";
 import { Drawer } from "../../components/Drawer";
 import { MoneyField } from "../../components/MoneyField";
 import { Stepper } from "../../components/Stepper";
@@ -122,6 +122,7 @@ export function LogPaymentDrawer({
       }).catch(() => setCharges([]));
     }
   }, [agreementId, partyId, open]);
+  const allocationError = charges.map((charge) => moneyInputError(allocs[charge.id] ?? "0", false)).find(Boolean) ?? moneyInputError(amount);
   const allocations = charges
     .map((charge) => ({ chargeId: charge.id, amountCents: tryParseCents(allocs[charge.id] ?? "0") }))
     .filter((item) => item.amountCents > 0);
@@ -149,11 +150,13 @@ export function LogPaymentDrawer({
               />
             ))}
             <p>Unapplied credit remainder: {formatMoney(remainder)}</p>
+            {allocationError ? <p role="alert">{allocationError}</p> : null}
             {error ? <p role="alert">{error}</p> : null}
             <button type="button" onClick={async () => {
               try {
+                if (allocationError) throw new Error(allocationError);
                 setPreview(await api.post("/api/v1/ledger/payments/preview", {
-                  partyId, agreementId, amountCents: inputToCents(amount), paymentDate: date, method, reference, allocations,
+                  partyId, agreementId, amountCents: requireMoneyCents(amount), paymentDate: date, method, reference, allocations,
                 }));
                 setError("");
                 setStep(1);
@@ -169,8 +172,9 @@ export function LogPaymentDrawer({
             {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {
+                if (allocationError) throw new Error(allocationError);
                 const created = await api.postFinancial<{ id: string }>("/api/v1/ledger/payments", {
-                  partyId, agreementId, amountCents: inputToCents(amount), paymentDate: date, method, reference, allocations,
+                  partyId, agreementId, amountCents: requireMoneyCents(amount), paymentDate: date, method, reference, allocations,
                 });
                 onSaved(created.id); onClose();
               } catch (err) {
@@ -201,6 +205,7 @@ export function AllocatePaymentDrawer({
       }).catch(() => setCharges([]));
     }
   }, [agreementId, open, paymentId]);
+  const allocationError = charges.map((charge) => moneyInputError(allocs[charge.id] ?? "0", false)).find(Boolean) ?? null;
   const allocations = charges
     .map((charge) => ({ chargeId: charge.id, amountCents: tryParseCents(allocs[charge.id] ?? "0") }))
     .filter((item) => item.amountCents > 0);
@@ -217,7 +222,8 @@ export function AllocatePaymentDrawer({
                 onChange={(value) => setAllocs((current) => ({ ...current, [charge.id]: value }))}
               />
             ))}
-            <button type="button" onClick={() => { if (allocations.length) setStep(1); }}>Review</button>
+            {allocationError ? <p role="alert">{allocationError}</p> : null}
+            <button type="button" onClick={() => { if (!allocationError && allocations.length) setStep(1); }}>Review</button>
           </div>
         ) : (
           <div className="stack">
@@ -225,6 +231,7 @@ export function AllocatePaymentDrawer({
             {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {
+                if (allocationError) throw new Error(allocationError);
                 await api.postFinancial(`/api/v1/ledger/payments/${paymentId}/allocations`, { allocations });
                 onSaved(); onClose();
               } catch (err) {
