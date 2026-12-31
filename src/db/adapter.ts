@@ -1,4 +1,12 @@
+import {
+  assertSafeSqlNumber,
+  normalizeSqlRow,
+  parseExactIntegerString,
+} from "./numeric.js";
+
 export type SqlParam = string | number | bigint | null | Uint8Array;
+
+export { normalizeSqlRow };
 
 export interface RunResult {
   changes: number;
@@ -21,9 +29,25 @@ export function asBool(value: unknown): boolean {
 
 export function asInt(value: unknown): number {
   if (typeof value === "bigint") {
+    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
+      throw new Error("Integer value is outside the safe integer range");
+    }
     return Number(value);
   }
-  return Number(value);
+  if (typeof value === "string" && /^-?(?:0|[1-9]\d*)$/.test(value)) {
+    return parseExactIntegerString(value);
+  }
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value)) {
+      throw new Error("Integer value is outside the safe integer range");
+    }
+    return value;
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new Error("Integer value is outside the safe integer range");
+  }
+  return parsed;
 }
 
 export function parseJsonColumn(value: unknown): unknown {
@@ -47,7 +71,17 @@ export function toSqlParam(value: unknown): SqlParam {
   if (value === null || value === undefined) {
     return null;
   }
-  if (typeof value === "string" || typeof value === "number" || typeof value === "bigint") {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number") {
+    assertSafeSqlNumber(value);
+    return value;
+  }
+  if (typeof value === "bigint") {
+    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
+      throw new Error("Integer value is outside the safe integer range");
+    }
     return value;
   }
   if (value instanceof Uint8Array) {

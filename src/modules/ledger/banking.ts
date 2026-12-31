@@ -9,7 +9,8 @@ import type { AuthUser } from "../auth/types.js";
 import { requireActiveAccount } from "./accounts.js";
 import { ensureBook, requireBook } from "./books.js";
 import { parseFlexibleDate } from "./dates.js";
-import { parseDecimalToCents } from "./money-parse.js";
+import { assertSignedCents, parseDecimalToCents } from "./money-parse.js";
+import { subCents } from "../../money.js";
 import { requireLedgerCapability } from "./rbac.js";
 
 const MAX_CSV_BYTES = 2 * 1024 * 1024;
@@ -184,10 +185,10 @@ export async function previewImport(
         const credit = (raw[creditIdx] ?? "").trim();
         const debitCents = debit ? parseDecimalToCents(debit) : 0;
         const creditCents = credit ? parseDecimalToCents(credit) : 0;
-        amountCents = creditCents - debitCents;
+        amountCents = subCents(creditCents, debitCents);
       }
     } catch {
-      errors.push("Invalid amount");
+      throw badRequest("Amount must be a decimal string with at most two fractional digits");
     }
     const reference = refIdx >= 0 ? (raw[refIdx] ?? "").trim() : "";
     const fp = date ? fingerprint(date, amountCents, description, reference) : "";
@@ -234,6 +235,8 @@ export async function commitImport(
   },
   correlationId: string,
 ) {
+  if (input.openingBalanceCents !== undefined) assertSignedCents(input.openingBalanceCents, "openingBalanceCents");
+  if (input.closingBalanceCents !== undefined) assertSignedCents(input.closingBalanceCents, "closingBalanceCents");
   const preview = await previewImport(db, actor, bankAccountId, input);
   const importId = newId();
   let imported = 0;

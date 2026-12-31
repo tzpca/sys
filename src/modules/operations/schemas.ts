@@ -12,7 +12,7 @@ export const workOrderCreateSchema = z
     assigneeUserId: z.string().optional().nullable(),
     vendorPartyId: z.string().optional().nullable(),
     dueDate: z.string().optional().nullable(),
-    estimatedCostCents: z.number().int().optional().nullable(),
+    estimatedCostCents: z.number().int().safe().optional().nullable(),
     currency: z.string().optional().nullable(),
     inspectionId: z.string().optional().nullable(),
   })
@@ -28,7 +28,7 @@ export const workOrderPatchSchema = z
     assigneeUserId: z.string().optional().nullable(),
     vendorPartyId: z.string().optional().nullable(),
     dueDate: z.string().optional().nullable(),
-    estimatedCostCents: z.number().int().optional().nullable(),
+    estimatedCostCents: z.number().int().safe().optional().nullable(),
   })
   .strict();
 
@@ -132,7 +132,7 @@ export const coiCreateSchema = z
     insurer: z.string().min(1),
     policyNumber: z.string().min(1),
     coverageType: z.string().optional().nullable(),
-    coverageAmountCents: z.number().int().optional().nullable(),
+    coverageAmountCents: z.number().int().safe().optional().nullable(),
     currency: z.string().optional().nullable(),
     effectiveDate: z.string().min(1),
     expiryDate: z.string().min(1),
@@ -157,7 +157,7 @@ export const coiRenewSchema = z
     insurer: z.string().optional(),
     policyNumber: z.string().optional(),
     vaultDocumentId: z.string().optional().nullable(),
-    coverageAmountCents: z.number().int().optional().nullable(),
+    coverageAmountCents: z.number().int().safe().optional().nullable(),
     currency: z.string().optional().nullable(),
   })
   .strict();

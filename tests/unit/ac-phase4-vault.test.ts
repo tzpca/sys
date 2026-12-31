@@ -5,11 +5,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import SwaggerParser from "@apidevtools/swagger-parser";
 import { migrate } from "../../src/db/migrate.js";
-import { openSqlite } from "../../src/db/sqlite.js";
 import { openApiYamlPath } from "../../src/paths.js";
 import { setClockForTests } from "../../src/clock.js";
 import { LocalEncryptedStorageAdapter, MemoryStorageAdapter, setStorageAdapterForTests } from "../../src/modules/vault/storage.js";
-import { bootstrapAdmin, createTestApp, json, seedPortfolio } from "./helpers.js";
+import { bootstrapAdmin, createTestApp, json, listTables, seedPortfolio } from "./helpers.js";
 import { idemHeaders, setupLedger, accountByCode, createActiveAgreement } from "./phase2-helpers.js";
 import { b64, syntheticPdf, syntheticPng, uploadFile, waitForTriage } from "./phase4-helpers.js";
 
@@ -24,7 +23,7 @@ describe("Phase 4 vault AC-1 to AC-6 and AC-12", () => {
     const second = await migrate(db);
     assert.deepEqual(first, []);
     assert.deepEqual(second, []);
-    const tables = (await db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'")).map((row) => row.name);
+    const tables = await listTables(db);
     for (const table of ["stored_files", "triage_items", "vault_documents", "work_orders", "cois", "alert_acknowledgements"]) {
       assert.ok(tables.includes(table), table);
     }

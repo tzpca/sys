@@ -10,6 +10,8 @@ import { daysBetween } from "./dates.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { ensureBook } from "./books.js";
+import { assertSignedCents, sumCents } from "./money-parse.js";
+import { addCents, subCents } from "../../money.js";
 
 async function loadLine(db: DbAdapter, actor: AuthUser, id: string) {
   const row = await db.get<Record<string, unknown>>("SELECT * FROM bank_statement_lines WHERE id = ?", [id]);
@@ -19,7 +21,7 @@ async function loadLine(db: DbAdapter, actor: AuthUser, id: string) {
 }
 
 function signedJournalAmount(line: Record<string, unknown>): number {
-  return Number(line.debit_cents) - Number(line.credit_cents);
+  return subCents(Number(line.debit_cents), Number(line.credit_cents));
 }
 
 export async function listUnmatchedJournalLines(db: DbAdapter, actor: AuthUser, bankAccountId: string) {
@@ -89,7 +91,7 @@ export async function confirmMatch(
   for (const id of input.statementLineIds) {
     const line = await loadLine(db, actor, id);
     if (line.status !== "unmatched") throw conflict("Statement line is already matched");
-    statementTotal += Number(line.amount_cents);
+    statementTotal = addCents(statementTotal, Number(line.amount_cents));
     statementLines.push(line);
   }
   const journalLines = [];
@@ -114,7 +116,7 @@ export async function confirmMatch(
       [id],
     );
     if (taken) throw conflict("Journal line is already matched");
-    journalTotal += signedJournalAmount(line);
+    journalTotal = addCents(journalTotal, signedJournalAmount(line));
     journalLines.push(line);
   }
   if (statementTotal !== journalTotal) {
@@ -305,6 +307,8 @@ export async function createReconciliation(
   correlationId: string,
 ) {
   requireLedgerCapability(actor.role, "bank_reconcile");
+  assertSignedCents(input.openingBalanceCents, "openingBalanceCents");
+  assertSignedCents(input.closingBalanceCents, "closingBalanceCents");
   const bank = await getBankAccount(db, actor, input.bankAccountId);
   const id = newId();
   await db.run(
@@ -338,8 +342,8 @@ export async function getReconciliation(db: DbAdapter, actor: AuthUser, id: stri
      WHERE s.bank_account_id = ? AND s.posted_date >= ? AND s.posted_date <= ?`,
     [row.bank_account_id, row.statement_start, row.statement_end],
   );
-  const clearedSum = cleared.reduce((sum, line) => sum + Number(line.amount_cents), 0);
-  const difference = Number(row.closing_balance_cents) - (Number(row.opening_balance_cents) + clearedSum);
+  const clearedSum = sumCents(cleared.map((line) => Number(line.amount_cents)));
+  const difference = subCents(Number(row.closing_balance_cents), addCents(Number(row.opening_balance_cents), clearedSum));
   const book = await db.get<{ n: number }>(
     `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS n
      FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
@@ -353,7 +357,7 @@ export async function getReconciliation(db: DbAdapter, actor: AuthUser, id: stri
        AND l.id NOT IN (SELECT journal_line_id FROM reconciliation_matches WHERE unmatched_at IS NULL)`,
     [bank.ledgerAccountId, row.statement_end],
   );
-  const outstandingNet = outstanding.reduce((sum, line) => sum + signedJournalAmount(line), 0);
+  const outstandingNet = outstanding.reduce((sum, line) => addCents(sum, signedJournalAmount(line)), 0);
   return {
     ...mapRecon(row),
     holdingEntityId: bank.holdingEntityId,
@@ -367,7 +371,7 @@ export async function getReconciliation(db: DbAdapter, actor: AuthUser, id: stri
     differenceCents: difference,
     bookBalanceCents: Number(book?.n ?? 0),
     outstandingNetCents: outstandingNet,
-    bookMinusOutstandingCents: Number(book?.n ?? 0) - outstandingNet,
+    bookMinusOutstandingCents: subCents(Number(book?.n ?? 0), outstandingNet),
   };
 }
 

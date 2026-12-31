@@ -9,6 +9,7 @@ import { ensureBook, requireBook, systemAccount } from "./books.js";
 import { PAYMENT_METHODS } from "./defaults.js";
 import { assertIsoDate } from "./dates.js";
 import { assertPositiveCents } from "./money-parse.js";
+import { addCents, subCents } from "../../money.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { entryIsReversed } from "./reversals.js";
@@ -45,9 +46,9 @@ export async function billOpenAmount(db: DbAdapter, expenseId: string): Promise<
   let paid = 0;
   for (const payment of payments) {
     if (await entryIsReversed(db, payment.journal_entry_id)) continue;
-    paid += Number(payment.amount_cents);
+    paid = addCents(paid, Number(payment.amount_cents));
   }
-  return Number(expense.amount_cents) - paid;
+  return subCents(Number(expense.amount_cents), paid);
 }
 
 export async function previewExpense(db: DbAdapter, actor: AuthUser, input: ExpenseInput) {

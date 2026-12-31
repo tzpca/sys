@@ -4,7 +4,6 @@ import { describe, it } from "node:test";
 import SwaggerParser from "@apidevtools/swagger-parser";
 import { parse as parseYaml } from "yaml";
 import { migrate } from "../../src/db/migrate.js";
-import { openSqlite } from "../../src/db/sqlite.js";
 import { openApiYamlPath, projectRoot } from "../../src/paths.js";
 import { join } from "node:path";
 import {
@@ -14,6 +13,7 @@ import {
   createUser,
   json,
   login,
+  openTestDatabase,
   seedPortfolio,
 } from "./helpers.js";
 import {
@@ -40,7 +40,7 @@ describe("AC-1 Phase 2 migration and OpenAPI", () => {
     assert.match(readFileSync(openApiYamlPath(), "utf8"), /Idempotency-Key/);
     assert.match(yaml.info.description, /idempotency_key_required/);
 
-    const db = openSqlite(":memory:");
+    const db = await openTestDatabase();
     await migrate(db);
     const entityId = "entity-phase1";
     await db.run(

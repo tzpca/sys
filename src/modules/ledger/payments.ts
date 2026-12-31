@@ -8,7 +8,8 @@ import { ensureBook, requireBook, systemAccount } from "./books.js";
 import { chargeOpenAmount } from "./charges.js";
 import { PAYMENT_METHODS } from "./defaults.js";
 import { assertIsoDate } from "./dates.js";
-import { assertPositiveCents } from "./money-parse.js";
+import { assertPositiveCents, sumCents } from "./money-parse.js";
+import { addCents, subCents } from "../../money.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { requireActiveAccount } from "./accounts.js";
@@ -63,7 +64,7 @@ export async function paymentUnallocated(db: DbAdapter, paymentId: string): Prom
      WHERE source_type = 'payment' AND source_id = ? AND reversed_by_entry_id IS NULL`,
     [paymentId],
   );
-  return Number(payment.amount_cents) - Number(allocated?.n ?? 0);
+  return subCents(Number(payment.amount_cents), Number(allocated?.n ?? 0));
 }
 
 export async function unappliedCredit(db: DbAdapter, agreementId: string): Promise<number> {
@@ -74,7 +75,7 @@ export async function unappliedCredit(db: DbAdapter, agreementId: string): Promi
   let leftover = 0;
   for (const payment of payments) {
     if (await entryIsReversed(db, payment.journal_entry_id)) continue;
-    leftover += await paymentUnallocated(db, payment.id);
+    leftover = addCents(leftover, await paymentUnallocated(db, payment.id));
   }
   const events = await db.all<{ amount_cents: number; journal_entry_id: string }>(
     "SELECT amount_cents, journal_entry_id FROM credit_events WHERE agreement_id = ?",
@@ -83,7 +84,7 @@ export async function unappliedCredit(db: DbAdapter, agreementId: string): Promi
   let used = 0;
   for (const event of events) {
     if (await entryIsReversed(db, event.journal_entry_id)) continue;
-    used += Number(event.amount_cents);
+    used = addCents(used, Number(event.amount_cents));
   }
   const restoredRows = await db.all<{ amount_cents: number; journal_entry_id: string | null }>(
     `SELECT a.amount_cents, a.journal_entry_id
@@ -95,9 +96,16 @@ export async function unappliedCredit(db: DbAdapter, agreementId: string): Promi
   let restored = 0;
   for (const row of restoredRows) {
     if (row.journal_entry_id && (await entryIsReversed(db, row.journal_entry_id))) continue;
-    restored += Number(row.amount_cents);
+    restored = addCents(restored, Number(row.amount_cents));
   }
-  return leftover - used + restored;
+  return addCents(subCents(leftover, used), restored);
+}
+
+function validatedAllocationTotal(allocations: AllocationInput[]): number {
+  for (const allocation of allocations) {
+    assertPositiveCents(allocation.amountCents, "allocation amountCents");
+  }
+  return sumCents(allocations.map((item) => item.amountCents));
 }
 
 async function applyAllocations(
@@ -123,7 +131,7 @@ async function applyAllocations(
     if (allocation.amountCents > open) {
       throw conflict("Allocation exceeds the charge open amount", "allocation_exceeded");
     }
-    total += allocation.amountCents;
+    total = addCents(total, allocation.amountCents);
     await db.run(
       `INSERT INTO payment_allocations (
         id, holding_entity_id, source_type, source_id, charge_id, amount_cents, journal_entry_id, reversed_by_entry_id, created_at
@@ -143,17 +151,18 @@ export async function previewPayment(db: DbAdapter, actor: AuthUser, input: Paym
   assertEntityVisible(actor, agreement.holding_entity_id);
   assertPositiveCents(input.amountCents, "amountCents");
   const allocations = input.allocations ?? [];
-  const allocated = allocations.reduce((sum, item) => sum + item.amountCents, 0);
+  const allocated = validatedAllocationTotal(allocations);
   if (allocated > input.amountCents) throw conflict("Allocation exceeds the payment amount", "allocation_exceeded");
+  const unappliedCents = subCents(input.amountCents, allocated);
   return {
     amountCents: input.amountCents,
     allocatedCents: allocated,
-    unappliedCents: input.amountCents - allocated,
+    unappliedCents,
     lines: [
       { accountCode: "1000", debitCents: input.amountCents, creditCents: 0 },
       ...(allocated > 0 ? [{ accountCode: "1100", debitCents: 0, creditCents: allocated }] : []),
-      ...(input.amountCents - allocated > 0
-        ? [{ accountCode: "2200", debitCents: 0, creditCents: input.amountCents - allocated }]
+      ...(unappliedCents > 0
+        ? [{ accountCode: "2200", debitCents: 0, creditCents: unappliedCents }]
         : []),
     ],
   };
@@ -179,15 +188,16 @@ export async function postPayment(
   const ar = await systemAccount(db, book.id, "accounts_receivable");
   const credits = await systemAccount(db, book.id, "unapplied_credits");
   const allocations = input.allocations ?? [];
-  const allocated = allocations.reduce((sum, item) => sum + Number(item.amountCents), 0);
+  const allocated = validatedAllocationTotal(allocations);
   if (allocated > input.amountCents) throw conflict("Allocation exceeds the payment amount", "allocation_exceeded");
   const paymentId = newId();
   const lines = [
     { accountId: String(cash.id), debitCents: input.amountCents, creditCents: 0 },
   ];
   if (allocated > 0) lines.push({ accountId: String(ar.id), debitCents: 0, creditCents: allocated });
-  if (input.amountCents - allocated > 0) {
-    lines.push({ accountId: String(credits.id), debitCents: 0, creditCents: input.amountCents - allocated });
+  const unappliedCents = subCents(input.amountCents, allocated);
+  if (unappliedCents > 0) {
+    lines.push({ accountId: String(credits.id), debitCents: 0, creditCents: unappliedCents });
   }
   if (lines.length < 2) {
     lines.push({ accountId: String(credits.id), debitCents: 0, creditCents: input.amountCents });
@@ -236,7 +246,7 @@ export async function allocatePayment(
   requireLedgerCapability(actor.role, "log_payments");
   const payment = await getPayment(db, actor, paymentId);
   const available = await paymentUnallocated(db, paymentId);
-  const total = allocations.reduce((sum, item) => sum + item.amountCents, 0);
+  const total = validatedAllocationTotal(allocations);
   if (total > available) throw conflict("Allocation exceeds the unallocated payment amount", "allocation_exceeded");
   const book = await requireBook(db, String(payment.holdingEntityId));
   const ar = await systemAccount(db, book.id, "accounts_receivable");
@@ -276,7 +286,7 @@ export async function allocateCredit(
   const agreement = await agreementEntity(db, input.agreementId);
   assertEntityVisible(actor, agreement.holding_entity_id);
   const available = await unappliedCredit(db, input.agreementId);
-  const total = input.allocations.reduce((sum, item) => sum + item.amountCents, 0);
+  const total = validatedAllocationTotal(input.allocations);
   if (total > available) throw conflict("Allocation exceeds unapplied credits", "allocation_exceeded");
   const book = await requireBook(db, agreement.holding_entity_id);
   const ar = await systemAccount(db, book.id, "accounts_receivable");

@@ -7,7 +7,7 @@ import { requireActiveAccount } from "./accounts.js";
 import { ensureBook, requireBook, systemAccount } from "./books.js";
 import { chargeOpenAmount } from "./charges.js";
 import { assertIsoDate } from "./dates.js";
-import { assertPositiveCents } from "./money-parse.js";
+import { assertPositiveCents, sumCents } from "./money-parse.js";
 import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { depositHeld } from "./statements.js";
@@ -119,11 +119,12 @@ async function settlementTotals(input: SettlementInput) {
     assertPositiveCents(application.amountCents, "application amountCents");
   }
   const refundCents = input.refundCents ?? 0;
-  if (refundCents < 0 || !Number.isInteger(refundCents)) throw badRequest("refundCents must be a non-negative integer");
-  const total =
-    deductions.reduce((sum, item) => sum + item.amountCents, 0) +
-    applications.reduce((sum, item) => sum + item.amountCents, 0) +
-    refundCents;
+  if (refundCents < 0 || !Number.isSafeInteger(refundCents)) throw badRequest("refundCents must be a non-negative integer");
+  const total = sumCents([
+    ...deductions.map((item) => item.amountCents),
+    ...applications.map((item) => item.amountCents),
+    refundCents,
+  ]);
   return { deductions, applications, refundCents, total };
 }
 
@@ -136,12 +137,12 @@ export async function previewSettlement(db: DbAdapter, actor: AuthUser, input: S
   if (totals.total > held) throw conflict("Settlement exceeds the deposit held", "deposit_exceeded");
   const lines = [];
   if (totals.applications.length) {
-    const applied = totals.applications.reduce((sum, item) => sum + item.amountCents, 0);
+    const applied = sumCents(totals.applications.map((item) => item.amountCents));
     lines.push({ accountCode: "2100", debitCents: applied, creditCents: 0 });
     lines.push({ accountCode: "1100", debitCents: 0, creditCents: applied });
   }
   if (totals.deductions.length) {
-    const deducted = totals.deductions.reduce((sum, item) => sum + item.amountCents, 0);
+    const deducted = sumCents(totals.deductions.map((item) => item.amountCents));
     lines.push({ accountCode: "2100", debitCents: deducted, creditCents: 0 });
     lines.push({ accountCode: "7000", debitCents: 0, creditCents: deducted });
   }
