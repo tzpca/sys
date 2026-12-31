@@ -2880,6 +2880,10 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
+                holdingEntityId?: string;
+                agreementId?: string;
+                partyId?: string;
+                assetId?: string;
             };
             header?: never;
             path?: never;

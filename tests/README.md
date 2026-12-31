@@ -25,6 +25,7 @@ Actions CI for this repository.
 | `tests/unit/phase2-helpers.ts` | Unit | Shared helpers for ledger setup, idempotency keys, and synthetic Phase 2 fixtures | `@Code` |
 | `tests/unit/ac-phase2-ledger.test.ts` | Unit | Phase 2 ledger migration, chart of accounts, posting invariants, idempotency, charges/payments/credits, rent roll and aging, expenses, deposits, bank reconciliation, periods, reports, RBAC/scoping, financial audit/search, and the CI commit-identity rule | `@Code` |
 | `tests/unit/phase2-review-fixes.test.ts` | Unit | Review fixes: reversed charges/payments/expenses, cross-agreement allocations, scoped book lookup, CSV in-file duplicates, split reconciliation matches, loan cash-flow category, and deposit-due audit events | `@Code` |
+| `tests/unit/phase2-cycle2-fixes.test.ts` | Unit | Paid-charge reversal keeps Accounts Receivable and Unapplied Credits synchronized, and charge lists honor the `assetId` filter | `@Code` |
 | `tests/unit/helpers.ts` | Unit | Shared helpers for in-memory app setup, bootstrap, login, and synthetic portfolio fixtures | `@Code` |
 | `tests/e2e/helpers.ts` | E2E | Shared Playwright helpers for runtime synthetic credentials, bootstrap, role setup, and dossier assertions | `@Test` |
 | `tests/e2e/ac10-auth-rbac.spec.ts` | E2E | First-admin bootstrap and 409 on repeat, Sign In/Sign out with an HttpOnly session cookie, and RBAC UI plus 403 checks for all four core roles | `@Test` |

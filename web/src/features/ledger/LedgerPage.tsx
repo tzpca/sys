@@ -8,9 +8,9 @@ import {
   canReconcile, canRecordExpenses, canRefundCredits, canReopen, canSetupLedger,
 } from "./permissions";
 import {
-  BankAccountDrawer, CreditDrawer, CsvImportDrawer, DepositReceiptDrawer, LogPaymentDrawer,
-  ManualEntryDrawer, OpeningBalanceDrawer, PostChargeDrawer, ReasonActionDrawer, RecordExpenseDrawer,
-  SetupLedgerDrawer, SettlementDrawer,
+  BankAccountDrawer, CreditDrawer, CreatePeriodDrawer, CreateReconciliationDrawer, CsvImportDrawer,
+  DepositReceiptDrawer, LogPaymentDrawer, ManualEntryDrawer, OpeningBalanceDrawer, PostChargeDrawer,
+  ReasonActionDrawer, RecordExpenseDrawer, SetupLedgerDrawer, SettlementDrawer,
 } from "./LedgerWorkflows";
 
 const TABS = [
@@ -46,6 +46,8 @@ export function LedgerPage({ user }: { user: AuthUser }) {
   const [manualOpen, setManualOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
+  const [reconOpen, setReconOpen] = useState(false);
+  const [periodCreateOpen, setPeriodCreateOpen] = useState(false);
   const [periodAction, setPeriodAction] = useState<{ id: string; kind: "close" | "reopen" } | null>(null);
   const [agreementId, setAgreementId] = useState("");
   const [partyId, setPartyId] = useState("");
@@ -216,6 +218,7 @@ export function LedgerPage({ user }: { user: AuthUser }) {
           />
           {canReconcile(user.role) ? <button type="button" onClick={() => setBankOpen(true)}>Add bank account</button> : null}
           {canReconcile(user.role) && banks[0] ? <button type="button" onClick={() => setCsvOpen(true)}>Import CSV</button> : null}
+          {canReconcile(user.role) && banks[0] ? <button type="button" onClick={() => setReconOpen(true)}>Create reconciliation</button> : null}
         </div>
       ) : null}
       {tab === "Reports" ? (
@@ -229,6 +232,8 @@ export function LedgerPage({ user }: { user: AuthUser }) {
         />
       ) : null}
       {tab === "Periods" ? (
+        <div className="stack">
+          {canSetupLedger(user.role) ? <button type="button" onClick={() => setPeriodCreateOpen(true)}>Create period</button> : null}
         <DataTable
           columns={[{ key: "range", label: "Period" }, { key: "status", label: "Status" }, { key: "actions", label: "Actions" }]}
           rows={periods.map((period) => ({
@@ -246,6 +251,7 @@ export function LedgerPage({ user }: { user: AuthUser }) {
             ),
           }))}
         />
+        </div>
       ) : null}
       <SetupLedgerDrawer open={setupOpen} entityId={entityId} onClose={() => setSetupOpen(false)} onSaved={reload} />
       <PostChargeDrawer open={chargeOpen} agreementId={agreementId} onClose={() => setChargeOpen(false)} onSaved={(id) => navigate(`/ledger/charges/${id}`)} />
@@ -258,6 +264,8 @@ export function LedgerPage({ user }: { user: AuthUser }) {
       <ManualEntryDrawer open={manualOpen} entityId={entityId} onClose={() => setManualOpen(false)} onSaved={(id) => navigate(`/ledger/entries/${id}`)} />
       <BankAccountDrawer open={bankOpen} entityId={entityId} onClose={() => setBankOpen(false)} onSaved={reload} />
       <CsvImportDrawer open={csvOpen} bankAccountId={banks[0]?.id ?? ""} onClose={() => setCsvOpen(false)} onSaved={reload} />
+      <CreateReconciliationDrawer open={reconOpen} banks={banks} onClose={() => setReconOpen(false)} onSaved={(id) => navigate(`/ledger/reconciliations/${id}`)} />
+      <CreatePeriodDrawer open={periodCreateOpen} entityId={entityId} onClose={() => setPeriodCreateOpen(false)} onSaved={reload} />
       <ReasonActionDrawer
         open={periodAction !== null}
         title={periodAction?.kind === "reopen" ? "Reopen period" : "Close period"}
@@ -326,6 +334,21 @@ function ReportsPanel({
               .filter(([, value]) => typeof value === "number")
               .map(([metric, value]) => ({ metric, amount: formatMoney(Number(value), currency) }))}
           />
+          {totals.categories ? (
+            <DataTable
+              columns={[{ key: "category", label: "Cash flow category" }, { key: "amount", label: "Amount" }]}
+              rows={[
+                ["operating", "Operating"],
+                ["deposits", "Deposits"],
+                ["financing_owner", "Financing & owner"],
+                ["investing_capital", "Investing & capital"],
+                ["other", "Other"],
+              ].map(([key, label]) => ({
+                category: label,
+                amount: formatMoney(Number(totals.categories[key] ?? 0), currency),
+              }))}
+            />
+          ) : null}
           {totals.accounts ? (
             <DataTable
               columns={[{ key: "code", label: "Account" }, { key: "debit", label: "Debit" }, { key: "credit", label: "Credit" }]}

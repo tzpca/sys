@@ -8,7 +8,7 @@ import { DossierHeader } from "../../components/DossierHeader";
 import { formatMoney } from "../../format";
 import { canFullPost, canReconcile, canRecordExpenses, canReopen } from "./permissions";
 import {
-  AdjustEntryDrawer, CreateBankEntryDrawer, MatchSuggestionDrawer, PayBillDrawer, ReasonActionDrawer,
+  AdjustEntryDrawer, CreateBankEntryDrawer, ManualMatchDrawer, MatchSuggestionDrawer, PayBillDrawer, ReasonActionDrawer, ReverseEntryDrawer,
 } from "./LedgerWorkflows";
 
 function useActivity(targetType: string, id: string | undefined) {
@@ -62,13 +62,12 @@ export function JournalEntryDossier({ user }: { user: AuthUser }) {
         </div>
       ) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
-      <ReasonActionDrawer
+      <ReverseEntryDrawer
         open={reverseOpen}
-        title="Reverse journal entry"
-        confirmLabel="Post"
+        defaultDate={data.postingDate}
         onClose={() => setReverseOpen(false)}
-        onConfirm={async (reason) => {
-          const created = await api.postFinancial<{ id: string }>(`/api/v1/ledger/entries/${data.id}/reverse`, { reason, postingDate: data.postingDate });
+        onConfirm={async (reason, postingDate) => {
+          const created = await api.postFinancial<{ id: string }>(`/api/v1/ledger/entries/${data.id}/reverse`, { reason, postingDate });
           navigate(`/ledger/entries/${created.id}`);
         }}
       />
@@ -222,6 +221,7 @@ export function ReconciliationDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
   const [data, setData] = useState<any>(null);
   const [action, setAction] = useState<"complete" | "reopen" | null>(null);
+  const [matchOpen, setMatchOpen] = useState(false);
   const activity = useActivity("reconciliation", id);
   async function reload() { if (id) setData(await api.get(`/api/v1/ledger/reconciliations/${id}`)); }
   useEffect(() => { reload().catch(() => undefined); }, [id]);
@@ -237,6 +237,9 @@ export function ReconciliationDossier({ user }: { user: AuthUser }) {
       ]} actions={showActions ? (
         <ActionsMenu>
           {canReconcile(user.role) && data.status === "open" ? (
+            <button type="button" onClick={() => setMatchOpen(true)}>Manual match</button>
+          ) : null}
+          {canReconcile(user.role) && data.status === "open" ? (
             <button type="button" onClick={() => setAction("complete")}>Complete</button>
           ) : null}
           {canReopen(user.role) && data.status === "completed" ? (
@@ -245,7 +248,19 @@ export function ReconciliationDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       {data.differenceCents !== 0 ? <p>The difference must be zero before this reconciliation can be completed.</p> : null}
+      <h2>Outstanding ledger items</h2>
+      <ul>{data.outstandingItems?.map((item: any) => (
+        <li key={item.journalLineId}>{item.entryNumber} {item.postingDate} {item.amountCents}</li>
+      ))}</ul>
       <ActivityFeed items={activity} />
+      <ManualMatchDrawer
+        open={matchOpen}
+        reconciliationId={data.id}
+        bankAccountId={data.bankAccountId}
+        outstanding={data.outstandingItems ?? []}
+        onClose={() => setMatchOpen(false)}
+        onSaved={reload}
+      />
       <ReasonActionDrawer
         open={action !== null}
         title={action === "reopen" ? "Reopen reconciliation" : "Complete reconciliation"}

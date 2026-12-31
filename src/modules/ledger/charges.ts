@@ -258,7 +258,7 @@ export async function listCharges(
   db: DbAdapter,
   actor: AuthUser,
   page: PageQuery,
-  filters: { holdingEntityId?: string; agreementId?: string; partyId?: string },
+  filters: { holdingEntityId?: string; agreementId?: string; partyId?: string; assetId?: string },
 ) {
   requireLedgerCapability(actor.role, "ledger_view");
   const filter = entityFilterSql(actor, "holding_entity_id");
@@ -276,6 +276,16 @@ export async function listCharges(
   if (filters.partyId) {
     clauses.push("party_id = ?");
     params.push(filters.partyId);
+  }
+  if (filters.assetId) {
+    clauses.push(`(
+      space_id IN (SELECT id FROM spaces WHERE asset_id = ?)
+      OR agreement_id IN (
+        SELECT x.agreement_id FROM agreement_spaces x
+        JOIN spaces s ON s.id = x.space_id WHERE s.asset_id = ?
+      )
+    )`);
+    params.push(filters.assetId, filters.assetId);
   }
   const where = clauses.join(" AND ");
   const total = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM charges WHERE ${where}`, params);

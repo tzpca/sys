@@ -181,11 +181,45 @@ export async function reverseEntry(
     "UPDATE payment_allocations SET reversed_by_entry_id = ? WHERE journal_entry_id = ? AND reversed_by_entry_id IS NULL",
     [reversal.id, original.id],
   );
+  const applied = await db.get<{ n: number }>(
+    `SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payment_allocations
+     WHERE reversed_by_entry_id IS NULL AND charge_id IN (SELECT id FROM charges WHERE journal_entry_id = ?)`,
+    [original.id],
+  );
+  const appliedCents = Number(applied?.n ?? 0);
   await db.run(
     `UPDATE payment_allocations SET reversed_by_entry_id = ?
      WHERE reversed_by_entry_id IS NULL AND charge_id IN (SELECT id FROM charges WHERE journal_entry_id = ?)`,
     [reversal.id, original.id],
   );
+  if (original.sourceType === "charge" && appliedCents > 0) {
+    const book = await requireBook(db, original.holdingEntityId);
+    const ar = await systemAccount(db, book.id, "accounts_receivable");
+    const credits = await systemAccount(db, book.id, "unapplied_credits");
+    await postJournalEntry(
+      db,
+      actor,
+      {
+        holdingEntityId: original.holdingEntityId,
+        postingDate,
+        memo: `Reclassify applied receipts after reversing ${original.entryNumber}`,
+        sourceType: "adjustment",
+        partyId: original.partyId,
+        agreementId: original.agreementId,
+        agreementVersionId: original.agreementVersionId,
+        assetId: original.assetId,
+        spaceId: original.spaceId,
+        adjustsEntryId: reversal.id,
+        correctionReason: input.reason,
+        idempotencyRecordId,
+        lines: [
+          { accountId: String(ar.id), debitCents: appliedCents, creditCents: 0 },
+          { accountId: String(credits.id), debitCents: 0, creditCents: appliedCents },
+        ],
+      },
+      correlationId,
+    );
+  }
   return reversal;
 }
 

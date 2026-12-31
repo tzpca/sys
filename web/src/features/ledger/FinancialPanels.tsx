@@ -28,7 +28,7 @@ export function AssetFinancialsPanel({ assetId }: { assetId: string }) {
   const [charges, setCharges] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   useEffect(() => {
-    api.get<Page<any>>("/api/v1/ledger/charges?limit=200").then((page) => setCharges(page.items)).catch(() => setCharges([]));
+    api.get<Page<any>>(`/api/v1/ledger/charges?assetId=${assetId}&limit=200`).then((page) => setCharges(page.items)).catch(() => setCharges([]));
     api.get<Page<any>>(`/api/v1/ledger/expenses?assetId=${assetId}&limit=200`).then((page) => setExpenses(page.items)).catch(() => setExpenses([]));
   }, [assetId]);
   return (
