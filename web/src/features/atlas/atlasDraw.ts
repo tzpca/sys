@@ -33,6 +33,24 @@ export function ringToPolygon(points: LatLng[]) {
   return { type: "Polygon", coordinates: [ring] };
 }
 
+export function polygonVertices(geometry?: { type?: string; coordinates?: unknown } | null): LatLng[] {
+  if (!geometry) return [];
+  if (geometry.type === "Polygon") {
+    const ring = ((geometry.coordinates as number[][][])[0] ?? []) as Array<[number, number]>;
+    const points = ring.map((pos) => ({ lat: pos[1], lng: pos[0] }));
+    if (points.length > 1) {
+      const first = points[0];
+      const last = points[points.length - 1];
+      if (first.lat === last.lat && first.lng === last.lng) points.pop();
+    }
+    return points;
+  }
+  if (geometry.type === "MultiPolygon") {
+    return polygonVertices({ type: "Polygon", coordinates: (geometry.coordinates as number[][][][])[0] });
+  }
+  return [];
+}
+
 export function featureVertices(features: Array<{ geometry?: { type?: string; coordinates?: unknown } }>): LatLng[] {
   const points: LatLng[] = [];
   for (const feature of features) {

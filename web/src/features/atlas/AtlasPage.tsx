@@ -4,7 +4,7 @@ import { api, type AuthUser } from "../../api/client";
 import { ActionsMenu } from "../../components/ActionsMenu";
 import { canMutate, formatMoney } from "../../format";
 import { AtlasMap, draftPolygon, type AtlasConfig } from "./AtlasMap";
-import type { LatLng } from "./atlasDraw";
+import { polygonVertices, type LatLng } from "./atlasDraw";
 import { STATUS_ICON, STATUS_LABEL, utcToday } from "./atlasState";
 import { EditMode } from "./EditMode";
 import { FallbackCanvas } from "./FallbackCanvas";
@@ -60,8 +60,9 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   useEffect(() => { reload().catch(() => undefined); }, [query]);
 
   useEffect(() => {
+    if (!editMode) return;
     setEditMode(false);
-  }, [params.get("select"), params.get("asOf")]);
+  }, [params.get("asOf")]);
 
   const onTilesFailed = useCallback(() => setFailed(true), []);
 
@@ -92,6 +93,12 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       }).catch(() => undefined);
     }
   }, [selected]);
+
+  useEffect(() => {
+    if (!editMode || tool !== "reshape") return;
+    const verts = polygonVertices(selectedFeature?.geometry);
+    if (verts.length > 0) setDraftPoints(verts);
+  }, [editMode, tool, selected, selectedFeature]);
 
   useEffect(() => {
     if (!selectedFeature) {
@@ -158,12 +165,20 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       {editMode ? (
         <EditMode
           tool={tool}
-          setTool={setTool}
+          setTool={(next) => {
+            setTool(next);
+            if (next === "split" && selectedFeature?.properties?.kind === "space") {
+              setSplitSpace(selectedFeature.properties);
+            }
+            if (next === "merge" && selectedFeature?.properties?.kind === "space") {
+              setMergeSpace(selectedFeature.properties);
+            }
+          }}
           lat={lat}
           lng={lng}
           setLat={setLat}
           setLng={setLng}
-          dirty={Boolean((lat && lng) || draftPoints.length > 0)}
+          dirty={Boolean((lat && lng) || draftPoints.length > 0 || tool === "split" || tool === "merge")}
           summary={`Before: ${beforeSummary}. After: ${draftPoints.length >= 3 ? `${draftPoints.length} boundary vertices` : `pin ${lat}, ${lng}`}.`}
           onUndo={() => {
             const prev = draftHistory.at(-1);
@@ -237,7 +252,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       <div className={`atlas-layout ${mobilePane}`}>
         <div className="atlas-map-pane">
           {failed || !config ? (
-            <FallbackCanvas features={features} selected={highlights[0] ?? selected} onSelect={(id) => update({ select: id })} />
+            <FallbackCanvas features={features} selected={highlights[0] ?? selected} onSelect={(id) => { setHighlights([]); update({ select: id }); }} />
           ) : (
             <AtlasMap
               config={config}
@@ -249,7 +264,7 @@ export function AtlasPage({ user }: { user: AuthUser }) {
               tool={tool}
               draftPoints={draftPoints}
               retryToken={retryToken}
-              onSelect={(id) => update({ select: id })}
+              onSelect={(id) => { setHighlights([]); update({ select: id }); }}
               onMapClick={(nextLat, nextLng) => {
                 setHistory([...history, { lat, lng }]);
                 setLat(String(nextLat));

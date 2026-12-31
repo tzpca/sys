@@ -93,7 +93,7 @@ export function AtlasMap({
     const map = mapRef.current;
     if (!map) return;
     const group = L.featureGroup();
-    const highlightSet = new Set(highlights ?? (selected ? [selected] : []));
+    const highlightSet = new Set(highlights?.length ? highlights : selected ? [selected] : []);
     for (const feature of features) {
       const props = feature.properties ?? {};
       const selectId = `${props.kind}:${props.id}`;
@@ -108,13 +108,19 @@ export function AtlasMap({
           fillColor: color,
           fillOpacity: 0.9,
         });
-        marker.on("click", () => onSelect(selectId));
+        marker.on("click", () => {
+          if (editMode) return;
+          onSelect(selectId);
+        });
         marker.addTo(group);
       } else {
         const layerGeo = L.geoJSON(feature as GeoJSON.GeoJsonObject, {
-          style: { color, weight: active ? 3 : 2, fillOpacity: 0.25 },
+          style: { color, weight: active ? 3 : 2, fillOpacity: 0.25, className: active ? "atlas-highlight" : "" },
         });
-        layerGeo.on("click", () => onSelect(selectId));
+        layerGeo.on("click", () => {
+          if (editMode) return;
+          onSelect(selectId);
+        });
         layerGeo.addTo(group);
       }
     }
