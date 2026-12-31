@@ -46,7 +46,19 @@ async function tenantName(db: DbAdapter, spaceId: string, asOf: string): Promise
      LIMIT 1`,
     [spaceId, asOf, asOf],
   );
-  return row?.display_name ?? null;
+  if (row?.display_name) {
+    return row.display_name;
+  }
+  const continuity = await db.get<{ display_name: string }>(
+    `SELECT p.display_name FROM space_lineage_continuity c
+     JOIN agreements a ON a.id = c.agreement_id
+     JOIN agreement_parties ap ON ap.agreement_id = a.id
+     JOIN parties p ON p.id = ap.party_id
+     WHERE c.successor_space_id = ? AND a.status = 'active' AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date >= ?)
+     LIMIT 1`,
+    [spaceId, asOf, asOf],
+  );
+  return continuity?.display_name ?? null;
 }
 
 export async function atlasFeatures(db: DbAdapter, actor: AuthUser, page: PageQuery, filters: AtlasFilters) {

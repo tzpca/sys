@@ -8,6 +8,7 @@ export function EditMode({
   setLat,
   setLng,
   dirty,
+  summary,
   onUndo,
   onRedo,
   onSave,
@@ -20,6 +21,7 @@ export function EditMode({
   setLat: (value: string) => void;
   setLng: (value: string) => void;
   dirty: boolean;
+  summary: string;
   onUndo: () => void;
   onRedo: () => void;
   onSave: () => void;
@@ -47,7 +49,7 @@ export function EditMode({
         </div>
       ) : (
         <div className="stack">
-          <p>Review location {lat}, {lng} before saving.</p>
+          <p>{summary}</p>
           <button className="primary" type="button" onClick={() => { setReview(false); onSave(); }}>Confirm save</button>
           <button type="button" onClick={() => setReview(false)}>Cancel</button>
         </div>

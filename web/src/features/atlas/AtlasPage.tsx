@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type AuthUser } from "../../api/client";
 import { ActionsMenu } from "../../components/ActionsMenu";
 import { canMutate, formatMoney } from "../../format";
-import { AtlasMap, type AtlasConfig } from "./AtlasMap";
+import { AtlasMap, draftPolygon, type AtlasConfig } from "./AtlasMap";
+import type { LatLng } from "./atlasDraw";
 import { STATUS_ICON, STATUS_LABEL, utcToday } from "./atlasState";
 import { EditMode } from "./EditMode";
 import { FallbackCanvas } from "./FallbackCanvas";
@@ -32,6 +33,10 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   const [splitSpace, setSplitSpace] = useState<any>(null);
   const [mergeSpace, setMergeSpace] = useState<any>(null);
   const [preview, setPreview] = useState<any>(null);
+  const [draftPoints, setDraftPoints] = useState<LatLng[]>([]);
+  const [draftHistory, setDraftHistory] = useState<LatLng[][]>([]);
+  const [highlights, setHighlights] = useState<string[]>([]);
+  const [beforeSummary, setBeforeSummary] = useState("No saved location");
   const layer = (params.get("layer") === "satellite" ? "satellite" : "street") as "street" | "satellite";
   const selected = params.get("select");
   const asOf = params.get("asOf") ?? utcToday();
@@ -80,6 +85,8 @@ export function AtlasPage({ user }: { user: AuthUser }) {
     const [kind, id] = selected.split(":");
     if (kind === "party" || kind === "agreement") {
       api.get<any>(`/api/v1/atlas/locate?type=${kind}&id=${id}`).then((result) => {
+        const ids = (result.targets ?? []).map((target: any) => `space:${target.id}`);
+        setHighlights(ids);
         const first = result.targets?.[0];
         if (first?.id) update({ select: `space:${first.id}` });
       }).catch(() => undefined);
@@ -99,15 +106,34 @@ export function AtlasPage({ user }: { user: AuthUser }) {
   }, [selected]);
 
   async function saveLocation() {
-    if (!selectedAssetId) return;
-    const asset = await api.get<any>(`/api/v1/assets/${selectedAssetId}`);
-    await api.postAtlas(`/api/v1/assets/${selectedAssetId}/location`, {
-      pin: { type: "Point", coordinates: [Number(lng), Number(lat)] },
-      expectedVersions: { [selectedAssetId]: asset.spatialVersion ?? 1 },
-      effectiveDate: utcToday(),
-      reason: "Map location update",
-    });
+    if (tool === "split" && selectedFeature?.properties?.kind === "space") {
+      setSplitSpace(selectedFeature.properties);
+      return;
+    }
+    if (tool === "merge" && selectedFeature?.properties?.kind === "space") {
+      setMergeSpace(selectedFeature.properties);
+      return;
+    }
+    if (selectedFeature?.properties?.kind === "space" && draftPoints.length >= 3) {
+      const space = await api.get<any>(`/api/v1/spaces/${selectedFeature.properties.id}`);
+      await api.postAtlas(`/api/v1/spaces/${space.id}/geometry`, {
+        geometry: draftPolygon(draftPoints),
+        expectedVersions: { [space.id]: space.spatialVersion ?? 1 },
+        effectiveDate: utcToday(),
+        reason: "Map boundary update",
+      });
+    } else if (selectedAssetId) {
+      const asset = await api.get<any>(`/api/v1/assets/${selectedAssetId}`);
+      await api.postAtlas(`/api/v1/assets/${selectedAssetId}/location`, {
+        pin: lat && lng ? { type: "Point", coordinates: [Number(lng), Number(lat)] } : undefined,
+        boundary: draftPoints.length >= 3 ? draftPolygon(draftPoints) : undefined,
+        expectedVersions: { [selectedAssetId]: asset.spatialVersion ?? 1 },
+        effectiveDate: utcToday(),
+        reason: "Map location update",
+      });
+    }
     setEditMode(false);
+    setDraftPoints([]);
     await reload();
   }
 
@@ -123,7 +149,10 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       </div>
       {mutate ? (
         <ActionsMenu>
-          <button type="button" onClick={() => setEditMode(true)}>Edit Map Boundaries</button>
+          <button type="button" onClick={() => {
+            setEditMode(true);
+            setBeforeSummary(selectedFeature ? `${selectedFeature.properties?.name ?? selectedFeature.properties?.code}` : "No selection");
+          }}>Edit Map Boundaries</button>
         </ActionsMenu>
       ) : null}
       {editMode ? (
@@ -134,14 +163,21 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           lng={lng}
           setLat={setLat}
           setLng={setLng}
-          dirty={Boolean(lat && lng)}
+          dirty={Boolean((lat && lng) || draftPoints.length > 0)}
+          summary={`Before: ${beforeSummary}. After: ${draftPoints.length >= 3 ? `${draftPoints.length} boundary vertices` : `pin ${lat}, ${lng}`}.`}
           onUndo={() => {
-            const prev = history.at(-1);
-            if (!prev) return;
+            const prev = draftHistory.at(-1);
+            if (prev) {
+              setDraftHistory(draftHistory.slice(0, -1));
+              setDraftPoints(prev);
+              return;
+            }
+            const prevPin = history.at(-1);
+            if (!prevPin) return;
             setFuture([{ lat, lng }, ...future]);
             setHistory(history.slice(0, -1));
-            setLat(prev.lat);
-            setLng(prev.lng);
+            setLat(prevPin.lat);
+            setLng(prevPin.lng);
           }}
           onRedo={() => {
             const next = future[0];
@@ -153,9 +189,9 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           }}
           onSave={() => { void saveLocation(); }}
           onDiscard={() => {
-            if (!lat && !lng) { setEditMode(false); return; }
+            if (!lat && !lng && draftPoints.length === 0) { setEditMode(false); return; }
             if (window.confirm("Discard unsaved map changes?")) {
-              setLat(""); setLng(""); setEditMode(false);
+              setLat(""); setLng(""); setDraftPoints([]); setEditMode(false);
             }
           }}
         />
@@ -201,21 +237,27 @@ export function AtlasPage({ user }: { user: AuthUser }) {
       <div className={`atlas-layout ${mobilePane}`}>
         <div className="atlas-map-pane">
           {failed || !config ? (
-            <FallbackCanvas features={features} selected={selected} onSelect={(id) => update({ select: id })} />
+            <FallbackCanvas features={features} selected={highlights[0] ?? selected} onSelect={(id) => update({ select: id })} />
           ) : (
             <AtlasMap
               config={config}
               layer={layer}
               features={features}
               selected={selected}
+              highlights={highlights}
               editMode={editMode}
               tool={tool}
+              draftPoints={draftPoints}
               retryToken={retryToken}
               onSelect={(id) => update({ select: id })}
               onMapClick={(nextLat, nextLng) => {
                 setHistory([...history, { lat, lng }]);
                 setLat(String(nextLat));
                 setLng(String(nextLng));
+              }}
+              onDraftChange={(points) => {
+                setDraftHistory([...draftHistory, draftPoints]);
+                setDraftPoints(points);
               }}
               onTilesFailed={onTilesFailed}
             />
@@ -259,11 +301,18 @@ export function AtlasPage({ user }: { user: AuthUser }) {
           ) : null}
         </div>
       </div>
-      <SplitStepper open={Boolean(splitSpace)} space={splitSpace} onClose={() => setSplitSpace(null)} />
+      <SplitStepper
+        open={Boolean(splitSpace)}
+        space={splitSpace}
+        drawnSuccessors={draftPoints.length >= 3 ? [{ geometry: draftPolygon(draftPoints) }, {}] : undefined}
+        onClose={() => setSplitSpace(null)}
+      />
       <MergeStepper
         open={Boolean(mergeSpace)}
         space={mergeSpace}
-        siblings={hierarchy?.items.flatMap((item: any) => item.spaces) ?? []}
+        siblings={(hierarchy?.items ?? [])
+          .filter((item: any) => item.asset.id === mergeSpace?.assetId)
+          .flatMap((item: any) => item.spaces)}
         onClose={() => setMergeSpace(null)}
       />
     </section>

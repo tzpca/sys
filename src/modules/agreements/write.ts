@@ -253,6 +253,7 @@ export async function amendAgreement(
       String(existing.startDate),
       (nextEnd as string | null) ?? null,
       id,
+      { allowRetiredContinuing: true },
     );
     const versionNumber = existing.currentVersionNumber + 1;
     const now = nowIso();

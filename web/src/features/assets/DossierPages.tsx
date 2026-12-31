@@ -137,6 +137,7 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
   const [splitOpen, setSplitOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [history, setHistory] = useState<any>(null);
+  const [siblings, setSiblings] = useState<any[]>([]);
   const activity = useActivity("space", id);
   useEffect(() => {
     if (!id) return;
@@ -146,11 +147,19 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
     });
     api.get<{ items: any[] }>("/api/v1/agreements?limit=200").then((result) => setAgreements(result.items));
     api.get(`/api/v1/spaces/${id}/spatial-history`).then(setHistory).catch(() => setHistory(null));
+    api.get(`/api/v1/spaces/${id}`).then((space: any) => {
+      api.get<{ items: any[] }>(`/api/v1/spaces?assetId=${space.assetId}&limit=200`).then((page) => {
+        setSiblings(page.items.filter((item) => item.id !== space.id && (item.parentSpaceId ?? null) === (space.parentSpaceId ?? null)));
+      });
+    }).catch(() => setSiblings([]));
   }, [id]);
   if (!data) return <p>Loading…</p>;
   const related = agreements.filter((item) => item.spaces?.some((space: any) => space.id === id));
-  const mapHref = data.status === "retired" && data.retiredAt
-    ? `/assets/atlas?select=space:${data.id}&asOf=${data.retiredAt}`
+  const retiredAsOf = data.retiredAt
+    ? new Date(Date.parse(`${data.retiredAt}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+    : null;
+  const mapHref = data.status === "retired" && retiredAsOf
+    ? `/assets/atlas?select=space:${data.id}&asOf=${retiredAsOf}`
     : `/assets/atlas?select=space:${data.id}`;
   return (
     <section className="stack">
@@ -188,7 +197,7 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditSpaceDrawer open={editOpen} space={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/spaces/${id}`).then(setData)} />
       <SplitStepper open={splitOpen} space={data} onClose={() => setSplitOpen(false)} />
-      <MergeStepper open={mergeOpen} space={data} siblings={data.children ?? []} onClose={() => setMergeOpen(false)} />
+      <MergeStepper open={mergeOpen} space={data} siblings={siblings} onClose={() => setMergeOpen(false)} />
     </section>
   );
 }

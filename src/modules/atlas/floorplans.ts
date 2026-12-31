@@ -7,6 +7,8 @@ import { writeAudit } from "../audit/service.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
 import { assetEntityId } from "../assets/service.js";
+import { assertExpectedVersions, requireEffectiveDate } from "./mutations.js";
+import { currentAssetVersion } from "./versions.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_DIM = 10000;
@@ -215,12 +217,17 @@ export async function createFloorplan(
     overlayBounds?: unknown;
     rotationDeg?: number;
     opacity?: number;
+    expectedVersions?: Record<string, number>;
+    effectiveDate?: string;
   },
   correlationId: string,
 ) {
   requireCapability(actor.role, "mutate_assets");
   const entityId = await assetEntityId(db, input.assetId);
   assertEntityVisible(actor, entityId);
+  requireEffectiveDate(input.effectiveDate);
+  const assetVersion = await currentAssetVersion(db, input.assetId);
+  await assertExpectedVersions(db, input.expectedVersions, [{ id: input.assetId, version: assetVersion?.versionNumber ?? 0 }]);
   if (input.spaceId) {
     const space = await db.get<{ asset_id: string }>("SELECT asset_id FROM spaces WHERE id = ?", [input.spaceId]);
     if (!space || space.asset_id !== input.assetId) {
@@ -257,12 +264,16 @@ export async function addFloorplanVersion(
   db: DbAdapter,
   actor: AuthUser,
   floorplanId: string,
-  input: { fileName: string; contentBase64: string },
+  input: { fileName: string; contentBase64: string; expectedVersions?: Record<string, number>; effectiveDate?: string },
   correlationId: string,
 ) {
   requireCapability(actor.role, "mutate_assets");
   const { entityId, row } = await floorplanEntity(db, floorplanId);
   assertEntityVisible(actor, entityId);
+  requireEffectiveDate(input.effectiveDate);
+  await assertExpectedVersions(db, input.expectedVersions, [
+    { id: floorplanId, version: Number(row.current_version_number) },
+  ]);
   const bytes = decodeBase64(input.contentBase64);
   const next = Number(row.current_version_number) + 1;
   const current = await db.get<Record<string, unknown>>(
@@ -292,12 +303,22 @@ export async function saveFloorplanOverlay(
   db: DbAdapter,
   actor: AuthUser,
   floorplanId: string,
-  input: { overlayBounds?: unknown; rotationDeg?: number; opacity?: number },
+  input: {
+    overlayBounds?: unknown;
+    rotationDeg?: number;
+    opacity?: number;
+    expectedVersions?: Record<string, number>;
+    effectiveDate?: string;
+  },
   correlationId: string,
 ) {
   requireCapability(actor.role, "mutate_assets");
   const { entityId, row } = await floorplanEntity(db, floorplanId);
   assertEntityVisible(actor, entityId);
+  requireEffectiveDate(input.effectiveDate);
+  await assertExpectedVersions(db, input.expectedVersions, [
+    { id: floorplanId, version: Number(row.current_version_number) },
+  ]);
   if (input.rotationDeg !== undefined && (!Number.isInteger(input.rotationDeg) || input.rotationDeg < 0 || input.rotationDeg > 359)) {
     throw badRequest("rotationDeg must be an integer from 0 to 359");
   }

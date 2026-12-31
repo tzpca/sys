@@ -5,6 +5,7 @@ import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import { statusColor } from "./atlasState";
+import { featureVertices, ringToPolygon, snapPoint, type LatLng } from "./atlasDraw";
 
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -23,10 +24,13 @@ export function AtlasMap({
   layer,
   features,
   selected,
+  highlights,
   editMode,
   tool,
+  draftPoints,
   onSelect,
   onMapClick,
+  onDraftChange,
   onTilesFailed,
   retryToken,
 }: {
@@ -34,15 +38,19 @@ export function AtlasMap({
   layer: "street" | "satellite";
   features: any[];
   selected: string | null;
+  highlights?: string[];
   editMode: boolean;
   tool: string;
+  draftPoints: LatLng[];
   onSelect: (id: string) => void;
   onMapClick: (lat: number, lng: number) => void;
+  onDraftChange: (points: LatLng[]) => void;
   onTilesFailed: () => void;
   retryToken: number;
 }) {
   const node = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const fitted = useRef(false);
 
   useEffect(() => {
     if (!node.current) return;
@@ -85,15 +93,17 @@ export function AtlasMap({
     const map = mapRef.current;
     if (!map) return;
     const group = L.featureGroup();
+    const highlightSet = new Set(highlights ?? (selected ? [selected] : []));
     for (const feature of features) {
       const props = feature.properties ?? {};
       const selectId = `${props.kind}:${props.id}`;
       const color = statusColor(props.status ?? "vacant");
       if (!feature.geometry) continue;
+      const active = highlightSet.has(selectId);
       if (feature.geometry.type === "Point") {
         const [lng, lat] = feature.geometry.coordinates;
         const marker = L.circleMarker([lat, lng], {
-          radius: selected === selectId ? 10 : 7,
+          radius: active ? 10 : 7,
           color,
           fillColor: color,
           fillOpacity: 0.9,
@@ -102,29 +112,75 @@ export function AtlasMap({
         marker.addTo(group);
       } else {
         const layerGeo = L.geoJSON(feature as GeoJSON.GeoJsonObject, {
-          style: { color, weight: selected === selectId ? 3 : 2, fillOpacity: 0.25 },
+          style: { color, weight: active ? 3 : 2, fillOpacity: 0.25 },
         });
         layerGeo.on("click", () => onSelect(selectId));
         layerGeo.addTo(group);
       }
     }
     group.addTo(map);
-    if (group.getLayers().length > 0) {
+    if (!fitted.current && group.getLayers().length > 0) {
       map.fitBounds(group.getBounds().pad(0.2));
+      fitted.current = true;
     }
+    const draftLayer = L.featureGroup();
+    if (draftPoints.length > 0) {
+      L.polyline(draftPoints.map((point) => [point.lat, point.lng] as [number, number]), { color: "#0f6b5c" }).addTo(draftLayer);
+      draftPoints.forEach((point, index) => {
+        const handle = L.circleMarker([point.lat, point.lng], { radius: 6, color: "#0f6b5c" });
+        if (editMode && tool === "reshape") {
+          handle.on("mousedown", () => {
+            map.dragging.disable();
+            const move = (event: L.LeafletMouseEvent) => {
+              const snapped = snapPoint(event.latlng, featureVertices(features), map);
+              const next = [...draftPoints];
+              next[index] = snapped;
+              onDraftChange(next);
+            };
+            const up = () => {
+              map.dragging.enable();
+              map.off("mousemove", move);
+              map.off("mouseup", up);
+            };
+            map.on("mousemove", move);
+            map.on("mouseup", up);
+          });
+        }
+        handle.addTo(draftLayer);
+      });
+      if (draftPoints.length >= 3) {
+        L.polygon(draftPoints.map((point) => [point.lat, point.lng] as [number, number]), { color: "#0f6b5c", fillOpacity: 0.15 }).addTo(draftLayer);
+      }
+    }
+    draftLayer.addTo(map);
     const click = (event: L.LeafletMouseEvent) => {
-      if (editMode && tool === "pin") onMapClick(event.latlng.lat, event.latlng.lng);
+      if (!editMode) return;
+      const snapped = snapPoint(event.latlng, [...featureVertices(features), ...draftPoints], map);
+      if (tool === "pin") onMapClick(snapped.lat, snapped.lng);
+      if (tool === "draw" || tool === "split") onDraftChange([...draftPoints, snapped]);
+    };
+    const dbl = () => {
+      if (editMode && (tool === "draw" || tool === "split") && draftPoints.length >= 3) {
+        onDraftChange(draftPoints);
+      }
     };
     map.on("click", click);
+    map.on("dblclick", dbl);
     return () => {
       map.removeLayer(group);
+      map.removeLayer(draftLayer);
       map.off("click", click);
+      map.off("dblclick", dbl);
     };
-  }, [features, selected, editMode, tool, onSelect, onMapClick]);
+  }, [features, selected, highlights, editMode, tool, draftPoints, onSelect, onMapClick, onDraftChange]);
+
+  useEffect(() => {
+    fitted.current = false;
+  }, [retryToken]);
 
   return <div ref={node} className="atlas-map" role="application" aria-label="Portfolio atlas map" />;
 }
 
-export function resetMapExtent(features: any[]): void {
-  void features;
+export function draftPolygon(points: LatLng[]) {
+  return points.length >= 3 ? ringToPolygon(points) : null;
 }

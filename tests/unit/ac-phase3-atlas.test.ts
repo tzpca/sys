@@ -503,6 +503,7 @@ describe("AC-10 RBAC scoping and floorplan images", () => {
 
     const created = await json(app, "POST", "/api/v1/floorplans", {
       assetId: seeded.assetA.id, name: "Sample Plan", fileName: "plan.png", contentBase64: PNG_1X1,
+      expectedVersions: { [seeded.assetA.id]: 1 },
     }, idem(cookie));
     assert.equal(created.status, 200, JSON.stringify(created.body));
     const versionId = created.body.versions[0].id;
@@ -518,6 +519,7 @@ describe("AC-10 RBAC scoping and floorplan images", () => {
     assert.equal(image.headers["cache-control"], "private, no-store");
     const svg = await json(app, "POST", "/api/v1/floorplans", {
       assetId: seeded.assetA.id, name: "Bad", fileName: "plan.png", contentBase64: Buffer.from("<svg></svg>").toString("base64"),
+      expectedVersions: { [seeded.assetA.id]: 1 },
     }, idem(cookie));
     assert.equal(svg.body.error.code, "unsupported_floorplan_type");
 
@@ -576,6 +578,86 @@ describe("AC-12 atlas tile configuration", () => {
     const served = await json(app, "GET", "/api/v1/atlas/config", undefined, { cookie });
     assert.equal(served.status, 200);
     assert.equal(served.body.street.enabled, true);
+    await app.close();
+    await db.close();
+  });
+});
+
+describe("Cycle 1 review fixes", () => {
+  it("hides out-of-scope merge sources, rejects foreign floorplans and duplicate merge IDs, and allows continuing amendments", async () => {
+    const { app, db, cookie, seeded } = await setup();
+    await createUser(app, cookie, { email: "operator.demo@example.com", fullName: "Operator", role: "operator_manager" });
+    const users = (await json(app, "GET", "/api/v1/admin/users?limit=50", undefined, { cookie })).body.items;
+    const operatorUser = users.find((item: { email: string }) => item.email === "operator.demo@example.com");
+    await json(app, "PUT", `/api/v1/admin/users/${operatorUser.id}/scopes`, { holdingEntityIds: [seeded.entityA.id], portfolioIds: [] }, { cookie });
+    const operator = await login(app, "operator.demo@example.com");
+
+    const assetB = (
+      await json(app, "POST", "/api/v1/assets", { holdingEntityId: seeded.entityB.id, name: "South Sample Asset", assetClass: "industrial" }, { cookie })
+    ).body;
+    const hidden = (
+      await json(app, "POST", "/api/v1/spaces", {
+        assetId: assetB.id, code: "HID-1", name: "Hidden Space", spaceType: "storage", areaSqFt: 10, effectiveFrom: "2026-01-01",
+      }, { cookie })
+    ).body;
+    const leak = await json(app, "POST", "/api/v1/spaces/merge/preview", {
+      sourceSpaceIds: [seeded.space.id, hidden.id],
+      successor: { code: "MRG-X", name: "Nope" },
+    }, { cookie: operator.cookie });
+    assert.equal(leak.status, 404);
+    assert.equal(JSON.stringify(leak.body).includes("Hidden Space"), false);
+
+    const foreignPlan = await json(app, "POST", "/api/v1/floorplans", {
+      assetId: assetB.id, name: "South Plan", fileName: "plan.png", contentBase64: PNG_1X1,
+      expectedVersions: { [assetB.id]: 1 },
+    }, idem(cookie));
+    assert.equal(foreignPlan.status, 200, JSON.stringify(foreignPlan.body));
+    const foreignGeom = await json(app, "POST", `/api/v1/spaces/${seeded.space.id}/geometry`, {
+      floorplanId: foreignPlan.body.id,
+      expectedVersions: { [seeded.space.id]: 1 },
+    }, idem(cookie));
+    assert.equal(foreignGeom.status, 404);
+
+    const dup = await json(app, "POST", "/api/v1/spaces/merge/preview", {
+      sourceSpaceIds: [seeded.space.id, seeded.space.id],
+      successor: { code: "MRG-D", name: "Dup" },
+    }, { cookie });
+    assert.equal(dup.status, 400);
+
+    const agreement = await json(app, "POST", "/api/v1/agreements", {
+      holdingEntityId: seeded.entityA.id,
+      spaceIds: [seeded.space.id],
+      parties: [{ partyId: seeded.party.id, role: "occupant" }],
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+      baseRentCents: 100000,
+      depositCents: 0,
+      activate: true,
+    }, { cookie });
+    assert.equal(agreement.status, 200, JSON.stringify(agreement.body));
+    const split = await json(app, "POST", `/api/v1/spaces/${seeded.space.id}/split`, {
+      successors: [{ code: "STE-CA", name: "A", areaSqFt: null }, { code: "STE-CB", name: "B", areaSqFt: null }],
+      expectedVersions: { [seeded.space.id]: 1 },
+      occupancyResolution: "continue",
+      reason: "Continue occupancy",
+    }, idem(cookie));
+    assert.equal(split.status, 200, JSON.stringify(split.body));
+    const amended = await json(app, "POST", `/api/v1/agreements/${agreement.body.id}/amend`, {
+      effectiveDate: "2026-06-01",
+      changeType: "amendment",
+      reason: "Continue after split",
+      notes: "Continuing occupancy",
+    }, { cookie });
+    assert.equal(amended.status, 200, JSON.stringify(amended.body));
+    const blockedNew = await json(app, "POST", "/api/v1/agreements", {
+      holdingEntityId: seeded.entityA.id,
+      spaceIds: [seeded.space.id],
+      parties: [{ partyId: seeded.party.id, role: "occupant" }],
+      startDate: "2026-06-01",
+      baseRentCents: 100000,
+      depositCents: 0,
+    }, { cookie });
+    assert.equal(blockedNew.status, 409);
     await app.close();
     await db.close();
   });

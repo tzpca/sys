@@ -97,7 +97,14 @@ function FloorplanUpload({
         type="button"
         onClick={async () => {
           try {
-            await api.postAtlas("/api/v1/floorplans", { assetId, name: fileName || "Floorplan", fileName, contentBase64 });
+            const asset = await api.get<{ spatialVersion?: number }>(`/api/v1/assets/${assetId}`);
+            await api.postAtlas("/api/v1/floorplans", {
+              assetId,
+              name: fileName || "Floorplan",
+              fileName,
+              contentBase64,
+              expectedVersions: { [assetId]: asset.spatialVersion ?? 1 },
+            });
             setError("");
             onSaved();
           } catch (err) {

@@ -173,6 +173,16 @@ export async function saveSpaceGeometry(
       : input.floorplanGeometry === null
         ? null
         : parseOptionalGeometry(input.floorplanGeometry, "floorplan");
+  if (input.floorplanId) {
+    const floorplan = await db.get<{ asset_id: string }>("SELECT asset_id FROM floorplans WHERE id = ?", [input.floorplanId]);
+    if (!floorplan) {
+      throw notFound("Floorplan not found");
+    }
+    const floorplanEntity = await assetEntityId(db, floorplan.asset_id);
+    if (floorplanEntity !== entityId || floorplan.asset_id !== String(space.asset_id)) {
+      throw notFound("Floorplan not found");
+    }
+  }
   await assertChildContained(db, spaceId, geometry);
   await assertExclusiveSiblings(db, {
     spaceId,

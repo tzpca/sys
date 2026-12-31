@@ -36,7 +36,7 @@ interface SuccessorInput {
 }
 
 interface SplitInput {
-  successors: SuccessorInput[];
+  successors?: SuccessorInput[];
   childAssignments?: Array<{ childSpaceId: string; successorIndex: number }>;
   commonAreaRemainderSqFt?: number;
   occupancyResolution?: "none" | "continue";
@@ -112,22 +112,18 @@ async function occupancyPreview(db: DbAdapter, sourceIds: string[]) {
   return { agreements, blocking };
 }
 
-function continuityAllowed(
-  sourceIds: string[],
-  blocking: Array<{ id: string; spaceId: string }>,
-  descendantHits: boolean,
-): boolean {
-  if (blocking.length === 0) {
-    return false;
+async function assertSourcesVisible(db: DbAdapter, actor: AuthUser, sourceIds: string[]) {
+  if (new Set(sourceIds).size !== sourceIds.length) {
+    throw badRequest("Merge source spaces must be unique");
   }
-  if (descendantHits) {
-    return false;
+  const sources = [];
+  for (const id of sourceIds) {
+    const source = await loadSpace(db, id);
+    const entityId = await assetEntityId(db, String(source.asset_id));
+    assertEntityVisible(actor, entityId);
+    sources.push(source);
   }
-  const agreementIds = new Set(blocking.map((item) => item.id));
-  if (agreementIds.size !== 1 && sourceIds.length > 1) {
-    return false;
-  }
-  return blocking.every((item) => sourceIds.includes(item.spaceId) || true);
+  return sources;
 }
 
 export async function previewSplit(db: DbAdapter, actor: AuthUser, spaceId: string, input: SplitInput) {
@@ -137,7 +133,7 @@ export async function previewSplit(db: DbAdapter, actor: AuthUser, spaceId: stri
   assertEntityVisible(actor, entityId);
   requireEffectiveDate(input.effectiveDate);
   assertInLayoutToday(source);
-  if (!Array.isArray(input.successors) || input.successors.length < 2 || input.successors.length > 20) {
+  if (input.successors && (!Array.isArray(input.successors) || input.successors.length < 2 || input.successors.length > 20)) {
     throw badRequest("Split requires 2 to 20 successor spaces");
   }
   const children = await activeChildren(db, spaceId);
@@ -152,7 +148,7 @@ export async function previewSplit(db: DbAdapter, actor: AuthUser, spaceId: stri
   const descendantOccupied = occ.blocking.some((item) => descendants.includes(item.spaceId) && item.spaceId !== spaceId);
   return {
     source: mapSpace(source),
-    successors: input.successors,
+    successors: input.successors ?? [],
     children: children.map(mapSpace),
     unassignedChildren: unassigned.map(mapSpace),
     affectedAgreements: occ.agreements,
@@ -167,12 +163,7 @@ export async function previewMerge(db: DbAdapter, actor: AuthUser, input: MergeI
   if (!Array.isArray(input.sourceSpaceIds) || input.sourceSpaceIds.length < 2 || input.sourceSpaceIds.length > 20) {
     throw badRequest("Merge requires 2 to 20 source spaces");
   }
-  const sources = [];
-  for (const id of input.sourceSpaceIds) {
-    sources.push(await loadSpace(db, id));
-  }
-  const entityId = await assetEntityId(db, String(sources[0].asset_id));
-  assertEntityVisible(actor, entityId);
+  const sources = await assertSourcesVisible(db, actor, input.sourceSpaceIds);
   requireEffectiveDate(input.effectiveDate);
   const warnings: string[] = [];
   if (sources.some((source) => source.area_sq_ft == null)) {
@@ -185,7 +176,9 @@ export async function previewMerge(db: DbAdapter, actor: AuthUser, input: MergeI
     successor: input.successor,
     affectedAgreements: occ.agreements,
     blockingConflicts: occ.blocking.map((item) => ({ id: item.id, code: item.code, status: item.status, spaceId: item.spaceId })),
-    continuityAvailable: occ.blocking.length > 0 && agreementIds.size === 1,
+    continuityAvailable:
+      occ.blocking.length > 0 &&
+      (agreementIds.size === 1 || sources.every((source) => Number(source.is_exclusive) !== 1)),
     warnings,
   };
 }
@@ -243,6 +236,10 @@ export async function commitSplit(
   input: SplitInput,
   correlationId: string,
 ) {
+  if (!Array.isArray(input.successors) || input.successors.length < 2 || input.successors.length > 20) {
+    throw badRequest("Split requires 2 to 20 successor spaces");
+  }
+  const successorsInput = input.successors;
   const preview = await previewSplit(db, actor, spaceId, input);
   const source = await loadSpace(db, spaceId);
   const entityId = await assetEntityId(db, String(source.asset_id));
@@ -267,7 +264,7 @@ export async function commitSplit(
     if (!preview.children.some((child) => child.id === assignment.childSpaceId)) {
       throw apiError(400, "child_assignment_required", "Unknown child assignment");
     }
-    if (assignment.successorIndex < 0 || assignment.successorIndex >= input.successors.length) {
+    if (assignment.successorIndex < 0 || assignment.successorIndex >= successorsInput.length) {
       throw apiError(400, "child_assignment_required", "Invalid successor index");
     }
   }
@@ -280,7 +277,7 @@ export async function commitSplit(
   }
   const sourceArea = areaOrNull(source.area_sq_ft);
   if (sourceArea != null) {
-    const successorAreas = input.successors.map((item) => areaOrNull(item.areaSqFt ?? null));
+    const successorAreas = successorsInput.map((item) => areaOrNull(item.areaSqFt ?? null));
     if (successorAreas.some((value) => value == null)) {
       throw apiError(400, "area_not_conserved", "Successor areas must conserve the source area");
     }
@@ -291,7 +288,7 @@ export async function commitSplit(
   }
   const codes = await codesInLayout(db, String(source.asset_id));
   codes.delete(String(source.code));
-  for (const successor of input.successors) {
+  for (const successor of successorsInput) {
     if (codes.has(successor.code.trim())) {
       throw conflict("Space code already exists in the current layout", "space_code_conflict");
     }
@@ -299,7 +296,7 @@ export async function commitSplit(
   }
   const sourceGeometry = parseOptionalGeometry(current?.geometry ?? source.geometry_geojson, "boundary");
   const successorGeoms: Array<GeoJson | null> = [];
-  for (const successor of input.successors) {
+  for (const successor of successorsInput) {
     const geometry = parseOptionalGeometry(successor.geometry ?? null, "boundary");
     if (geometry && sourceGeometry && !geometryContains(sourceGeometry, geometry, true)) {
       throw apiError(400, "geometry_outside_parent", "Successor boundary must lie within the source boundary");
@@ -344,8 +341,8 @@ export async function commitSplit(
     throw new Error("injected atlas failure");
   }
   const successors = [];
-  for (let i = 0; i < input.successors.length; i += 1) {
-    const created = await insertSuccessor(db, actor, source, input.successors[i], successorGeoms[i], today);
+  for (let i = 0; i < successorsInput.length; i += 1) {
+    const created = await insertSuccessor(db, actor, source, successorsInput[i], successorGeoms[i], today);
     successors.push(created);
     await db.run(
       "INSERT INTO space_lineage (operation_id, predecessor_space_id, successor_space_id) VALUES (?, ?, ?)",
@@ -391,8 +388,8 @@ export async function commitSplit(
     });
   }
   if (resolution === "continue") {
-    const agreementId = blocking[0]?.id;
-    if (agreementId) {
+    const agreementIds = [...new Set(blocking.map((item) => item.id))];
+    for (const agreementId of agreementIds) {
       for (const successor of successors) {
         await db.run(
           "INSERT INTO space_lineage_continuity (operation_id, agreement_id, successor_space_id) VALUES (?, ?, ?)",
@@ -417,11 +414,9 @@ export async function commitSplit(
 
 export async function commitMerge(db: DbAdapter, actor: AuthUser, input: MergeInput, correlationId: string) {
   const preview = await previewMerge(db, actor, input);
-  const sources = [];
-  for (const id of input.sourceSpaceIds) {
-    const source = await loadSpace(db, id);
+  const sources = await assertSourcesVisible(db, actor, input.sourceSpaceIds);
+  for (const source of sources) {
     assertInLayoutToday(source);
-    sources.push(source);
   }
   const assetId = String(sources[0].asset_id);
   const parentId = (sources[0].parent_space_id as string | null) ?? null;
@@ -557,11 +552,13 @@ export async function commitMerge(db: DbAdapter, actor: AuthUser, input: MergeIn
       });
     }
   }
-  if (resolution === "continue" && blocking[0]) {
-    await db.run(
-      "INSERT INTO space_lineage_continuity (operation_id, agreement_id, successor_space_id) VALUES (?, ?, ?)",
-      [operationId, blocking[0].id, successor.id],
-    );
+  if (resolution === "continue") {
+    for (const agreementId of [...new Set(blocking.map((item) => item.id))]) {
+      await db.run(
+        "INSERT INTO space_lineage_continuity (operation_id, agreement_id, successor_space_id) VALUES (?, ?, ?)",
+        [operationId, agreementId, successor.id],
+      );
+    }
   }
   await writeAudit(db, {
     actor,

@@ -59,6 +59,20 @@ const successorSchema = z
   })
   .strict();
 
+export const splitPreviewSchema = z
+  .object({
+    successors: z.array(successorSchema).min(2).max(20).optional(),
+    childAssignments: z
+      .array(z.object({ childSpaceId: z.string(), successorIndex: z.number().int().nonnegative() }).strict())
+      .optional(),
+    commonAreaRemainderSqFt: z.number().int().nonnegative().optional(),
+    occupancyResolution: z.enum(["none", "continue"]).optional(),
+    expectedVersions: z.record(z.number().int().nonnegative()).optional(),
+    effectiveDate: isoDate.optional(),
+    reason: z.string().optional(),
+  })
+  .strict();
+
 export const splitBodySchema = z
   .object({
     successors: z.array(successorSchema).min(2).max(20),
@@ -95,6 +109,7 @@ export const floorplanCreateSchema = z
     rotationDeg: z.number().int().optional(),
     opacity: z.number().optional(),
     expectedVersions: z.record(z.number().int().nonnegative()).optional(),
+    effectiveDate: isoDate.optional(),
   })
   .strict();
 
@@ -103,6 +118,7 @@ export const floorplanVersionSchema = z
     fileName: z.string().min(1),
     contentBase64: z.string().min(1),
     expectedVersions: z.record(z.number().int().nonnegative()).optional(),
+    effectiveDate: isoDate.optional(),
   })
   .strict();
 

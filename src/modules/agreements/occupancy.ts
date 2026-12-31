@@ -6,9 +6,10 @@ export async function assertExclusiveAvailability(
   startDate: string,
   endDate: string | null,
   ignoreAgreementId?: string,
+  options?: { allowRetiredContinuing?: boolean },
 ): Promise<void> {
   const { assertExclusiveAvailabilityWithLineage } = await import("../atlas/occupancy-lineage.js");
-  await assertExclusiveAvailabilityWithLineage(db, spaceIds, startDate, endDate, ignoreAgreementId);
+  await assertExclusiveAvailabilityWithLineage(db, spaceIds, startDate, endDate, ignoreAgreementId, options);
 }
 
 export async function spaceIsOccupied(db: DbAdapter, spaceId: string): Promise<boolean> {

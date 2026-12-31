@@ -6,8 +6,8 @@ import { Stepper } from "../../components/Stepper";
 import { utcToday } from "./atlasState";
 
 export function SplitStepper({
-  open, space, onClose,
-}: { open: boolean; space: any; onClose: () => void }) {
+  open, space, onClose, drawnSuccessors,
+}: { open: boolean; space: any; onClose: () => void; drawnSuccessors?: Array<{ geometry?: unknown }> }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [reason, setReason] = useState("");
@@ -17,6 +17,7 @@ export function SplitStepper({
     { code: "", name: "", areaSqFt: "" },
     { code: "", name: "", areaSqFt: "" },
   ]);
+  const [assignments, setAssignments] = useState<Record<string, number>>({});
   const [preview, setPreview] = useState<any>(null);
   const [resolution, setResolution] = useState<"none" | "continue">("none");
   const [error, setError] = useState("");
@@ -27,33 +28,49 @@ export function SplitStepper({
     setEffectiveDate(utcToday());
     setRemainder("0");
     setSuccessors([{ code: "", name: "", areaSqFt: "" }, { code: "", name: "", areaSqFt: "" }]);
+    setAssignments({});
     setPreview(null);
     setResolution("none");
     setError("");
+    if (open && space?.id) {
+      api.post(`/api/v1/spaces/${space.id}/split/preview`, { effectiveDate: utcToday() })
+        .then(setPreview)
+        .catch((err) => setError(err instanceof Error ? err.message : "Unable to preview split"));
+    }
   }, [space?.id, open]);
 
+  function successorPayload() {
+    return successors.map((item, index) => ({
+      code: item.code,
+      name: item.name,
+      areaSqFt: item.areaSqFt === "" ? null : Number(item.areaSqFt),
+      geometry: drawnSuccessors?.[index]?.geometry,
+    }));
+  }
+
   async function loadPreview() {
-    const body = {
-      successors: successors.map((item) => ({
-        code: item.code,
-        name: item.name,
-        areaSqFt: item.areaSqFt === "" ? null : Number(item.areaSqFt),
-      })),
+    setPreview(await api.post(`/api/v1/spaces/${space.id}/split/preview`, {
+      successors: successorPayload(),
+      childAssignments: Object.entries(assignments).map(([childSpaceId, successorIndex]) => ({ childSpaceId, successorIndex })),
       commonAreaRemainderSqFt: Number(remainder || 0),
       occupancyResolution: resolution,
       effectiveDate,
       reason,
-    };
-    setPreview(await api.post(`/api/v1/spaces/${space.id}/split/preview`, body));
+    }));
   }
 
   return (
     <Drawer title="Split space" open={open} onClose={onClose}>
       <Stepper steps={["Review", "Define", "Review", "Confirm"]} current={step}>
+        {error ? <p role="alert">{error}</p> : null}
         {step === 0 ? (
           <div className="stack">
             <p>{space?.code} {space?.name}</p>
-            <button type="button" onClick={async () => { await loadPreview(); setStep(1); }}>Next</button>
+            {preview?.blockingConflicts?.map((item: any) => (
+              <p key={item.id}>Occupancy conflict: <a href={`/agreements/${item.id}`}>{item.code}</a></p>
+            ))}
+            {preview?.continuityAvailable ? <p>Continuity is available for the occupying agreement.</p> : null}
+            <button type="button" onClick={() => { setError(""); setStep(1); }}>Next</button>
           </div>
         ) : null}
         {step === 1 ? (
@@ -71,6 +88,14 @@ export function SplitStepper({
                 }} /></label>
               </div>
             ))}
+            {(preview?.children ?? space?.children ?? []).map((child: any) => (
+              <label key={child.id}>Assign {child.code}
+                <select value={assignments[child.id] ?? ""} onChange={(e) => setAssignments({ ...assignments, [child.id]: Number(e.target.value) })}>
+                  <option value="">Select successor</option>
+                  {successors.map((_, index) => <option key={index} value={index}>Successor {index + 1}</option>)}
+                </select>
+              </label>
+            ))}
             <label>Common-area remainder<input value={remainder} onChange={(e) => setRemainder(e.target.value)} /></label>
             <label>Effective date<input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} /></label>
             <label>Reason<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
@@ -82,7 +107,19 @@ export function SplitStepper({
                 </select>
               </label>
             ) : null}
-            <button type="button" onClick={async () => { await loadPreview(); setStep(2); }}>Review</button>
+            <button type="button" onClick={async () => {
+              try {
+                if (successors.some((item) => !item.code.trim() || !item.name.trim())) {
+                  setError("Each successor needs a code and name");
+                  return;
+                }
+                await loadPreview();
+                setError("");
+                setStep(2);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Unable to preview split");
+              }
+            }}>Review</button>
           </div>
         ) : null}
         {step === 2 ? (
@@ -96,18 +133,21 @@ export function SplitStepper({
         ) : null}
         {step === 3 ? (
           <div className="stack">
-            {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {
+                const expected: Record<string, number> = {};
                 const history = await api.get<{ versions: Array<{ versionNumber: number }> }>(`/api/v1/spaces/${space.id}/spatial-history`);
-                const version = history.versions.at(-1)?.versionNumber ?? 1;
+                expected[space.id] = history.versions.at(-1)?.versionNumber ?? 1;
+                for (const child of preview?.children ?? space?.children ?? []) {
+                  const childHistory = await api.get<{ versions: Array<{ versionNumber: number }> }>(`/api/v1/spaces/${child.id}/spatial-history`);
+                  expected[child.id] = childHistory.versions.at(-1)?.versionNumber ?? 1;
+                }
                 const result = await api.postAtlas<{ successors: Array<{ id: string }> }>(`/api/v1/spaces/${space.id}/split`, {
-                  successors: successors.map((item) => ({
-                    code: item.code, name: item.name, areaSqFt: item.areaSqFt === "" ? null : Number(item.areaSqFt),
-                  })),
+                  successors: successorPayload(),
+                  childAssignments: Object.entries(assignments).map(([childSpaceId, successorIndex]) => ({ childSpaceId, successorIndex })),
                   commonAreaRemainderSqFt: Number(remainder || 0),
                   occupancyResolution: resolution,
-                  expectedVersions: { [space.id]: version },
+                  expectedVersions: expected,
                   effectiveDate,
                   reason,
                 });

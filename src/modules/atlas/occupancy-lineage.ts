@@ -168,9 +168,12 @@ export async function assertExclusiveAvailabilityWithLineage(
   startDate: string,
   endDate: string | null,
   ignoreAgreementId?: string,
+  options?: { allowRetiredContinuing?: boolean },
 ): Promise<void> {
   for (const spaceId of spaceIds) {
-    await assertSpaceLeasable(db, spaceId, startDate, endDate);
+    if (!options?.allowRetiredContinuing) {
+      await assertSpaceLeasable(db, spaceId, startDate, endDate);
+    }
     const space = await db.get<{ is_exclusive: number; code: string }>(
       "SELECT is_exclusive, code FROM spaces WHERE id = ?",
       [spaceId],

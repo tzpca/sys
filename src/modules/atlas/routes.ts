@@ -34,6 +34,7 @@ import {
   locationBodySchema,
   mergeBodySchema,
   splitBodySchema,
+  splitPreviewSchema,
 } from "./schemas.js";
 import { commitMerge, commitSplit, previewMerge, previewSplit } from "./split-merge.js";
 
@@ -136,7 +137,7 @@ export async function registerAtlasRoutes(app: FastifyInstance, db: DbAdapter): 
 
   app.post("/api/v1/spaces/:id/split/preview", async (request) => {
     const { id } = request.params as { id: string };
-    return previewSplit(db, actor(request), id, parseBody(splitBodySchema, request.body));
+    return previewSplit(db, actor(request), id, parseBody(splitPreviewSchema, request.body));
   });
 
   app.post("/api/v1/spaces/:id/split", async (request, reply) => {

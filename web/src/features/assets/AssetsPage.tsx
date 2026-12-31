@@ -108,7 +108,12 @@ export function AssetsPage({ user }: { user: AuthUser }) {
             onMerge={mutate ? setMergeSpace : undefined}
           />
           <SplitStepper open={Boolean(splitSpace)} space={splitSpace} onClose={() => setSplitSpace(null)} />
-          <MergeStepper open={Boolean(mergeSpace)} space={mergeSpace} siblings={hierarchy.items.flatMap((item: any) => item.spaces)} onClose={() => setMergeSpace(null)} />
+          <MergeStepper
+            open={Boolean(mergeSpace)}
+            space={mergeSpace}
+            siblings={(hierarchy.items ?? []).filter((item: any) => item.asset.id === mergeSpace?.assetId).flatMap((item: any) => item.spaces)}
+            onClose={() => setMergeSpace(null)}
+          />
         </>
       ) : (
       <DataTable
