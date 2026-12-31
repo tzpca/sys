@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { readVaultListSearch, vaultListSearchParams } from "../../../../src/modules/vault/approval-payload";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { canReviewTriage, canUpload, extractionLabel, reviewLabel } from "./labels";
@@ -8,18 +9,29 @@ import { UploadDrawer } from "./UploadDrawer";
 export function VaultPage({ user }: { user: AuthUser }) {
   const [params, setParams] = useSearchParams();
   const defaultSection = user.role === "viewer" ? "vault" : "triage";
-  const section = params.get("section") ?? defaultSection;
+  const restored = readVaultListSearch(params);
+  const section = restored.section ?? defaultSection;
   const [uploadOpen, setUploadOpen] = useState(params.get("upload") === "1");
   const [triage, setTriage] = useState<Page<any> | null>(null);
   const [rejected, setRejected] = useState<Page<any> | null>(null);
   const [docs, setDocs] = useState<Page<any> | null>(null);
-  const [q, setQ] = useState(params.get("q") ?? "");
+  const [q, setQ] = useState(restored.q);
   const [error, setError] = useState<string | null>(null);
+  const status = restored.status ?? "active";
+  const selected = restored.selected;
+
+  function writeParams(next: { section?: string; q?: string; status?: string; category?: string | null; selected?: string | null }, replace = false) {
+    setParams(vaultListSearchParams({
+      section: next.section ?? section,
+      q: next.q ?? q,
+      status: next.status ?? (section === "vault" || next.section === "vault" ? status : restored.status),
+      category: next.category === undefined ? restored.category : next.category,
+      selected: next.selected === undefined ? selected : next.selected,
+    }), { replace });
+  }
 
   function setSection(next: string) {
-    const copy = new URLSearchParams(params);
-    copy.set("section", next);
-    setParams(copy);
+    writeParams({ section: next, selected: null });
   }
 
   async function reload() {
@@ -28,9 +40,9 @@ export function VaultPage({ user }: { user: AuthUser }) {
         setTriage(await api.get("/api/v1/triage?reviewState=awaiting_review&limit=50"));
         setRejected(await api.get("/api/v1/triage?reviewState=rejected&limit=50"));
       }
-      const query = new URLSearchParams({ limit: "50", status: params.get("status") ?? "active" });
+      const query = new URLSearchParams({ limit: "50", status });
       if (q) query.set("q", q);
-      if (params.get("category")) query.set("category", params.get("category")!);
+      if (restored.category) query.set("category", restored.category);
       setDocs(await api.get(`/api/v1/vault/documents?${query}`));
       setError(null);
     } catch (err) {
@@ -38,7 +50,8 @@ export function VaultPage({ user }: { user: AuthUser }) {
     }
   }
 
-  useEffect(() => { void reload(); }, [section, q, params.get("status"), params.get("category")]);
+  useEffect(() => { setQ(restored.q); }, [restored.q]);
+  useEffect(() => { void reload(); }, [section, q, status, restored.category]);
 
   const waiting = triage?.total ?? 0;
   const title = useMemo(() => {
@@ -73,7 +86,7 @@ export function VaultPage({ user }: { user: AuthUser }) {
             rows={triage.items.map((item) => ({
               file: item.fileName ?? item.id,
               state: `${extractionLabel(item.extractionState)} · ${reviewLabel(item.reviewState)}`,
-              open: <Link to={`/vault/triage/${item.id}`}>Review this file</Link>,
+              open: <Link to={`/vault/triage/${item.id}`} onClick={() => writeParams({ selected: item.id })}>Review this file</Link>,
             }))}
           />
         ) : <p>Loading inbox…</p>
@@ -92,14 +105,14 @@ export function VaultPage({ user }: { user: AuthUser }) {
       ) : null}
       {section === "vault" ? (
         <div className="stack">
-          <label>Search documents<input value={q} onChange={(event) => setQ(event.target.value)} /></label>
+          <label>Search documents<input value={q} onChange={(event) => {
+            const next = event.target.value;
+            setQ(next);
+            writeParams({ q: next, section: "vault" }, true);
+          }} /></label>
           <label>
             Status
-            <select value={params.get("status") ?? "active"} onChange={(event) => {
-              const copy = new URLSearchParams(params);
-              copy.set("status", event.target.value);
-              setParams(copy);
-            }}>
+            <select value={status} onChange={(event) => writeParams({ status: event.target.value, section: "vault", q })}>
               <option value="active">Active</option>
               <option value="archived">Archived</option>
               <option value="all">All</option>
@@ -110,13 +123,14 @@ export function VaultPage({ user }: { user: AuthUser }) {
               <DataTable
                 columns={[{ key: "title", label: "Title" }, { key: "category", label: "Category" }, { key: "date", label: "Date" }]}
                 rows={docs.items.map((item) => ({
-                  title: <Link to={`/vault/documents/${item.id}`}>{item.title}</Link>,
+                  title: <Link to={`/vault/documents/${item.id}`} onClick={() => writeParams({ selected: item.id, section: "vault" })}>{item.title}</Link>,
                   category: item.category,
                   date: item.documentDate ?? item.approvedAt,
                 }))}
               />
             )
           ) : <p>Loading vault…</p>}
+          {selected ? <p className="muted">Selected document: {docs?.items.find((item) => item.id === selected)?.title ?? selected}</p> : null}
         </div>
       ) : null}
       <UploadDrawer open={uploadOpen} onClose={() => { setUploadOpen(false); void reload(); }} />

@@ -69,6 +69,9 @@ export async function previewApproval(db: DbAdapter, actor: AuthUser, id: string
   if (input.action.type === "log_payment" && input.action.payment) {
     ledgerPreview = await previewPayment(db, actor, input.action.payment);
   }
+  if (input.action.type === "save_coi") {
+    assertCoiApprovalFields(input.action.coi);
+  }
   return {
     triageItemId: id,
     title: input.title,
@@ -77,8 +80,18 @@ export async function previewApproval(db: DbAdapter, actor: AuthUser, id: string
     action: input.action.type,
     duplicates,
     ledgerPreview,
+    coi: input.action.type === "save_coi" ? input.action.coi ?? null : null,
     createsLedgerEntry: input.action.type === "record_expense" || input.action.type === "log_payment",
   };
+}
+
+function assertCoiApprovalFields(coi: Record<string, unknown> | undefined) {
+  if (!coi) throw badRequest("Insurance certificate details are required");
+  for (const field of ["insuredPartyId", "insurer", "policyNumber", "effectiveDate", "expiryDate"]) {
+    if (typeof coi[field] !== "string" || !String(coi[field]).trim()) {
+      throw badRequest(`${field} is required`);
+    }
+  }
 }
 
 export async function approveTriage(
@@ -237,6 +250,7 @@ export async function approveTriage(
     await insertLink(db, actor, documentId, holdingEntityId, { targetType: input.action.ledgerType, targetId: input.action.ledgerId }, now, newId);
     created = { ledgerType: input.action.ledgerType, ledgerId: input.action.ledgerId };
   } else if (input.action.type === "save_coi") {
+    assertCoiApprovalFields(input.action.coi);
     const { createCoiFromApproval } = await import("../operations/coi.js");
     const coi = await createCoiFromApproval(db, actor, holdingEntityId, documentId, input.action.coi ?? {}, correlationId);
     await insertLink(db, actor, documentId, holdingEntityId, { targetType: "coi", targetId: String(coi.id) }, now, newId);

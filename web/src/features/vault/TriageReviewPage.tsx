@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { allocationsFromInputs, fifoAllocations, sanitizeApprovalLinks } from "../../../../src/modules/vault/approval-payload";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Stepper } from "../../components/Stepper";
 import { extractionLabel } from "./labels";
-import { FilePreview } from "./FilePreview";
+import { TriageCoiFields, TriageLedgerPreview, TriagePaymentFields } from "./TriageActionFields";
+import { TriageDetailsStep, TriageLinksStep } from "./TriageReviewSteps";
 
 const STEPS = ["Check extracted details", "Choose where it belongs", "Choose what to do next", "Review and confirm", "Done"];
 
@@ -27,6 +29,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const [mobileTab, setMobileTab] = useState<"file" | "fields">("fields");
   const [accounts, setAccounts] = useState<any[]>([]);
   const [agreements, setAgreements] = useState<any[]>([]);
+  const [parties, setParties] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [accountId, setAccountId] = useState("");
@@ -37,11 +40,18 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
   const [partyId, setPartyId] = useState("");
   const [paymentDate, setPaymentDate] = useState("2026-01-16");
   const [method, setMethod] = useState("cheque");
+  const [charges, setCharges] = useState<any[]>([]);
+  const [allocs, setAllocs] = useState<Record<string, string>>({});
   const [ledgerType, setLedgerType] = useState<"expense" | "payment">("expense");
   const [ledgerId, setLedgerId] = useState("");
   const [existingDocumentId, setExistingDocumentId] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [preview, setPreview] = useState<any>(null);
+  const [insurer, setInsurer] = useState("");
+  const [policyNumber, setPolicyNumber] = useState("");
+  const [insuredPartyId, setInsuredPartyId] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
 
   async function reload() {
     if (!id) return;
@@ -49,29 +59,50 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
     setItem(data);
     const draft = data.draft ?? {};
     const fields = data.extraction?.result?.fields ?? [];
-    const field = (name: string) => draft[name] ?? fields.find((item: any) => item.name === name)?.value ?? "";
+    const field = (name: string) => draft[name] ?? fields.find((entry: any) => entry.name === name)?.value ?? "";
     setTitle(draft.title ?? data.fileName ?? "");
     setCategory(data.selectedCategory ?? data.detectedCategory ?? field("category") ?? "other");
     setDocumentDate(field("documentDate"));
     setReference(field("reference"));
     setAmountCents(field("amountCents"));
+    if (Array.isArray(draft.links)) setLinks(draft.links.map((link: any) => ({ ...link, label: (data.suggestedLinks ?? []).find((suggested: any) => suggested.targetId === link.targetId)?.label ?? link.label })));
+    setInsurer(draft.insurer ?? field("insurer"));
+    setPolicyNumber(draft.policyNumber ?? field("policyNumber") ?? field("reference"));
+    setEffectiveDate(draft.effectiveDate ?? field("documentDate"));
+    setExpiryDate(draft.expiryDate ?? field("coiExpiry"));
     const entityId = data.holdingEntityId;
     api.get<Page<any>>(`/api/v1/ledger/accounts?holdingEntityId=${entityId}&limit=200`).then((page) => {
       setAccounts(page.items.filter((account) => account.type === "expense"));
       if (!accountId && page.items[0]) setAccountId(page.items.find((account) => account.type === "expense")?.id ?? "");
     }).catch(() => undefined);
     api.get<Page<any>>(`/api/v1/agreements?holdingEntityId=${entityId}&limit=200`).then((page) => setAgreements(page.items)).catch(() => undefined);
+    api.get<Page<any>>(`/api/v1/parties?limit=200`).then((page) => setParties(page.items)).catch(() => undefined);
     api.get<Page<any>>(`/api/v1/ledger/expenses?holdingEntityId=${entityId}&limit=50`).then((page) => setExpenses(page.items)).catch(() => undefined);
     api.get<Page<any>>(`/api/v1/ledger/payments?holdingEntityId=${entityId}&limit=50`).then((page) => setPayments(page.items)).catch(() => undefined);
   }
 
   useEffect(() => { reload().catch((err) => setError(err.message)); }, [id]);
 
+  useEffect(() => {
+    if (actionType !== "log_payment" || !agreementId) {
+      setCharges([]);
+      setAllocs({});
+      return;
+    }
+    api.get<Page<any>>(`/api/v1/ledger/charges?agreementId=${agreementId}&limit=200`).then((page) => {
+      const openCharges = page.items.filter((charge) => Number(charge.openCents) > 0 && charge.status !== "reversed");
+      setCharges(openCharges);
+      const fifo = fifoAllocations(openCharges.map((charge) => ({ id: charge.id, openCents: Number(charge.openCents) })), Number(amountCents || 0));
+      setAllocs(Object.fromEntries(openCharges.map((charge) => [charge.id, String(fifo.find((item) => item.chargeId === charge.id)?.amountCents ?? 0)])));
+    }).catch(() => { setCharges([]); setAllocs({}); });
+  }, [actionType, agreementId, amountCents]);
+
   if (!item) return <p>{error ?? "Loading review…"}</p>;
   const extracted = item.extraction?.result?.fields ?? [];
   const original = (name: string) => extracted.find((field: any) => field.name === name)?.value;
   const selectedParty = links.find((link) => link.targetType === "party")?.targetId ?? partyId;
   const exactFile = (item.duplicates ?? []).find((dup: any) => dup.kind === "exact_file" && dup.vaultDocumentId);
+  const paymentAllocations = allocationsFromInputs(charges, allocs);
 
   function approveBody() {
     const action: any = { type: actionType };
@@ -97,6 +128,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
         method,
         reference: reference || undefined,
         currency: "CAD",
+        allocations: paymentAllocations,
       };
     }
     if (actionType === "link_existing_ledger") {
@@ -106,6 +138,17 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
     if (actionType === "link_existing_document") {
       action.existingDocumentId = existingDocumentId || exactFile?.vaultDocumentId;
     }
+    if (actionType === "save_coi") {
+      action.coi = {
+        insuredPartyId: insuredPartyId || selectedParty,
+        insurer,
+        policyNumber,
+        effectiveDate,
+        expiryDate,
+        assetId: links.find((link) => link.targetType === "asset")?.targetId,
+        agreementId: links.find((link) => link.targetType === "agreement")?.targetId,
+      };
+    }
     return {
       expectedVersion: item.version,
       title,
@@ -113,7 +156,7 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       documentDate: documentDate || null,
       reference: reference || null,
       metadata: { amountCents: amountCents ? Number(amountCents) : undefined, currency: "CAD" },
-      links,
+      links: sanitizeApprovalLinks(links),
       action,
       duplicateOverrideReason: overrideReason || undefined,
     };
@@ -124,7 +167,11 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       await api.patch(`/api/v1/triage/${id}`, {
         expectedVersion: item.version,
         selectedCategory: category,
-        draft: { title, documentDate, reference, amountCents },
+        draft: {
+          title, documentDate, reference, amountCents,
+          links: sanitizeApprovalLinks(links),
+          insurer, policyNumber, insuredPartyId, effectiveDate, expiryDate,
+        },
       });
       navigate("/vault?section=triage");
     } catch (err) {
@@ -169,51 +216,34 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
       {error ? <p>{error}</p> : null}
       <Stepper steps={STEPS} current={step}>
         {step === 0 ? (
-          <div className="review-layout">
-            <div className="mobile-only row">
-              <button type="button" onClick={() => setMobileTab("file")}>File</button>
-              <button type="button" onClick={() => setMobileTab("fields")}>Fields</button>
-            </div>
-            <div className={mobileTab === "fields" ? "review-file mobile-hide" : "review-file"}>
-              <FilePreview accessPath={`/api/v1/triage/${id}/file-access`} contentType={item.contentType} />
-            </div>
-            <div className={mobileTab === "file" ? "stack mobile-hide" : "stack"}>
-              <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-              <label>Document date<input value={documentDate} onChange={(event) => setDocumentDate(event.target.value)} /></label>
-              {original("documentDate") && original("documentDate") !== documentDate ? <p className="muted">Extracted value: {original("documentDate")}</p> : null}
-              <label>Reference<input value={reference} onChange={(event) => setReference(event.target.value)} /></label>
-              {original("reference") && original("reference") !== reference ? <p className="muted">Extracted value: {original("reference")}</p> : null}
-              <label>Amount (cents)<input value={amountCents} onChange={(event) => setAmountCents(event.target.value)} /></label>
-              {!original("amountCents") ? <p className="muted">Amount was missing from extraction</p> : null}
-              <button type="button" onClick={() => void saveDraft()}>Save draft and return to inbox</button>
-              <button type="button" className="primary" onClick={() => setStep(1)}>Continue</button>
-            </div>
-          </div>
+          <TriageDetailsStep
+            id={id!}
+            contentType={item.contentType}
+            mobileTab={mobileTab}
+            title={title}
+            documentDate={documentDate}
+            reference={reference}
+            amountCents={amountCents}
+            original={original}
+            onMobileTab={setMobileTab}
+            onTitle={setTitle}
+            onDocumentDate={setDocumentDate}
+            onReference={setReference}
+            onAmountCents={setAmountCents}
+            onSaveDraft={() => void saveDraft()}
+            onContinue={() => setStep(1)}
+          />
         ) : null}
         {step === 1 ? (
-          <div className="stack">
-            <label>
-              Category
-              <select value={category} onChange={(event) => setCategory(event.target.value)}>
-                {["cheque", "receipt", "vendor_invoice", "bank_statement", "lease", "coi", "inspection_maintenance", "correspondence", "other"].map((value) => (
-                  <option key={value} value={value}>{value}</option>
-                ))}
-              </select>
-            </label>
-            <p>Suggested records are not applied until you select them.</p>
-            <ul>
-              {(item.suggestedLinks ?? []).map((link: any) => (
-                <li key={`${link.targetType}-${link.targetId}`}>
-                  {link.label} — {link.explanation}{" "}
-                  <button type="button" onClick={() => setLinks((current) => current.some((entry) => entry.targetId === link.targetId) ? current : [...current, link])}>Select</button>
-                </li>
-              ))}
-            </ul>
-            <p>Selected: {links.map((link) => link.label ?? link.targetId).join(", ") || "Holding Entity if none chosen"}</p>
-            {category === "lease" ? <p>Extracted lease terms are informational. Use the Agreement workflow to amend terms. <Link to="/agreements">Open Agreements</Link></p> : null}
-            <button type="button" onClick={() => setStep(0)}>Back</button>
-            <button type="button" className="primary" onClick={() => setStep(2)}>Continue</button>
-          </div>
+          <TriageLinksStep
+            category={category}
+            suggestedLinks={item.suggestedLinks ?? []}
+            links={links}
+            onCategory={setCategory}
+            onSelect={(link) => setLinks((current) => current.some((entry) => entry.targetId === link.targetId) ? current : [...current, { targetType: link.targetType, targetId: link.targetId, label: link.label }])}
+            onBack={() => setStep(0)}
+            onContinue={() => setStep(2)}
+          />
         ) : null}
         {step === 2 ? (
           <div className="stack">
@@ -245,26 +275,40 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               </div>
             ) : null}
             {actionType === "log_payment" ? (
-              <div className="stack">
-                <label>Agreement
-                  <select value={agreementId} onChange={(event) => {
-                    setAgreementId(event.target.value);
-                    const agreement = agreements.find((entry) => entry.id === event.target.value);
-                    setPartyId(agreement?.parties?.[0]?.id ?? selectedParty);
-                  }}>
-                    <option value="">Select agreement</option>
-                    {agreements.map((agreement) => <option key={agreement.id} value={agreement.id}>{agreement.code}</option>)}
-                  </select>
-                </label>
-                <label>Payment date<input value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
-                <label>Method
-                  <select value={method} onChange={(event) => setMethod(event.target.value)}>
-                    <option value="cheque">Cheque</option>
-                    <option value="eft">EFT</option>
-                    <option value="cash">Cash</option>
-                  </select>
-                </label>
-              </div>
+              <TriagePaymentFields
+                agreements={agreements}
+                agreementId={agreementId}
+                paymentDate={paymentDate}
+                method={method}
+                amountCents={amountCents}
+                charges={charges}
+                allocs={allocs}
+                onAgreement={(next) => {
+                  setAgreementId(next);
+                  const agreement = agreements.find((entry) => entry.id === next);
+                  setPartyId(agreement?.parties?.[0]?.id ?? selectedParty);
+                }}
+                onPaymentDate={setPaymentDate}
+                onMethod={setMethod}
+                onAlloc={(chargeId, value) => setAllocs((current) => ({ ...current, [chargeId]: value }))}
+              />
+            ) : null}
+            {actionType === "save_coi" ? (
+              <TriageCoiFields
+                parties={parties}
+                insurer={insurer}
+                policyNumber={policyNumber}
+                insuredPartyId={insuredPartyId || selectedParty}
+                effectiveDate={effectiveDate}
+                expiryDate={expiryDate}
+                onChange={(field, value) => {
+                  if (field === "insurer") setInsurer(value);
+                  if (field === "policyNumber") setPolicyNumber(value);
+                  if (field === "insuredPartyId") setInsuredPartyId(value);
+                  if (field === "effectiveDate") setEffectiveDate(value);
+                  if (field === "expiryDate") setExpiryDate(value);
+                }}
+              />
             ) : null}
             {actionType === "link_existing_ledger" ? (
               <div className="stack">
@@ -297,13 +341,19 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
               File this {category.replaceAll("_", " ")} in the Document Vault
               {links[0] ? `, link it to ${links[0].label ?? links[0].targetId}` : ""}
               {actionType === "record_expense" ? `, and record an expense of CAD ${(Number(amountCents) / 100).toFixed(2)}` : ""}
-              {actionType === "log_payment" ? `, and log a payment of CAD ${(Number(amountCents) / 100).toFixed(2)}` : ""}.
+              {actionType === "log_payment" ? `, and log a payment of CAD ${(Number(amountCents) / 100).toFixed(2)}` : ""}
+              {actionType === "save_coi" ? `, and save insurance certificate ${policyNumber || "without a policy number"}` : ""}.
             </p>
-            {preview?.createsLedgerEntry ? (
-              <ul>{(preview.ledgerPreview?.lines ?? []).map((line: any, index: number) => (
-                <li key={index}>{line.accountCode ?? line.accountId}: debit {line.debitCents} / credit {line.creditCents}</li>
-              ))}</ul>
-            ) : <p>No Ledger entries will be created.</p>}
+            {actionType === "save_coi" ? (
+              <ul>
+                <li>Insurer: {insurer}</li>
+                <li>Policy number: {policyNumber}</li>
+                <li>Insured party: {parties.find((party) => party.id === (insuredPartyId || selectedParty))?.displayName ?? (insuredPartyId || selectedParty)}</li>
+                <li>Effective date: {effectiveDate}</li>
+                <li>Expiry date: {expiryDate}</li>
+              </ul>
+            ) : null}
+            <TriageLedgerPreview preview={preview} />
             {(preview?.duplicates ?? []).length ? (
               <div>
                 <p>Duplicate warnings</p>
@@ -323,6 +373,8 @@ export function TriageReviewPage({ user }: { user: AuthUser }) {
           <div className="stack">
             <p>Approved and filed.</p>
             <Link to={`/vault/documents/${done.document.id}`}>Open Vault document</Link>
+            {done.created?.coiId ? <Link to={`/operations/coi/${done.created.coiId}`}>Open insurance certificate</Link> : null}
+            {done.created?.paymentId ? <Link to={`/ledger/payments/${done.created.paymentId}`}>Open payment</Link> : null}
             <button type="button" onClick={() => navigate("/vault?section=triage")}>Review next file</button>
           </div>
         ) : null}

@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
-import { Drawer } from "../../components/Drawer";
 import { canAckAlerts, canMutateOps } from "../vault/labels";
+import { OperationsCreateDrawer } from "./OperationsCreateDrawer";
+
+type CreateKind = "work-order" | "schedule" | "inspection" | "coi";
 
 export function OperationsPage({ user }: { user: AuthUser }) {
   const [params, setParams] = useSearchParams();
@@ -15,16 +17,21 @@ export function OperationsPage({ user }: { user: AuthUser }) {
   const [dates, setDates] = useState<Page<any> | null>(null);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [preview, setPreview] = useState<any>(null);
-  const [createOpen, setCreateOpen] = useState(params.get("new") === "work-order" || params.get("new") === "inspection" || params.get("new") === "coi");
+  const initialKind: CreateKind | null = params.get("new") === "work-order" ? "work-order" : params.get("new") === "inspection" ? "inspection" : params.get("new") === "coi" ? "coi" : params.get("new") === "schedule" ? "schedule" : null;
+  const [createKind, setCreateKind] = useState<CreateKind | null>(initialKind);
   const [assets, setAssets] = useState<any[]>([]);
   const [agreements, setAgreements] = useState<any[]>([]);
   const [parties, setParties] = useState<any[]>([]);
-  const [form, setForm] = useState<Record<string, string>>({});
 
   function setSection(next: string) {
     const copy = new URLSearchParams(params);
     copy.set("section", next);
     setParams(copy);
+  }
+
+  function openCreate(kind: CreateKind, nextSection: string) {
+    setCreateKind(kind);
+    setSection(nextSection);
   }
 
   async function reload() {
@@ -74,9 +81,10 @@ export function OperationsPage({ user }: { user: AuthUser }) {
       ) : <p>No unacknowledged alerts.</p>}
       {canMutateOps(user.role) ? (
         <div className="row">
-          <button type="button" onClick={() => { setForm({}); setCreateOpen(true); setSection("work-orders"); }}>Create work order</button>
-          <button type="button" onClick={() => { setForm({}); setCreateOpen(true); setSection("inspections"); }}>Schedule inspection</button>
-          <button type="button" onClick={() => { setForm({}); setCreateOpen(true); setSection("insurance"); }}>Add insurance certificate</button>
+          <button type="button" onClick={() => openCreate("work-order", "work-orders")}>Create work order</button>
+          <button type="button" onClick={() => openCreate("schedule", "maintenance")}>Create schedule</button>
+          <button type="button" onClick={() => openCreate("inspection", "inspections")}>Schedule inspection</button>
+          <button type="button" onClick={() => openCreate("coi", "insurance")}>Add insurance certificate</button>
         </div>
       ) : null}
 
@@ -145,69 +153,16 @@ export function OperationsPage({ user }: { user: AuthUser }) {
         </div>
       ) : null}
 
-      <Drawer title={section === "inspections" ? "Schedule inspection" : section === "insurance" ? "Add insurance certificate" : "Create work order"} open={createOpen} onClose={() => setCreateOpen(false)}>
-        <div className="stack">
-          {section === "work-orders" || params.get("new") === "work-order" ? (
-            <>
-              <label>Asset<select value={form.assetId ?? ""} onChange={(event) => setForm({ ...form, assetId: event.target.value, holdingEntityId: assets.find((asset) => asset.id === event.target.value)?.holdingEntityId ?? "" })}>
-                <option value="">Select asset</option>
-                {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
-              </select></label>
-              <label>Title<input value={form.title ?? ""} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
-              <button type="button" className="primary" onClick={async () => {
-                await api.post("/api/v1/operations/work-orders", { holdingEntityId: form.holdingEntityId, assetId: form.assetId, title: form.title, priority: "normal" });
-                setCreateOpen(false);
-                await reload();
-              }}>Save</button>
-            </>
-          ) : null}
-          {section === "inspections" ? (
-            <>
-              <label>Agreement<select value={form.agreementId ?? ""} onChange={(event) => setForm({ ...form, agreementId: event.target.value })}>
-                <option value="">Select agreement</option>
-                {agreements.map((item) => <option key={item.id} value={item.id}>{item.code}</option>)}
-              </select></label>
-              <label>Type<select value={form.type ?? "move_in"} onChange={(event) => setForm({ ...form, type: event.target.value })}>
-                <option value="move_in">Move-in</option>
-                <option value="move_out">Move-out</option>
-                <option value="routine">Routine</option>
-              </select></label>
-              <button type="button" className="primary" onClick={async () => {
-                const agreement = agreements.find((item) => item.id === form.agreementId);
-                const spaceIds = agreement?.spaces?.map((space: any) => space.id) ?? [];
-                await api.post("/api/v1/operations/inspections", { agreementId: form.agreementId, type: form.type ?? "move_in", spaceIds });
-                setCreateOpen(false);
-                await reload();
-              }}>Save</button>
-            </>
-          ) : null}
-          {section === "insurance" ? (
-            <>
-              <label>Insured party<select value={form.partyId ?? ""} onChange={(event) => setForm({ ...form, partyId: event.target.value })}>
-                <option value="">Select party</option>
-                {parties.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-              </select></label>
-              <label>Holding Entity ID<input value={form.holdingEntityId ?? assets[0]?.holdingEntityId ?? ""} onChange={(event) => setForm({ ...form, holdingEntityId: event.target.value })} /></label>
-              <label>Insurer<input value={form.insurer ?? ""} onChange={(event) => setForm({ ...form, insurer: event.target.value })} /></label>
-              <label>Policy number<input value={form.policyNumber ?? ""} onChange={(event) => setForm({ ...form, policyNumber: event.target.value })} /></label>
-              <label>Effective date<input value={form.effectiveDate ?? ""} onChange={(event) => setForm({ ...form, effectiveDate: event.target.value })} /></label>
-              <label>Expiry date<input value={form.expiryDate ?? ""} onChange={(event) => setForm({ ...form, expiryDate: event.target.value })} /></label>
-              <button type="button" className="primary" onClick={async () => {
-                await api.post("/api/v1/operations/coi", {
-                  holdingEntityId: form.holdingEntityId || assets[0]?.holdingEntityId,
-                  insuredPartyId: form.partyId,
-                  insurer: form.insurer,
-                  policyNumber: form.policyNumber,
-                  effectiveDate: form.effectiveDate,
-                  expiryDate: form.expiryDate,
-                });
-                setCreateOpen(false);
-                await reload();
-              }}>Save</button>
-            </>
-          ) : null}
-        </div>
-      </Drawer>
+      <OperationsCreateDrawer
+        user={user}
+        kind={createKind ?? "work-order"}
+        open={createKind !== null}
+        assets={assets}
+        agreements={agreements}
+        parties={parties}
+        onClose={() => setCreateKind(null)}
+        onSaved={reload}
+      />
     </section>
   );
 }
