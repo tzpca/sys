@@ -7,6 +7,7 @@ import type { AuthUser } from "../auth/types.js";
 import { occupancyStatus } from "../atlas/occupancy-lineage.js";
 import { displayOccupancy, occupancyMatchesFilter, rollupAreaSqFt } from "../atlas/rollups.js";
 import { inHalfOpen, utcToday } from "../atlas/dates.js";
+import { agreementInForce, agreementLinksForSpace } from "../atlas/lineage.js";
 
 export interface RentRollFilters {
   entityId?: string;
@@ -55,6 +56,7 @@ export async function deriveRentRoll(
     params,
   );
   const rows = [];
+  const totalsAgreements = new Map<string, { currency: string; amounts: RentRollTotals }>();
   for (const space of spaces) {
     if (!inHalfOpen(String(space.effective_from), (space.effective_to as string | null) ?? null, asOfLayout)) {
       continue;
@@ -64,24 +66,12 @@ export async function deriveRentRoll(
     if (filters.occupancy && filters.occupancy !== "all" && !occupancyMatchesFilter(display.occupancy, filters.occupancy) && filters.occupancy !== occupancy) {
       continue;
     }
-    const agreement = await db.get<Record<string, unknown>>(
-      `SELECT ag.id, ag.code, ag.start_date, ag.end_date, ag.current_version_number
-       FROM agreement_spaces x JOIN agreements ag ON ag.id = x.agreement_id
-       WHERE x.space_id = ? AND ag.status = 'active' AND ag.start_date <= ? AND (ag.end_date IS NULL OR ag.end_date >= ?)
-       LIMIT 1`,
-      [space.id, asOfLayout, asOfLayout],
-    );
-    if (filters.partyId) {
-      const partyHit = agreement
-        ? await db.get("SELECT party_id FROM agreement_parties WHERE agreement_id = ? AND party_id = ?", [
-            agreement.id,
-            filters.partyId,
-          ])
-        : undefined;
-      if (!partyHit) {
-        continue;
-      }
+    const eligible = await eligibleRentRollAgreements(db, String(space.id), asOfLayout, filters.partyId);
+    if (filters.partyId && eligible.length === 0) {
+      continue;
     }
+    const selected = selectRentRollAgreement(eligible);
+    const agreement = selected?.agreement;
     let version: Record<string, unknown> | undefined;
     let parties: Array<{ id: string; displayName: string; role: string }> = [];
     if (agreement) {
@@ -105,6 +95,7 @@ export async function deriveRentRoll(
     if (parties.length === 0) {
       parties = display.tenantParties.map((party) => ({ id: party.id, displayName: party.displayName, role: "occupant" }));
     }
+    const money = await rentRollMoney(db, agreement ? String(agreement.id) : null, asOfLayout);
     rows.push({
       spaceId: space.id,
       spaceCode: space.code,
@@ -129,10 +120,115 @@ export async function deriveRentRoll(
       depositCents: version ? Number(version.deposit_cents) : null,
       escalationType: version ? version.escalation_type : null,
       escalationValue: version ? parseJsonColumn(version.escalation_value_json) : null,
-      ...(await rentRollMoney(db, agreement ? String(agreement.id) : null, filters.asOf)),
+      continuedFromLineage: Boolean(selected && selected.source === "continued"),
+      ...money,
     });
+    for (const item of eligible) {
+      if (totalsAgreements.has(String(item.agreement.id))) {
+        continue;
+      }
+      const itemVersion = await db.get<Record<string, unknown>>(
+        "SELECT * FROM agreement_versions WHERE agreement_id = ? AND version_number = ?",
+        [item.agreement.id, item.agreement.current_version_number],
+      );
+      const itemMoney = await rentRollMoney(db, String(item.agreement.id), asOfLayout);
+      totalsAgreements.set(String(item.agreement.id), {
+        currency: String(itemVersion?.currency ?? space.asset_currency ?? "CAD"),
+        amounts: {
+          baseRentCents: itemVersion ? Number(itemVersion.base_rent_cents ?? 0) : 0,
+          depositCents: itemVersion ? Number(itemVersion.deposit_cents ?? 0) : 0,
+          chargedCents: itemMoney.chargedCents,
+          paidCents: itemMoney.paidCents,
+          outstandingCents: itemMoney.outstandingCents,
+          overdueCents: itemMoney.overdueCents,
+          depositHeldCents: itemMoney.depositHeldCents,
+        },
+      });
+    }
   }
-  return pageResult(rows.slice(page.offset, page.offset + page.limit), rows.length, page);
+  return {
+    ...pageResult(rows.slice(page.offset, page.offset + page.limit), rows.length, page),
+    totalsByCurrency: rollupTotals(totalsAgreements),
+  };
+}
+
+interface RentRollTotals {
+  baseRentCents: number;
+  depositCents: number;
+  chargedCents: number;
+  paidCents: number;
+  outstandingCents: number;
+  overdueCents: number;
+  depositHeldCents: number;
+}
+
+interface EligibleAgreement {
+  agreement: Record<string, unknown>;
+  source: "direct" | "continued";
+}
+
+async function eligibleRentRollAgreements(
+  db: DbAdapter,
+  spaceId: string,
+  asOf: string,
+  partyId?: string,
+): Promise<EligibleAgreement[]> {
+  const links = await agreementLinksForSpace(db, spaceId, asOf);
+  const eligible: EligibleAgreement[] = [];
+  for (const link of links) {
+    const agreement = await db.get<Record<string, unknown>>("SELECT * FROM agreements WHERE id = ?", [link.agreementId]);
+    if (!agreement || !agreementInForce(agreement, asOf)) {
+      continue;
+    }
+    if (partyId) {
+      const partyHit = await db.get("SELECT party_id FROM agreement_parties WHERE agreement_id = ? AND party_id = ?", [
+        agreement.id,
+        partyId,
+      ]);
+      if (!partyHit) {
+        continue;
+      }
+    }
+    eligible.push({ agreement, source: link.source });
+  }
+  return eligible;
+}
+
+function selectRentRollAgreement(eligible: EligibleAgreement[]): EligibleAgreement | undefined {
+  const direct = eligible.find((item) => item.source === "direct");
+  if (direct) {
+    return direct;
+  }
+  return [...eligible]
+    .filter((item) => item.source === "continued")
+    .sort((a, b) => {
+      const code = String(a.agreement.code).localeCompare(String(b.agreement.code));
+      if (code !== 0) return code;
+      return String(a.agreement.id).localeCompare(String(b.agreement.id));
+    })[0];
+}
+
+function rollupTotals(agreements: Map<string, { currency: string; amounts: RentRollTotals }>) {
+  const totals: Record<string, RentRollTotals> = {};
+  for (const item of agreements.values()) {
+    totals[item.currency] ??= {
+      baseRentCents: 0,
+      depositCents: 0,
+      chargedCents: 0,
+      paidCents: 0,
+      outstandingCents: 0,
+      overdueCents: 0,
+      depositHeldCents: 0,
+    };
+    totals[item.currency].baseRentCents += item.amounts.baseRentCents;
+    totals[item.currency].depositCents += item.amounts.depositCents;
+    totals[item.currency].chargedCents += item.amounts.chargedCents;
+    totals[item.currency].paidCents += item.amounts.paidCents;
+    totals[item.currency].outstandingCents += item.amounts.outstandingCents;
+    totals[item.currency].overdueCents += item.amounts.overdueCents;
+    totals[item.currency].depositHeldCents += item.amounts.depositHeldCents;
+  }
+  return totals;
 }
 
 async function rentRollMoney(db: DbAdapter, agreementId: string | null, asOf?: string) {
@@ -141,7 +237,7 @@ async function rentRollMoney(db: DbAdapter, agreementId: string | null, asOf?: s
   }
   try {
     const { agreementReceivable } = await import("../ledger/statements.js");
-    const asOfDate = asOf ?? new Date().toISOString().slice(0, 10);
+    const asOfDate = asOf ?? utcToday();
     const rec = await agreementReceivable(db, agreementId, asOfDate);
     return {
       chargedCents: rec.chargedCents,

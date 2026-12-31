@@ -2821,6 +2821,7 @@ export interface components {
                 occupancy?: string;
                 tenantSummary?: string | null;
                 areaSqFt?: number | null;
+                continuedFromLineage?: boolean;
                 parties?: {
                     id?: string;
                     displayName?: string;
@@ -2829,6 +2830,17 @@ export interface components {
             total?: number;
             limit?: number;
             offset?: number;
+            totalsByCurrency?: {
+                [key: string]: {
+                    baseRentCents?: number;
+                    depositCents?: number;
+                    chargedCents?: number;
+                    paidCents?: number;
+                    outstandingCents?: number;
+                    overdueCents?: number;
+                    depositHeldCents?: number;
+                };
+            };
         };
     };
     responses: {
@@ -4213,7 +4225,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Derived rent roll with occupancy rollups */
+            /** @description Derived rent roll with occupancy rollups. Successor spaces created by a split or merge with occupancyResolution continue show the continued agreement at read time without rewriting agreement_spaces. continuedFromLineage is true when the row agreement comes only through continuity. totalsByCurrency is computed from all filtered rows before pagination and counts each agreement once per currency. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4684,6 +4696,8 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
+                /** @description Restricts entries to those recorded on the space, plus continued-agreement entries inherited by a successor after continuity has begun. */
+                spaceId?: string;
             };
             header?: never;
             path?: never;
@@ -4893,6 +4907,8 @@ export interface operations {
                 agreementId?: string;
                 partyId?: string;
                 assetId?: string;
+                /** @description Restricts charges to the space and its descendants. Successor spaces with recorded occupancy continuity also include the continued agreement charges recorded on the original space. */
+                spaceId?: string;
             };
             header?: never;
             path?: never;
@@ -5127,6 +5143,8 @@ export interface operations {
         parameters: {
             query?: {
                 asOf?: string;
+                /** @description Restricts aging to charges recorded on the space, plus continued-agreement charges inherited by a successor after continuity has begun as of the report date. */
+                spaceId?: string;
             };
             header?: never;
             path?: never;
@@ -5716,7 +5734,10 @@ export interface operations {
     };
     getProfitAndLoss: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Space filter. Direct recorded-space matches are preserved. A successor with occupancy continuity also includes continued-agreement lines whose recorded space is empty or linked to the same agreement, when the report cutoff is on or after continuity began. */
+                spaceId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5734,7 +5755,10 @@ export interface operations {
     };
     getNoi: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Space filter using the same continuity matching as profit and loss. */
+                spaceId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5752,7 +5776,10 @@ export interface operations {
     };
     getCashFlow: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Space filter using the same continuity matching as profit and loss. */
+                spaceId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5770,7 +5797,11 @@ export interface operations {
     };
     getTrialBalance: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Space filter using continuity matching at the as-of cutoff. */
+                spaceId?: string;
+                asOf?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5790,6 +5821,8 @@ export interface operations {
         parameters: {
             query: {
                 accountId: string;
+                /** @description Space filter using the same continuity matching as profit and loss. */
+                spaceId?: string;
             };
             header?: never;
             path?: never;

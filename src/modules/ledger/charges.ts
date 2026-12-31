@@ -13,6 +13,8 @@ import { postJournalEntry } from "./posting.js";
 import { requireLedgerCapability } from "./rbac.js";
 import { entryIsReversed } from "./reversals.js";
 import { writeAudit } from "../audit/service.js";
+import { utcToday } from "../atlas/dates.js";
+import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
 
 export interface ChargePreviewInput {
   agreementId: string;
@@ -287,27 +289,64 @@ export async function listCharges(
     )`);
     params.push(filters.assetId, filters.assetId);
   }
+  const where = clauses.join(" AND ");
+  const candidates = await db.all<Record<string, unknown>>(
+    `SELECT * FROM charges WHERE ${where} ORDER BY due_date, created_at`,
+    params,
+  );
+  const rows = [];
+  const seen = new Set<string>();
   if (filters.spaceId) {
     const { descendantIds } = await import("../atlas/lineage.js");
     const related = [filters.spaceId, ...(await descendantIds(db, filters.spaceId))];
-    const placeholders = related.map(() => "?").join(", ");
-    clauses.push(`(
-      space_id IN (${placeholders})
-      OR agreement_id IN (SELECT agreement_id FROM agreement_spaces WHERE space_id IN (${placeholders}))
-    )`);
-    params.push(...related, ...related);
+    const relatedSet = new Set(related);
+    const cutoff = utcToday();
+    for (const row of candidates) {
+      const chargeId = String(row.id);
+      if (seen.has(chargeId)) continue;
+      const recorded = (row.space_id as string | null) ?? null;
+      let matched = recorded != null && relatedSet.has(recorded);
+      if (!matched && row.agreement_id) {
+        for (const spaceId of related) {
+          const direct = await db.get("SELECT space_id FROM agreement_spaces WHERE agreement_id = ? AND space_id = ?", [
+            row.agreement_id,
+            spaceId,
+          ]);
+          if (direct) {
+            matched = true;
+            break;
+          }
+          if (await inheritedRecordMatchesSpace(db, spaceId, String(row.agreement_id), recorded, cutoff)) {
+            matched = true;
+            break;
+          }
+        }
+      } else if (!matched) {
+        for (const spaceId of related) {
+          if (await inheritedRecordMatchesSpace(db, spaceId, (row.agreement_id as string | null) ?? null, recorded, cutoff)) {
+            matched = true;
+            break;
+          }
+        }
+      }
+      if (!matched) continue;
+      seen.add(chargeId);
+      rows.push(row);
+    }
+  } else {
+    for (const row of candidates) {
+      const chargeId = String(row.id);
+      if (seen.has(chargeId)) continue;
+      seen.add(chargeId);
+      rows.push(row);
+    }
   }
-  const where = clauses.join(" AND ");
-  const total = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM charges WHERE ${where}`, params);
-  const rows = await db.all<Record<string, unknown>>(
-    `SELECT * FROM charges WHERE ${where} ORDER BY due_date, created_at LIMIT ? OFFSET ?`,
-    [...params, page.limit, page.offset],
-  );
+  const pageRows = rows.slice(page.offset, page.offset + page.limit);
   const items = [];
-  for (const row of rows) {
+  for (const row of pageRows) {
     items.push(mapCharge(row, await chargeStatus(db, String(row.id)), await chargeOpenAmount(db, String(row.id))));
   }
-  return pageResult(items, Number(total?.n ?? 0), page);
+  return pageResult(items, rows.length, page);
 }
 
 export async function getCharge(db: DbAdapter, actor: AuthUser, id: string) {

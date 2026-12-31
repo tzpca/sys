@@ -4,6 +4,8 @@ import { assertEntityVisible, entityFilterSql } from "../../scope.js";
 import type { AuthUser } from "../auth/types.js";
 import { todayIso } from "./dates.js";
 import { requireLedgerCapability } from "./rbac.js";
+import { inheritedRecordMatchesSpace } from "../atlas/lineage.js";
+import { utcToday } from "../atlas/dates.js";
 
 export interface ReportFilters {
   from?: string;
@@ -74,27 +76,34 @@ async function loadLines(db: DbAdapter, actor: AuthUser, filters: ReportFilters,
      ORDER BY e.posting_date, e.entry_number, l.line_number`,
     params,
   );
+  const cutoff = asOf ?? filters.asOf ?? filters.to ?? utcToday();
   const out: LineRow[] = [];
   for (const row of rows) {
-    if (await lineMatchesAssetSpace(db, row, filters)) out.push(row);
+    if (await lineMatchesAssetSpace(db, row, filters, cutoff)) out.push(row);
   }
   return out;
 }
 
-async function lineMatchesAssetSpace(db: DbAdapter, row: LineRow, filters: ReportFilters): Promise<boolean> {
+async function lineMatchesAssetSpace(
+  db: DbAdapter,
+  row: LineRow,
+  filters: ReportFilters,
+  cutoff: string,
+): Promise<boolean> {
   if (!filters.assetId && !filters.spaceId) return true;
   const spaceId = row.line_space_id ?? row.entry_space_id;
   const assetId = row.line_asset_id ?? row.entry_asset_id;
   if (filters.spaceId) {
-    if (spaceId) return spaceId === filters.spaceId;
-    if (row.agreement_id) {
+    if (spaceId) {
+      if (spaceId === filters.spaceId) return true;
+    } else if (row.agreement_id) {
       const hit = await db.get("SELECT space_id FROM agreement_spaces WHERE agreement_id = ? AND space_id = ?", [
         row.agreement_id,
         filters.spaceId,
       ]);
-      return Boolean(hit);
+      if (hit) return true;
     }
-    return false;
+    return inheritedRecordMatchesSpace(db, filters.spaceId, row.agreement_id, spaceId, cutoff);
   }
   if (filters.assetId) {
     if (assetId) return assetId === filters.assetId;
