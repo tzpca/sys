@@ -602,6 +602,36 @@ describe("PostgreSQL parity review fixes for monetary reads and sums", () => {
     setClockForTests(null);
   });
 
+  it("rejects fractional or out-of-range payment allocations with HTTP 400", async () => {
+    const { app, db, cookie, seeded } = await setupLedgerApp();
+    const agreement = await createActiveAgreement(app, cookie, seeded);
+    const charge = await json(app, "POST", "/api/v1/ledger/charges", {
+      agreementId: agreement.id, chargeType: "rent", serviceStart: "2026-06-01",
+      serviceEnd: "2026-06-30", dueDate: "2026-06-01",
+    }, idem(cookie));
+    assert.equal(charge.status, 200, JSON.stringify(charge.body));
+    const before = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM payments");
+    for (const amountCents of [10.5, 9007199254740992, -9007199254740992]) {
+      const preview = await json(app, "POST", "/api/v1/ledger/payments/preview", {
+        partyId: seeded.party.id, agreementId: agreement.id, amountCents: 100000, paymentDate: "2026-06-10",
+        method: "cheque", allocations: [{ chargeId: charge.body.id, amountCents }],
+      }, { cookie });
+      assert.equal(preview.status, 400, JSON.stringify(preview.body));
+      assert.equal(preview.body.error.code, "invalid_input");
+      const posted = await json(app, "POST", "/api/v1/ledger/payments", {
+        partyId: seeded.party.id, agreementId: agreement.id, amountCents: 100000, paymentDate: "2026-06-10",
+        method: "cheque", allocations: [{ chargeId: charge.body.id, amountCents }],
+      }, idem(cookie));
+      assert.equal(posted.status, 400, JSON.stringify(posted.body));
+      assert.equal(posted.body.error.code, "invalid_input");
+    }
+    const after = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM payments");
+    assert.equal(after?.n, before?.n);
+    await app.close();
+    await db.close();
+    setClockForTests(null);
+  });
+
   it("keeps checked monetary addition and subtraction inside the safe-integer range", () => {
     assert.equal(addCents(3_000_000_000, 3_000_000_000), 6_000_000_000);
     assert.equal(subCents(6_000_000_000, 3_000_000_000), 3_000_000_000);

@@ -101,6 +101,13 @@ export async function unappliedCredit(db: DbAdapter, agreementId: string): Promi
   return addCents(subCents(leftover, used), restored);
 }
 
+function validatedAllocationTotal(allocations: AllocationInput[]): number {
+  for (const allocation of allocations) {
+    assertPositiveCents(allocation.amountCents, "allocation amountCents");
+  }
+  return sumCents(allocations.map((item) => item.amountCents));
+}
+
 async function applyAllocations(
   db: DbAdapter,
   holdingEntityId: string,
@@ -144,7 +151,7 @@ export async function previewPayment(db: DbAdapter, actor: AuthUser, input: Paym
   assertEntityVisible(actor, agreement.holding_entity_id);
   assertPositiveCents(input.amountCents, "amountCents");
   const allocations = input.allocations ?? [];
-  const allocated = sumCents(allocations.map((item) => item.amountCents));
+  const allocated = validatedAllocationTotal(allocations);
   if (allocated > input.amountCents) throw conflict("Allocation exceeds the payment amount", "allocation_exceeded");
   const unappliedCents = subCents(input.amountCents, allocated);
   return {
@@ -181,7 +188,7 @@ export async function postPayment(
   const ar = await systemAccount(db, book.id, "accounts_receivable");
   const credits = await systemAccount(db, book.id, "unapplied_credits");
   const allocations = input.allocations ?? [];
-  const allocated = sumCents(allocations.map((item) => Number(item.amountCents)));
+  const allocated = validatedAllocationTotal(allocations);
   if (allocated > input.amountCents) throw conflict("Allocation exceeds the payment amount", "allocation_exceeded");
   const paymentId = newId();
   const lines = [
@@ -239,7 +246,7 @@ export async function allocatePayment(
   requireLedgerCapability(actor.role, "log_payments");
   const payment = await getPayment(db, actor, paymentId);
   const available = await paymentUnallocated(db, paymentId);
-  const total = sumCents(allocations.map((item) => item.amountCents));
+  const total = validatedAllocationTotal(allocations);
   if (total > available) throw conflict("Allocation exceeds the unallocated payment amount", "allocation_exceeded");
   const book = await requireBook(db, String(payment.holdingEntityId));
   const ar = await systemAccount(db, book.id, "accounts_receivable");
@@ -279,7 +286,7 @@ export async function allocateCredit(
   const agreement = await agreementEntity(db, input.agreementId);
   assertEntityVisible(actor, agreement.holding_entity_id);
   const available = await unappliedCredit(db, input.agreementId);
-  const total = sumCents(input.allocations.map((item) => item.amountCents));
+  const total = validatedAllocationTotal(input.allocations);
   if (total > available) throw conflict("Allocation exceeds unapplied credits", "allocation_exceeded");
   const book = await requireBook(db, agreement.holding_entity_id);
   const ar = await systemAccount(db, book.id, "accounts_receivable");
