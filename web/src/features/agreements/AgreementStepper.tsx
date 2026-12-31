@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type Page } from "../../api/client";
+import { formatMoney, inputToCents, labelFor } from "../../format";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 
@@ -18,8 +19,8 @@ export function AgreementStepper({ open, onClose }: { open: boolean; onClose: ()
   const [partyRoles, setPartyRoles] = useState<Array<{ partyId: string; role: string }>>([]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [baseRentCents, setBaseRentCents] = useState("100000");
-  const [depositCents, setDepositCents] = useState("100000");
+  const [baseRentCents, setBaseRentCents] = useState("1000.00");
+  const [depositCents, setDepositCents] = useState("1000.00");
   const [escalationType, setEscalationType] = useState("none");
   const [nnnCam, setNnnCam] = useState("");
   const [error, setError] = useState("");
@@ -51,8 +52,8 @@ export function AgreementStepper({ open, onClose }: { open: boolean; onClose: ()
         parties: partyRoles,
         startDate,
         endDate: endDate || null,
-        baseRentCents: Number(baseRentCents),
-        depositCents: Number(depositCents),
+        baseRentCents: inputToCents(baseRentCents),
+        depositCents: inputToCents(depositCents),
         currency: "CAD",
         escalationType,
         nnnCamClauses: nnnCam ? { notes: nnnCam } : null,
@@ -116,8 +117,8 @@ export function AgreementStepper({ open, onClose }: { open: boolean; onClose: ()
           <div className="stack">
             <label>Start date<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
             <label>End date<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
-            <label>Base rent (cents)<input value={baseRentCents} onChange={(e) => setBaseRentCents(e.target.value)} /></label>
-            <label>Deposit (cents)<input value={depositCents} onChange={(e) => setDepositCents(e.target.value)} /></label>
+            <label>Base rent (CAD)<input value={baseRentCents} onChange={(e) => setBaseRentCents(e.target.value)} /></label>
+            <label>Deposit (CAD)<input value={depositCents} onChange={(e) => setDepositCents(e.target.value)} /></label>
             <label>Escalation
               <select value={escalationType} onChange={(e) => setEscalationType(e.target.value)}>
                 {["none", "fixed_amount", "fixed_percent", "cpi"].map((item) => <option key={item}>{item}</option>)}
@@ -129,7 +130,7 @@ export function AgreementStepper({ open, onClose }: { open: boolean; onClose: ()
         ) : null}
         {step === 3 ? (
           <div className="stack">
-            <p>Spaces: {spaces.filter((space) => spaceIds.includes(space.spaceId)).map((space) => `${space.spaceCode} ${space.spaceName}`).join(", ") || "none"} · Parties: {partyRoles.length} · Rent {baseRentCents} cents · Escalation {escalationType}</p>
+            <p>Spaces: {spaces.filter((space) => spaceIds.includes(space.spaceId)).map((space) => `${space.spaceCode} ${space.spaceName}`).join(", ") || "none"} · Parties: {partyRoles.length} · Rent {formatMoney(inputToCents(baseRentCents))} · Escalation {labelFor(escalationType)}</p>
             {error ? <p role="alert">{error}</p> : null}
             <button type="button" onClick={() => save(false)}>Save as Draft</button>
             <button className="primary" type="button" onClick={() => save(true)}>Activate</button>

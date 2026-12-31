@@ -5,6 +5,7 @@ import { parsePage } from "../../http.js";
 import type { AuthUser } from "../auth/types.js";
 import { partySchema } from "./schemas.js";
 import { createParty, findDuplicates, getParty, listParties, patchParty } from "./service.js";
+import { partySummary } from "../dossiers/summaries.js";
 
 function actor(request: { user: AuthUser | null }): AuthUser {
   if (!request.user) {
@@ -41,6 +42,11 @@ export async function registerPartyRoutes(app: FastifyInstance, db: DbAdapter): 
   app.get("/api/v1/parties/:id", async (request) => {
     const { id } = request.params as { id: string };
     return getParty(db, actor(request), id);
+  });
+
+  app.get("/api/v1/parties/:id/summary", async (request) => {
+    const { id } = request.params as { id: string };
+    return partySummary(db, actor(request), id);
   });
 
   app.patch("/api/v1/parties/:id", async (request) => {

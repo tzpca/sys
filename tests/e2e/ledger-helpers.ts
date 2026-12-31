@@ -104,7 +104,7 @@ export async function fillChargeDetails(
   await panel.getByLabel("Service end").fill(options.serviceEnd ?? date);
   await panel.getByLabel("Due date").fill(options.dueDate ?? date);
   if (options.overrideCents) {
-    await panel.getByLabel("Amount override (cents)").fill(options.overrideCents);
+    await panel.getByLabel("Amount override (CAD)").fill(options.overrideCents);
     await panel.getByLabel("Override reason").fill(options.overrideReason ?? "Synthetic QA override");
   }
 }

@@ -41,8 +41,10 @@ describe("AC-8 Live rent roll and scoped search", () => {
 
     const search = await json(app, "GET", "/api/v1/search?q=Sample", undefined, { cookie });
     assert.ok(search.body.assets.length >= 1);
-    assert.ok(search.body.actions.includes("New Agreement"));
-    assert.ok(search.body.actions.includes("New Holding Entity"));
+    assert.equal(search.body.actions.includes("New Agreement"), false);
+    const emptySearch = await json(app, "GET", "/api/v1/search?q=", undefined, { cookie });
+    assert.ok(emptySearch.body.actions.includes("New Agreement"));
+    assert.ok(emptySearch.body.actions.includes("New Holding Entity"));
     assert.equal(typeof occupied.body.items[0].areaSqFt === "number" || occupied.body.items[0].areaSqFt === null, true);
 
     const roleSearch = await json(app, "GET", "/api/v1/search?q=occupant", undefined, { cookie });

@@ -839,9 +839,62 @@ paths:
           in: query
           schema:
             type: string
+        - name: includeRetired
+          in: query
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Scoped search results and permitted actions
+  /assets/{id}/summary:
+    get:
+      operationId: getAssetSummary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Read-only asset dossier summary
+  /spaces/{id}/summary:
+    get:
+      operationId: getSpaceSummary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Read-only space dossier summary
+  /parties/{id}/summary:
+    get:
+      operationId: getPartySummary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Read-only party dossier summary
+  /agreements/{id}/summary:
+    get:
+      operationId: getAgreementSummary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Read-only agreement dossier summary
   /audit:
     get:
       operationId: listAudit

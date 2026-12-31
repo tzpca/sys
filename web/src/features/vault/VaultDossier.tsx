@@ -8,6 +8,8 @@ import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 import { DossierHeader } from "../../components/DossierHeader";
 import { Drawer } from "../../components/Drawer";
 import { canUpload } from "./labels";
+import { RecordPicker } from "../../components/RecordPicker";
+import { formatTimestamp, labelFor } from "../../format";
 import { downloadSigned, FilePreview } from "./FilePreview";
 
 export function VaultDossier({ user }: { user: AuthUser }) {
@@ -23,6 +25,7 @@ export function VaultDossier({ user }: { user: AuthUser }) {
   const [linkType, setLinkType] = useState("asset");
   const [linkId, setLinkId] = useState("");
   const [removeReason, setRemoveReason] = useState("");
+  const [removeLinkId, setRemoveLinkId] = useState("");
   const [replaceName, setReplaceName] = useState("");
   const [replaceFile, setReplaceFile] = useState<File | null>(null);
 
@@ -44,7 +47,7 @@ export function VaultDossier({ user }: { user: AuthUser }) {
     <section className="stack">
       <Breadcrumbs items={[{ label: "Document Vault", to: "/vault?section=vault" }, { label: data.title }]} />
       <DossierHeader title={data.title} status={data.status} kpis={[
-        { label: "Category", value: data.category },
+        { label: "Category", value: labelFor(data.category) },
         { label: "Reference", value: data.reference ?? "—" },
         { label: "Version", value: String(data.currentVersionNumber) },
       ]} actions={canUpload(user.role) ? (
@@ -62,11 +65,11 @@ export function VaultDossier({ user }: { user: AuthUser }) {
       <h2>Linked records</h2>
       <ul>
         {activeLinks.map((link: any) => (
-          <li key={link.id}><Link to={hrefFor(link)}>{link.targetType} {link.targetId}</Link></li>
+          <li key={link.id}><Link to={hrefFor(link)}>{link.label ?? labelFor(link.targetType)}</Link></li>
         ))}
       </ul>
       <h2>Versions</h2>
-      <ol>{data.versions?.map((version: any) => <li key={version.id}>v{version.versionNumber} · {version.fileName}</li>)}</ol>
+      <ol>{data.versions?.map((version: any) => <li key={version.id}>v{version.versionNumber} · {version.fileName ?? "Untitled file"} · {formatTimestamp(version.createdAt)}</li>)}</ol>
       <h2>Activity</h2>
       <ActivityFeed items={activity} />
       <Drawer title="Edit document details" open={editOpen} onClose={() => setEditOpen(false)}>
@@ -89,18 +92,24 @@ export function VaultDossier({ user }: { user: AuthUser }) {
           await api.patch(`/api/v1/vault/documents/${id}`, {
             expectedVersion: data.version,
             addLinks: linkId ? [{ targetType: linkType, targetId: linkId }] : [],
-            removeLinks: removeReason && activeLinks[0] ? [{ targetType: activeLinks[0].targetType, targetId: activeLinks[0].targetId, reason: removeReason }] : [],
+            removeLinks: removeReason && removeLinkId ? [{ targetType: activeLinks.find((link: any) => link.id === removeLinkId)?.targetType, targetId: activeLinks.find((link: any) => link.id === removeLinkId)?.targetId, reason: removeReason }] : [],
           });
           await reload();
         }}
       >
         <label>Link type
           <select value={linkType} onChange={(event) => setLinkType(event.target.value)}>
-            {["holding_entity", "asset", "space", "party", "agreement"].map((value) => <option key={value} value={value}>{value}</option>)}
+            {["holding_entity", "asset", "space", "party", "agreement"].map((value) => <option key={value} value={value}>{labelFor(value)}</option>)}
           </select>
         </label>
-        <label>Record ID<input value={linkId} onChange={(event) => setLinkId(event.target.value)} /></label>
-        <label>Remove first link reason<input value={removeReason} onChange={(event) => setRemoveReason(event.target.value)} /></label>
+        <RecordPicker label="Record" targetType={linkType} value={linkId} onChange={setLinkId} holdingEntityId={data.holdingEntityId} />
+        <label>Remove link
+          <select value={removeLinkId} onChange={(event) => setRemoveLinkId(event.target.value)}>
+            <option value="">None</option>
+            {activeLinks.map((link: any) => <option key={link.id} value={link.id}>{link.label ?? labelFor(link.targetType)}</option>)}
+          </select>
+        </label>
+        <label>Remove reason<input value={removeReason} onChange={(event) => setRemoveReason(event.target.value)} /></label>
       </ConfirmDrawer>
       <ConfirmDrawer
         title="Upload replacement version"

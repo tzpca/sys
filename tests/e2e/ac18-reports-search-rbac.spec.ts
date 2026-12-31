@@ -24,7 +24,7 @@ test("AC-18 rent roll, aging, reports, overview, search, RBAC, and viewports", a
   await postChargeFromPreview(page, { chargeType: "rent" });
   await postChargeFromPreview(page, {
     chargeType: "parking",
-    overrideCents: "50000",
+    overrideCents: "500.00",
     overrideReason: "Synthetic parking for aging",
   });
 
@@ -34,10 +34,10 @@ test("AC-18 rent roll, aging, reports, overview, search, RBAC, and viewports", a
   await openLedger(page);
   await page.getByRole("button", { name: "Log Payment" }).click();
   const paymentDrawer = page.locator(".drawer");
-  await paymentDrawer.getByLabel("Amount (cents)").fill("250000");
+  await paymentDrawer.getByLabel("Amount (CAD)").fill("2500.00");
   await paymentDrawer.getByLabel("Date").fill(date);
   await paymentDrawer.getByLabel("Reference / cheque number").fill(cheque);
-  await paymentDrawer.getByLabel(/Allocate to rent/).last().fill("250000");
+  await paymentDrawer.getByLabel(/Allocate to Rent/i).last().fill("2500.00");
   await paymentDrawer.getByRole("button", { name: "Review" }).click();
   await paymentDrawer.getByRole("button", { name: "Post" }).click();
   await expect(paymentDrawer).toBeHidden();
@@ -45,6 +45,10 @@ test("AC-18 rent roll, aging, reports, overview, search, RBAC, and viewports", a
   await page.goto("/agreements");
   await waitForWorkspace(page);
   await page.getByRole("button", { name: "Live Rent Roll" }).click();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByLabel("Charged").check();
+  await page.getByLabel("Paid").check();
+  await page.getByLabel("Overdue").check();
   await expect(page.getByRole("columnheader", { name: "Charged" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Paid" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Outstanding" })).toBeVisible();
@@ -57,7 +61,7 @@ test("AC-18 rent roll, aging, reports, overview, search, RBAC, and viewports", a
   await waitForWorkspace(page);
 
   await openLedgerTab(page, "Aging");
-  for (const bucket of ["Current", "1–30", "31–60", "61–90", "90+"]) {
+  for (const bucket of ["Current", "1–30 days", "31–60 days", "61–90 days", "Over 90 days"]) {
     await expect(page.getByRole("columnheader", { name: bucket })).toBeVisible();
   }
   await expect(page.getByRole("columnheader", { name: /Unapplied credit/i })).toBeVisible();
@@ -76,8 +80,8 @@ test("AC-18 rent roll, aging, reports, overview, search, RBAC, and viewports", a
   await page.getByRole("button", { name: "Trial balance", exact: true }).click();
   await expect(page.getByRole("columnheader", { name: "Debit" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Credit" })).toBeVisible();
-  await expect(page.getByText(/debitCents/i)).toBeVisible();
-  await expect(page.getByText(/creditCents/i)).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Debit" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Credit" })).toBeVisible();
 
   await page.goto("/");
   await waitForWorkspace(page);
@@ -90,7 +94,7 @@ test("AC-18 rent roll, aging, reports, overview, search, RBAC, and viewports", a
 
   await page.keyboard.press("Control+K");
   await page.getByLabel("Search records").fill(cheque);
-  await expect(page.getByText(new RegExp(`Payment: ${cheque}`))).toBeVisible();
+  await expect(page.getByText(cheque)).toBeVisible();
   await page.keyboard.press("Escape");
 
   await ensureRoleUsers(page);

@@ -29,7 +29,10 @@ export function FallbackCanvas({
   if (located.length === 0) {
     return <p>No mapped locations yet.</p>;
   }
-  const points = located.flatMap((feature) => positionsOf(feature.geometry));
+  const selectedFeature = selected
+    ? located.find((feature) => `${feature.properties?.kind ?? "asset"}:${feature.properties?.id ?? feature.id}` === selected)
+    : null;
+  const points = (selectedFeature ? [selectedFeature] : located).flatMap((feature) => positionsOf(feature.geometry));
   const xs = points.map((point) => point[0]);
   const ys = points.map((point) => point[1]);
   const minX = Math.min(...xs);

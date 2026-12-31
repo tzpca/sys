@@ -5,7 +5,9 @@ import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { ActionsMenu } from "../../components/ActionsMenu";
 import { DossierHeader } from "../../components/DossierHeader";
-import { canAdmin, canMutate } from "../../format";
+import { canAdmin, canMutate, formatArea, formatDate, formatMoney, labelFor } from "../../format";
+import { EmptyState, ErrorState, LoadingState } from "../../components/LoadState";
+import { RecordLink } from "../../components/RecordLink";
 import { EditAssetDrawer, EditEntityDrawer, EditSpaceDrawer } from "./EditDrawers";
 import { AssetFinancialsPanel, EntityLedgerPanel, SpaceFinancialsPanel } from "../ledger/FinancialPanels";
 import { SplitStepper } from "../atlas/SplitStepper";
@@ -49,7 +51,7 @@ export function EntityDossier({ user }: { user: AuthUser }) {
       <Breadcrumbs items={[{ label: "Admin", to: "/admin" }, { label: data.legalName }]} />
       <DossierHeader title={data.legalName} status="active" kpis={[
         { label: "Assets", value: String(data.assets?.length ?? 0) },
-        { label: "Portfolio", value: data.portfolioId ?? "None" },
+        { label: "Portfolio", value: data.portfolioName ?? data.portfolio?.name ?? "None" },
         { label: "Tax jurisdiction", value: data.taxJurisdiction ?? "—" },
       ]} actions={canAdmin(user.role) ? (
         <ActionsMenu>
@@ -59,7 +61,21 @@ export function EntityDossier({ user }: { user: AuthUser }) {
       <Tabs tabs={["Overview", "Assets", "Ownership", "Ledger", "Documents", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? <p>{data.notes ?? "No notes."}</p> : null}
       {tab === "Assets" ? <ul>{data.assets?.map((asset: any) => <li key={asset.id}><Link to={`/assets/${asset.id}`}>{asset.name}</Link></li>)}</ul> : null}
-      {tab === "Ownership" ? <pre>{JSON.stringify(data.ownershipSplits, null, 2)}</pre> : null}
+      {tab === "Ownership" ? (
+        (data.ownershipSplits ?? []).length === 0 ? <EmptyState>No ownership split recorded.</EmptyState> : (
+          <table>
+            <thead><tr><th>Owner</th><th>Share</th></tr></thead>
+            <tbody>
+              {(data.ownershipSplits ?? []).map((split: any, index: number) => (
+                <tr key={index}>
+                  <td>{split.partyId ? <a href={`/parties/${split.partyId}`}>{split.name ?? split.partyName ?? "Owner"}</a> : (split.name ?? "Owner")}</td>
+                  <td className="num">{((Number(split.percentBps ?? 0)) / 100).toFixed(2)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      ) : null}
       {tab === "Ledger" && id ? <EntityLedgerPanel entityId={id} /> : null}
       {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="holding entity" role={user.role} onUpload={() => setUploadOpen(true)} /> : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
@@ -79,7 +95,18 @@ export function AssetDossier({ user }: { user: AuthUser }) {
   const [editOpen, setEditOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [history, setHistory] = useState<any>(null);
+  const [summary, setSummary] = useState<any>(null);
+  const [summaryError, setSummaryError] = useState(false);
   const activity = useActivity("asset", id);
+  async function loadSummary() {
+    if (!id) return;
+    try {
+      setSummary(await api.get(`/api/v1/assets/${id}/summary`));
+      setSummaryError(false);
+    } catch {
+      setSummaryError(true);
+    }
+  }
   useEffect(() => {
     if (!id) return;
     api.get(`/api/v1/assets/${id}`).then(setData);
@@ -90,32 +117,56 @@ export function AssetDossier({ user }: { user: AuthUser }) {
     });
     api.get<{ items: any[] }>("/api/v1/agreements?limit=200").then((result) => setAgreements(result.items));
     api.get(`/api/v1/assets/${id}/spatial-history`).then(setHistory).catch(() => setHistory(null));
+    void loadSummary();
   }, [id]);
-  if (!data) return <p>Loading…</p>;
+  if (!data) return <LoadingState />;
   const related = agreements.filter((item) => item.spaces?.some((space: any) => space.assetId === id));
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Assets", to: "/assets" }, { label: data.name }]} />
       <DossierHeader title={data.name} status={data.status} kpis={[
-        { label: "Class", value: data.assetClass },
-        { label: "Currency", value: data.currency },
-        { label: "Spaces", value: String(spaceCount) },
-      ]} actions={canMutate(user.role) ? (
+        { label: "Holding Entity", value: summary?.holdingEntityName ?? "—" },
+        { label: "Address", value: data.address ?? "—" },
+        { label: "Total area", value: summary?.totalAreaSqFt != null ? formatArea(summary.totalAreaSqFt) : "Area not recorded" },
+        { label: "Occupancy", value: summary ? `${labelFor(summary.occupancy)} · ${summary.occupancySummary}` : "—" },
+        { label: "Spaces", value: String(summary?.spaceCount ?? spaceCount) },
+        { label: "Monthly rent", value: summary?.monthlyRentByCurrency ? Object.entries(summary.monthlyRentByCurrency).map(([currency, cents]) => formatMoney(Number(cents), currency)).join(" · ") || "—" : "—" },
+      ]} mapAction={<Link className="button" to={`/assets/atlas?select=asset:${data.id}`}>View on map</Link>} actions={canMutate(user.role) ? (
         <ActionsMenu>
           <button type="button" onClick={() => setEditOpen(true)}>Edit Asset</button>
           {!data.hasLocation ? <Link to={`/assets/atlas?select=asset:${data.id}`}>Set location</Link> : null}
         </ActionsMenu>
       ) : null} />
-      <p><Link to={`/assets/atlas?select=asset:${data.id}`}>View on map</Link></p>
       {!data.hasLocation ? <p>{data.name} has no map location yet.</p> : null}
       <Tabs tabs={["Overview", "Spaces", "Agreements", "Financials", "Documents", "Operations", "Activity"]} current={tab} onChange={setTab} />
-      {tab === "Overview" ? <p>{data.address ?? "No address"} · <Link to={`/entities/${data.holdingEntityId}`}>Holding Entity</Link></p> : null}
-      {tab === "Overview" && history ? <p>Spatial versions: {history.versions?.length ?? 0}</p> : null}
+      {tab === "Overview" ? (
+        <div className="stack">
+          {summaryError ? <ErrorState section="overview" onRetry={() => void loadSummary()} /> : null}
+          <p>{data.address ?? "No address"} · <Link to={`/entities/${data.holdingEntityId}`}>{summary?.holdingEntityName ?? "Holding Entity"}</Link></p>
+          <p>Current tenants: {(summary?.tenants ?? []).map((tenant: any) => <Link key={tenant.id} to={`/parties/${tenant.id}`}>{tenant.displayName} </Link>)}</p>
+          {history ? <p>Spatial versions: {history.versions?.length ?? 0}</p> : null}
+        </div>
+      ) : null}
       {tab === "Spaces" ? <SpaceTree nodes={tree} /> : null}
-      {tab === "Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
-      {tab === "Financials" && id ? <AssetFinancialsPanel assetId={id} /> : null}
+      {tab === "Agreements" ? (
+        <div className="stack">
+          <h2>Active & upcoming</h2>
+          {(summary?.agreements?.current ?? related.filter((item) => item.status === "active" || item.status === "draft")).length === 0 ? <EmptyState>No agreements recorded for this property.</EmptyState> : (
+            <ul>{(summary?.agreements?.current ?? related).map((item: any) => (
+              <li key={item.id}><RecordLink to={`/agreements/${item.id}`} label={item.code} /> · {item.tenant ?? "—"} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents ?? item.baseRentCents, item.currency)} · {labelFor(item.status)}</li>
+            ))}</ul>
+          )}
+          <h2>Historical</h2>
+          {(summary?.agreements?.historical ?? []).length === 0 ? <EmptyState>No historical agreements recorded for this property.</EmptyState> : (
+            <ul>{(summary?.agreements?.historical ?? []).map((item: any) => (
+              <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.status)}</li>
+            ))}</ul>
+          )}
+        </div>
+      ) : null}
+      {tab === "Financials" && id ? <AssetFinancialsPanel assetId={id} summary={summary} /> : null}
       {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="property" role={user.role} onUpload={() => setUploadOpen(true)} /> : null}
-      {tab === "Operations" ? <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul> : null}
+      {tab === "Operations" ? ((data.operations?.workOrders ?? []).length === 0 ? <EmptyState>No work orders for this asset.</EmptyState> : <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul>) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <EditAssetDrawer open={editOpen} asset={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/assets/${id}`).then(setData)} />
       <UploadDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} defaultEntityId={data.holdingEntityId} suggestedTarget={id ? { targetType: "asset", targetId: id, label: data.name } : undefined} suggestedLabel={data.name} />
@@ -128,7 +179,7 @@ function SpaceTree({ nodes }: { nodes: any[] }): ReactNode {
     <ul>
       {nodes.map((node) => (
         <li key={node.id}>
-          <Link to={`/spaces/${node.id}`}>{node.code} {node.name}</Link>
+          <RecordLink to={`/spaces/${node.id}`} label={`${node.code} ${node.name}`} />
           {node.children?.length ? <SpaceTree nodes={node.children} /> : null}
         </li>
       ))}
@@ -148,6 +199,7 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
   const [history, setHistory] = useState<any>(null);
   const [siblings, setSiblings] = useState<any[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [summary, setSummary] = useState<any>(null);
   const activity = useActivity("space", id);
   useEffect(() => {
     if (!id) return;
@@ -162,8 +214,9 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
         setSiblings(page.items.filter((item) => item.id !== space.id && (item.parentSpaceId ?? null) === (space.parentSpaceId ?? null)));
       });
     }).catch(() => setSiblings([]));
+    api.get(`/api/v1/spaces/${id}/summary`).then(setSummary).catch(() => setSummary(null));
   }, [id]);
-  if (!data) return <p>Loading…</p>;
+  if (!data) return <LoadingState />;
   const related = agreements.filter((item) => item.spaces?.some((space: any) => space.id === id));
   const retiredAsOf = data.retiredAt
     ? new Date(Date.parse(`${data.retiredAt}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
@@ -179,33 +232,52 @@ export function SpaceDossier({ user }: { user: AuthUser }) {
         { label: data.code },
       ]} />
       <DossierHeader title={`${data.code} ${data.name}`} status={data.status} kpis={[
-        { label: "Type", value: data.spaceType },
-        { label: "Area (sq ft)", value: data.areaSqFt ?? "—" },
+        { label: "Property", value: summary?.assetName ?? asset?.name ?? "—" },
+        { label: "Type", value: labelFor(data.spaceType) },
+        { label: "Area", value: summary?.totalAreaSqFt != null || data.areaSqFt != null ? formatArea(summary?.totalAreaSqFt ?? data.areaSqFt) : "Area not recorded" },
+        { label: "Occupancy", value: summary ? `${labelFor(summary.occupancy)}${summary.occupancySummary ? ` · ${summary.occupancySummary}` : ""}` : "—" },
         { label: "Exclusive", value: data.isExclusive ? "Yes" : "No" },
-      ]} actions={canMutate(user.role) ? (
+      ]} mapAction={<Link className="button" to={mapHref}>View on map</Link>} actions={canMutate(user.role) ? (
         <ActionsMenu>
           <button type="button" onClick={() => setEditOpen(true)}>Edit Space</button>
           {data.status !== "retired" ? <button type="button" onClick={() => setSplitOpen(true)}>Split space</button> : null}
           {data.status !== "retired" ? <button type="button" onClick={() => setMergeOpen(true)}>Merge with…</button> : null}
         </ActionsMenu>
       ) : null} />
-      <p><Link to={mapHref}>View on map</Link></p>
       {data.status === "retired" ? <p>Retired {data.retiredAt}</p> : null}
       <Tabs tabs={["Overview", "Sub-Spaces", "Current & Past Agreements", "Financials", "Documents", "Operations", "Activity"]} current={tab} onChange={setTab} />
       {tab === "Overview" ? (
         <div className="stack">
-          <p>Effective from {data.effectiveFrom} to {data.effectiveTo ?? "open"}</p>
+          <p>Path: <Link to={`/assets/${data.assetId}`}>{summary?.assetName ?? asset?.name}</Link>{(summary?.parentPath ?? []).map((item: any) => <> · <Link key={item.id} to={`/spaces/${item.id}`}>{item.code} {item.name}</Link></>)}</p>
+          <p>Current tenants: {(summary?.tenants ?? []).join(", ") || "—"}</p>
+          <p>Current agreement: {summary?.currentAgreement ? <Link to={`/agreements/${summary.currentAgreement.id}`}>{summary.currentAgreement.code}</Link> : "—"} · ends {formatDate(summary?.currentAgreement?.endDate)}</p>
+          <p>Effective from {formatDate(data.effectiveFrom)} to {data.effectiveTo ? formatDate(data.effectiveTo) : "open"}</p>
           <p>Predecessors: {data.predecessors?.map((item: any) => <Link key={item.id} to={`/spaces/${item.id}`}>{item.code}</Link>) ?? "None"}</p>
           <p>Successors: {data.successors?.map((item: any) => <Link key={item.id} to={`/spaces/${item.id}`}>{item.code} </Link>) ?? "None"}</p>
           <h2>Spatial history</h2>
-          <ol>{history?.versions?.map((item: any) => <li key={item.id}>v{item.versionNumber} {item.changeKind} · {item.effectiveFrom} · {item.reason ?? "—"}</li>)}</ol>
+          <ol>{history?.versions?.map((item: any) => <li key={item.id}>v{item.versionNumber} {labelFor(item.changeKind)} · {formatDate(item.effectiveFrom)} · {item.reason ?? "—"}</li>)}</ol>
         </div>
       ) : null}
       {tab === "Sub-Spaces" ? <ul>{data.children?.map((child: any) => <li key={child.id}><Link to={`/spaces/${child.id}`}>{child.code} {child.name}</Link></li>)}</ul> : null}
-      {tab === "Current & Past Agreements" ? <ul>{related.map((item) => <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status})</li>)}</ul> : null}
-      {tab === "Financials" && id ? <SpaceFinancialsPanel spaceId={id} /> : null}
+      {tab === "Current & Past Agreements" ? (
+        <div className="stack">
+          <h2>Current</h2>
+          {(summary?.agreements?.current ?? related.filter((item) => item.status === "active")).length === 0 ? <EmptyState>No agreements recorded for this space.</EmptyState> : (
+            <ul>{(summary?.agreements?.current ?? related).map((item: any) => (
+              <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.status)}{item.inSpace ? ` · In ${item.inSpace}` : ""}</li>
+            ))}</ul>
+          )}
+          <h2>Past</h2>
+          {(summary?.agreements?.historical ?? related.filter((item) => item.status !== "active")).length === 0 ? <EmptyState>No past agreements recorded for this space.</EmptyState> : (
+            <ul>{(summary?.agreements?.historical ?? []).map((item: any) => (
+              <li key={item.id}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.status)}</li>
+            ))}</ul>
+          )}
+        </div>
+      ) : null}
+      {tab === "Financials" && id ? <SpaceFinancialsPanel spaceId={id} summary={summary} /> : null}
       {tab === "Documents" ? <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="space" role={user.role} onUpload={() => setUploadOpen(true)} historicalDocuments={data.historicalDocuments} /> : null}
-      {tab === "Operations" ? <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul> : null}
+      {tab === "Operations" ? ((data.operations?.workOrders ?? []).length === 0 ? <EmptyState>No work orders for this space.</EmptyState> : <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul>) : null}
       {tab === "Activity" ? <ActivityFeed items={activity} /> : null}
       <UploadDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} defaultEntityId={data.holdingEntityId} suggestedTarget={id ? { targetType: "space", targetId: id, label: data.code } : undefined} suggestedLabel={`${data.code} ${data.name}`} />
       <EditSpaceDrawer open={editOpen} space={data} onClose={() => setEditOpen(false)} onSaved={() => api.get(`/api/v1/spaces/${id}`).then(setData)} />

@@ -38,12 +38,18 @@ test.describe("AC-12 bi-directional dossier navigation and activity", () => {
       "name",
       ASSET_A,
     );
-    const vacant = await findByName<{ id: string; code: string; name: string }>(
-      page,
-      "/api/v1/spaces?limit=200",
-      "code",
-      "RES-2",
-    );
+    const spaceResponse = await page.request.post("/api/v1/spaces", {
+      data: {
+        assetId: asset.id,
+        code: `QA-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+        name: "QA Navigation Suite",
+        spaceType: "residential",
+        effectiveFrom: "2026-01-01",
+        isExclusive: true,
+      },
+    });
+    expect(spaceResponse.ok(), await spaceResponse.text()).toBeTruthy();
+    const vacant = (await spaceResponse.json()) as { id: string; code: string; name: string };
     const party = await findByName<{ id: string; displayName: string }>(
       page,
       "/api/v1/parties?limit=200",
@@ -71,7 +77,7 @@ test.describe("AC-12 bi-directional dossier navigation and activity", () => {
     expect(terminated.ok(), await terminated.text()).toBeTruthy();
 
     await page.goto("/assets");
-    await page.getByRole("link", { name: ASSET_A }).click();
+    await page.getByRole("link", { name: ASSET_A }).first().click();
     await expect(page.getByText(ASSET_A).first()).toBeVisible();
     await expectDossierChrome(page, ["Overview", "Spaces", "Agreements", "Activity"]);
     await page.getByRole("button", { name: "Spaces", exact: true }).click();
@@ -91,9 +97,9 @@ test.describe("AC-12 bi-directional dossier navigation and activity", () => {
     await page.getByRole("link", { name: new RegExp(agreement.code) }).click();
     await expect(page.getByText(/terminated/i).first()).toBeVisible();
     await page.getByRole("button", { name: "Covered Spaces", exact: true }).click();
-    await page.getByRole("link", { name: /RES-2/ }).click();
-    await expect(page.getByText(/Sample Residence/).first()).toBeVisible();
-    await page.getByRole("link", { name: ASSET_A }).click();
+    await page.getByRole("link", { name: new RegExp(vacant.code) }).click();
+    await expect(page.getByText(/QA Navigation Suite/).first()).toBeVisible();
+    await page.getByRole("link", { name: ASSET_A }).first().click();
     await expect(page).toHaveURL(new RegExp(`/assets/${asset.id}`));
 
     await page.goto(`/entities/${asset.holdingEntityId}`);

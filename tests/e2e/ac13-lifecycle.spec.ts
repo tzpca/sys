@@ -131,8 +131,8 @@ test.describe("AC-13 guided drawers and lifecycle steppers", () => {
     await drawer(page).getByRole("button", { name: "Next" }).click();
     await drawer(page).getByLabel("Start date").fill("2026-05-01");
     await drawer(page).getByLabel("End date").fill("2027-04-30");
-    await drawer(page).getByLabel("Base rent (cents)").fill("160000");
-    await drawer(page).getByLabel("Deposit (cents)").fill("160000");
+    await drawer(page).getByLabel("Base rent (CAD)").fill("1600.00");
+    await drawer(page).getByLabel("Deposit (CAD)").fill("1600.00");
     await drawer(page).getByRole("button", { name: "Review" }).click();
     await expect(drawer(page).getByRole("button", { name: "Activate" })).toBeVisible();
     await drawer(page).getByRole("button", { name: "Activate" }).click();
@@ -150,16 +150,16 @@ test.describe("AC-13 guided drawers and lifecycle steppers", () => {
     await drawer(page).getByRole("button", { name: "Next" }).click();
     await drawer(page).getByLabel("Effective date").fill("2026-07-01");
     await drawer(page).locator("label").filter({ hasText: /^Amendment type/ }).locator("select").selectOption("escalation");
-    await drawer(page).getByLabel("Updated rent (cents)").fill("175000");
+    await drawer(page).getByLabel("Updated rent (CAD)").fill("1750.00");
     await drawer(page).getByLabel("Renewed end date").fill("2027-10-31");
     await drawer(page).getByLabel("Reason").fill("QA lifecycle escalation");
     await drawer(page).getByRole("button", { name: "Review" }).click();
-    await expect(page.getByText(/Before 160000 → after 175000 cents/)).toBeVisible();
+    await expect(page.getByText(/Before CAD 1,600.00 → after CAD 1,750.00/)).toBeVisible();
     await drawer(page).getByRole("button", { name: "Confirm Amendment" }).click();
     await expect(page).toHaveURL(new RegExp(`/agreements/${createdAgreement.id}`));
-    await expect(page.getByText("CAD 1750.00").first()).toBeVisible();
+    await expect(page.getByText("CAD 1,750.00").first()).toBeVisible();
     await page.getByRole("button", { name: "Amendments", exact: true }).click();
-    await expect(page.getByText(/v1 initial · CAD 1600.00/)).toBeVisible();
+    await expect(page.getByText(/v1 Initial · CAD 1,600.00/)).toBeVisible();
     await expect(page.getByText(/v2 /)).toBeVisible();
     await assertDossierReadOnly(page);
 
@@ -175,7 +175,7 @@ test.describe("AC-13 guided drawers and lifecycle steppers", () => {
 
     await page.goto(`/spaces/${suite.id}`);
     await page.getByRole("button", { name: "Current & Past Agreements" }).click();
-    await expect(page.getByText(new RegExp(`${createdAgreement.code}.*terminated`))).toBeVisible();
+    await expect(page.getByText(new RegExp(`${createdAgreement.code}.*terminated`, "i"))).toBeVisible();
 
     await page.goto("/agreements");
     await page.getByRole("button", { name: "Live Rent Roll" }).click();

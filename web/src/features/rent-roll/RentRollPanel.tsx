@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { StatusBadge } from "../../components/StatusBadge";
-import { formatMoney } from "../../format";
+import { formatDate, formatMoney, labelFor } from "../../format";
 
 interface Row {
   spaceId: string;
@@ -16,6 +16,7 @@ interface Row {
   holdingEntityId: string;
   holdingEntityName: string;
   occupancy: string;
+  tenantSummary?: string | null;
   agreementId: string | null;
   agreementCode: string | null;
   startDate: string | null;
@@ -32,6 +33,8 @@ interface Row {
   depositHeldCents?: number;
 }
 
+const OPTIONAL = ["Charged", "Paid", "Overdue", "Deposit", "Escalation"] as const;
+
 export function RentRollPanel() {
   const [entityId, setEntityId] = useState("");
   const [assetId, setAssetId] = useState("");
@@ -40,6 +43,8 @@ export function RentRollPanel() {
   const [rows, setRows] = useState<Row[]>([]);
   const [entities, setEntities] = useState<Array<{ id: string; legalName: string }>>([]);
   const [assets, setAssets] = useState<Array<{ id: string; name: string }>>([]);
+  const [extra, setExtra] = useState<string[]>([]);
+  const [columnsOpen, setColumnsOpen] = useState(false);
 
   useEffect(() => {
     api.get<Page<{ id: string; legalName: string }>>("/api/v1/entities?limit=200").then((page) => setEntities(page.items));
@@ -55,8 +60,25 @@ export function RentRollPanel() {
     api.get<Page<Row>>(`/api/v1/rent-roll?${params}`).then((page) => setRows(page.items));
   }, [entityId, assetId, spaceType, occupancy]);
 
+  const columns = [
+    { key: "entity", label: "Holding Entity" },
+    { key: "place", label: "Property / Space" },
+    { key: "area", label: "Area" },
+    { key: "occupancy", label: "Occupancy" },
+    { key: "parties", label: "Tenants" },
+    { key: "term", label: "Term" },
+    { key: "rent", label: "Rent" },
+    { key: "outstanding", label: "Outstanding" },
+    { key: "held", label: "Deposit held" },
+    ...(extra.includes("Charged") ? [{ key: "charged", label: "Charged" }] : []),
+    ...(extra.includes("Paid") ? [{ key: "paid", label: "Paid" }] : []),
+    ...(extra.includes("Overdue") ? [{ key: "overdue", label: "Overdue" }] : []),
+    ...(extra.includes("Deposit") ? [{ key: "deposit", label: "Deposit" }] : []),
+    ...(extra.includes("Escalation") ? [{ key: "escalation", label: "Escalation" }] : []),
+  ];
+
   return (
-    <div className="stack">
+    <div className="stack rent-roll">
       <div className="row">
         <label>Holding Entity
           <select value={entityId} onChange={(e) => setEntityId(e.target.value)}>
@@ -74,7 +96,7 @@ export function RentRollPanel() {
           <select value={spaceType} onChange={(e) => setSpaceType(e.target.value)}>
             <option value="">All</option>
             {["residential", "commercial", "industrial", "land", "parking", "storage"].map((type) => (
-              <option key={type}>{type}</option>
+              <option key={type} value={type}>{labelFor(type)}</option>
             ))}
           </select>
         </label>
@@ -85,43 +107,53 @@ export function RentRollPanel() {
             <option value="vacant">Vacant</option>
           </select>
         </label>
+        <button type="button" onClick={() => setColumnsOpen((value) => !value)}>Columns</button>
       </div>
+      {columnsOpen ? (
+        <div className="columns-panel stack">
+          {OPTIONAL.map((label) => (
+            <label key={label} className="row">
+              <input
+                type="checkbox"
+                checked={extra.includes(label)}
+                onChange={(event) => setExtra((current) => event.target.checked ? [...current, label] : current.filter((item) => item !== label))}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      ) : null}
       <DataTable
-        columns={[
-          { key: "entity", label: "Holding Entity" },
-          { key: "asset", label: "Asset" },
-          { key: "space", label: "Space" },
-          { key: "area", label: "Area (sq ft)" },
-          { key: "occupancy", label: "Occupancy" },
-          { key: "parties", label: "Parties" },
-          { key: "term", label: "Term" },
-          { key: "rent", label: "Current rent" },
-          { key: "escalation", label: "Escalation" },
-          { key: "deposit", label: "Deposit" },
-          { key: "charged", label: "Charged" },
-          { key: "paid", label: "Paid" },
-          { key: "outstanding", label: "Outstanding" },
-          { key: "overdue", label: "Overdue" },
-          { key: "held", label: "Deposit held" },
-        ]}
+        columns={columns}
         rows={rows.map((row) => ({
           entity: <Link to={`/entities/${row.holdingEntityId}`}>{row.holdingEntityName}</Link>,
-          asset: <Link to={`/assets/${row.assetId}`}>{row.assetName}</Link>,
-          space: <Link to={`/spaces/${row.spaceId}`}>{row.spaceCode} {row.spaceName} ({row.spaceType})</Link>,
-          area: row.areaSqFt ?? "—",
-          occupancy: <StatusBadge status={row.occupancy} />,
+          place: (
+            <span className="wrap-name">
+              <Link to={`/assets/${row.assetId}`}>{row.assetName}</Link>
+              {" · "}
+              <Link className="nowrap" to={`/spaces/${row.spaceId}`}>{row.spaceCode} {row.spaceName}</Link>
+              {` (${labelFor(row.spaceType)})`}
+            </span>
+          ),
+          area: <span className="nowrap">{row.areaSqFt ?? "—"}</span>,
+          occupancy: (
+            <span>
+              <StatusBadge status={row.occupancy} occupancy />
+              {row.tenantSummary ? <span className="muted"> {row.tenantSummary}</span> : null}
+            </span>
+          ),
           parties: row.parties.map((party) => (
             <Link key={party.id} to={`/parties/${party.id}`}>{party.displayName} </Link>
           )),
-          term: row.agreementId ? <Link to={`/agreements/${row.agreementId}`}>{row.startDate} → {row.endDate ?? "open"}</Link> : "—",
-          rent: formatMoney(row.baseRentCents, row.currency),
-          escalation: row.escalationType ?? "—",
-          deposit: formatMoney(row.depositCents, row.currency),
-          charged: row.agreementId ? <Link to={`/agreements/${row.agreementId}`}>{formatMoney(row.chargedCents ?? 0, row.currency)}</Link> : "—",
-          paid: formatMoney(row.paidCents ?? 0, row.currency),
-          outstanding: formatMoney(row.outstandingCents ?? 0, row.currency),
-          overdue: formatMoney(row.overdueCents ?? 0, row.currency),
-          held: formatMoney(row.depositHeldCents ?? 0, row.currency),
+          term: row.agreementId ? <Link className="nowrap" to={`/agreements/${row.agreementId}`}>{row.agreementCode} · {formatDate(row.startDate)} → {row.endDate ? formatDate(row.endDate) : "open"}</Link> : "—",
+          rent: <span className="num">{formatMoney(row.baseRentCents, row.currency)}</span>,
+          escalation: labelFor(row.escalationType ?? "none"),
+          deposit: <span className="num">{formatMoney(row.depositCents, row.currency)}</span>,
+          charged: row.agreementId ? <Link className="num" to={`/agreements/${row.agreementId}`}>{formatMoney(row.chargedCents ?? 0, row.currency)}</Link> : "—",
+          paid: <span className="num">{formatMoney(row.paidCents ?? 0, row.currency)}</span>,
+          outstanding: <span className="num">{formatMoney(row.outstandingCents ?? 0, row.currency)}</span>,
+          overdue: <span className="num">{formatMoney(row.overdueCents ?? 0, row.currency)}</span>,
+          held: <span className="num">{formatMoney(row.depositHeldCents ?? 0, row.currency)}</span>,
         }))}
       />
     </div>

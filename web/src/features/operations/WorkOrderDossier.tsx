@@ -7,6 +7,8 @@ import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 import { DossierHeader } from "../../components/DossierHeader";
 import { canMutateOps, canRecordWorkOrderExpense } from "../vault/labels";
+import { centsToInput, formatDate, formatMoney, inputToCents, labelFor } from "../../format";
+import { localToday } from "../../format";
 
 export function WorkOrderDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
@@ -21,8 +23,8 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [parties, setParties] = useState<any[]>([]);
   const [accountId, setAccountId] = useState("");
-  const [amountCents, setAmountCents] = useState("2500");
-  const [expenseDate, setExpenseDate] = useState("2026-01-15");
+  const [amountCents, setAmountCents] = useState("25.00");
+  const [expenseDate, setExpenseDate] = useState(localToday());
   const [expenseId, setExpenseId] = useState("");
   const [vendorPartyId, setVendorPartyId] = useState("");
   const [assignToMe, setAssignToMe] = useState(false);
@@ -53,9 +55,9 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
     <section className="stack">
       <Breadcrumbs items={[{ label: "Operations", to: "/operations?section=work-orders" }, { label: data.number }]} />
       <DossierHeader title={`${data.number} ${data.title}`} status={data.status} kpis={[
-        { label: "Priority", value: data.priority },
-        { label: "Estimated cost", value: data.estimatedCostCents ?? "—" },
-        { label: "Actual cost", value: String(data.actualCostCents) },
+        { label: "Priority", value: labelFor(data.priority) },
+        { label: "Estimated cost", value: formatMoney(data.estimatedCostCents, data.currency) },
+        { label: "Actual cost", value: formatMoney(data.actualCostCents, data.currency) },
       ]} actions={(canMutateOps(user.role) || canRecordWorkOrderExpense(user.role)) ? (
         <ActionsMenu>
           {canMutateOps(user.role) && data.status !== "cancelled" && data.status !== "completed" ? <button type="button" onClick={() => setAssignOpen(true)}>Assign</button> : null}
@@ -66,10 +68,11 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
         </ActionsMenu>
       ) : null} />
       <p>{data.description ?? "No description."}</p>
-      <p>Asset: <Link to={`/assets/${data.assetId}`}>{data.assetId}</Link></p>
-      {data.spaceId ? <p>Space: <Link to={`/spaces/${data.spaceId}`}>{data.spaceId}</Link></p> : null}
-      <p>Assignee: {data.assigneeUserId ?? "Unassigned"}</p>
-      <p>Vendor: {data.vendorPartyId ? <Link to={`/parties/${data.vendorPartyId}`}>{parties.find((party) => party.id === data.vendorPartyId)?.displayName ?? data.vendorPartyId}</Link> : "Unassigned"}</p>
+      <p>Asset: {data.assetId ? <Link to={`/assets/${data.assetId}`}>{data.assetName ?? "Unavailable record"}</Link> : "—"}</p>
+      {data.spaceId ? <p>Space: <Link to={`/spaces/${data.spaceId}`}>{data.spaceCode ? `${data.spaceCode} ${data.spaceName ?? ""}` : "Unavailable record"}</Link></p> : null}
+      <p>Assignee: {data.assigneeName ?? "Unassigned"}</p>
+      <p>Due date: {formatDate(data.dueDate)}</p>
+      <p>Vendor: {data.vendorPartyId ? <Link to={`/parties/${data.vendorPartyId}`}>{parties.find((party) => party.id === data.vendorPartyId)?.displayName ?? "Unavailable record"}</Link> : "Unassigned"}</p>
       <h2>Activity</h2>
       <ActivityFeed items={activity} />
       <ConfirmDrawer
@@ -112,7 +115,7 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
         title="Record or link expense"
         open={expenseOpen}
         onClose={() => setExpenseOpen(false)}
-        summary={mode === "record" ? `Record a paid expense of ${amountCents} cents on ${data.number}.` : `Link expense ${expenseId} to ${data.number}.`}
+        summary={mode === "record" ? `Record a paid expense of ${formatMoney(inputToCents(amountCents || "0"), data.currency)} on ${data.number}.` : `Link ${(() => { const expense = expenses.find((item) => item.id === expenseId); return expense ? `${formatDate(expense.expenseDate)} · ${expense.reference ?? expense.description ?? "Expense"} · ${formatMoney(expense.amountCents, expense.currency)}` : "the selected expense"; })()} to ${data.number}.`}
         confirmLabel={mode === "record" ? "Record expense" : "Link expense"}
         onConfirm={async () => {
           await api.postFinancial(`/api/v1/operations/work-orders/${id}/expenses`, mode === "record" ? {
@@ -121,7 +124,7 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
             expense: {
               holdingEntityId: data.holdingEntityId,
               accountId,
-              amountCents: Number(amountCents),
+              amountCents: inputToCents(amountCents),
               expenseDate,
               paidNow: true,
             },
@@ -146,14 +149,14 @@ export function WorkOrderDossier({ user }: { user: AuthUser }) {
                 {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
               </select>
             </label>
-            <label>Amount (cents)<input value={amountCents} onChange={(event) => setAmountCents(event.target.value)} /></label>
-            <label>Expense date<input value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
+            <label>Amount (CAD)<input value={amountCents} onChange={(event) => setAmountCents(event.target.value)} /></label>
+            <label>Expense date<input type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
           </>
         ) : (
           <label>Expense
             <select value={expenseId} onChange={(event) => setExpenseId(event.target.value)}>
               <option value="">Select expense</option>
-              {expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.reference ?? expense.id}</option>)}
+              {expenses.map((expense) => <option key={expense.id} value={expense.id}>{formatDate(expense.expenseDate)} · {expense.reference ?? "Expense"} · {formatMoney(expense.amountCents, expense.currency)}</option>)}
             </select>
           </label>
         )}

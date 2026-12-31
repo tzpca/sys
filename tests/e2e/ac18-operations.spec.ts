@@ -26,7 +26,7 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     const scheduleTitle = uniqueLabel("QA Filter Schedule");
 
     await openOperations(page, "work-orders");
-    await page.getByRole("button", { name: "Create work order" }).click();
+    await page.getByRole("button", { name: "New work order" }).click();
     const woDrawer = page.locator(".drawer");
     await expect(woDrawer.getByRole("heading", { name: "Create work order" })).toBeVisible();
     await woDrawer.getByLabel("Asset").selectOption({ label: ASSET_A });
@@ -53,7 +53,7 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     await page.getByRole("button", { name: "Actions" }).click();
     await page.getByRole("button", { name: "Start" }).click();
     await waitForWorkspace(page);
-    await expect(page.getByText("in_progress")).toBeVisible();
+    await expect(page.getByText("In progress")).toBeVisible();
 
     await page.getByRole("button", { name: "Actions" }).click();
     const linkExpense = page.getByRole("button", { name: "Record or link expense" });
@@ -62,7 +62,7 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     const expenseDrawer = page.locator(".drawer");
     await expect(expenseDrawer.getByRole("heading", { name: "Record or link expense" })).toBeVisible();
     await expenseDrawer.getByLabel("Account").selectOption({ index: 0 });
-    await expenseDrawer.getByLabel("Amount (cents)").fill("4500");
+    await expenseDrawer.getByLabel("Amount (CAD)").fill("45.00");
     await expenseDrawer.getByLabel("Expense date").fill(utcToday());
     await expenseDrawer.getByRole("button", { name: "Review" }).click();
     await expenseDrawer.getByRole("button", { name: /Save|Post|Record/ }).click();
@@ -70,7 +70,7 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     await page.getByRole("button", { name: "Actions" }).click();
     await page.getByRole("button", { name: "Complete" }).click();
     await waitForWorkspace(page);
-    await expect(page.getByText("completed")).toBeVisible();
+    await expect(page.getByText("Completed")).toBeVisible();
 
     await page.goto(`/assets/${asset.id}`);
     await waitForWorkspace(page);
@@ -78,7 +78,7 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     await expect(page.getByRole("link", { name: new RegExp(woTitle) })).toBeVisible();
 
     await openOperations(page, "maintenance");
-    const createSchedule = page.getByRole("button", { name: "Create schedule" });
+    const createSchedule = page.getByRole("button", { name: "New schedule" });
     await expect(createSchedule, "Manager can create a preventive schedule").toBeVisible();
     await createSchedule.click();
     const scheduleDrawer = page.locator(".drawer");
@@ -102,13 +102,13 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     expect(((await afterGenerate.json()) as { total: number }).total).toBeGreaterThan(beforeTotal);
 
     await openOperations(page, "inspections");
-    await page.getByRole("button", { name: "Schedule inspection" }).click();
+    await page.getByRole("button", { name: "New inspection" }).click();
     const inspDrawer = page.locator(".drawer");
     await inspDrawer.getByLabel("Agreement").selectOption({ label: AGREEMENT_A });
     await inspDrawer.getByLabel("Type").selectOption({ label: "Move-in" });
     await inspDrawer.getByRole("button", { name: "Save" }).click();
     await expect(inspDrawer).toBeHidden();
-    await page.getByRole("link", { name: "move_in" }).first().click();
+    await page.getByRole("link", { name: "Move-in inspection" }).first().click();
     await waitForWorkspace(page);
     await page.getByRole("button", { name: "Actions" }).click();
     if (await page.getByRole("button", { name: "Start" }).isVisible()) {
@@ -118,17 +118,17 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     await page.getByRole("button", { name: "Actions" }).click();
     await page.getByRole("button", { name: "Complete" }).click();
     await waitForWorkspace(page);
-    await expect(page.getByText("completed")).toBeVisible();
+    await expect(page.getByText("Completed")).toBeVisible();
 
     await openOperations(page, "inspections");
-    await page.getByRole("button", { name: "Schedule inspection" }).click();
+    await page.getByRole("button", { name: "New inspection" }).click();
     await inspDrawer.getByLabel("Agreement").selectOption({ label: AGREEMENT_A });
     await inspDrawer.getByLabel("Type").selectOption({ label: "Move-out" });
     const compare = inspDrawer.getByLabel("Compare to move-in inspection");
     await expect(compare, "Move-out inspection can be compared with a move-in inspection").toBeVisible();
     await compare.selectOption({ index: 1 });
     await inspDrawer.getByRole("button", { name: "Save" }).click();
-    await page.getByRole("link", { name: "move_out" }).first().click();
+    await page.getByRole("link", { name: "Move-out inspection" }).first().click();
     await waitForWorkspace(page);
     await expect(page.getByText(/unchanged|worsened|improved|added|removed|compar/i).first()).toBeVisible();
     await page.getByRole("button", { name: "Actions" }).click();
@@ -139,13 +139,13 @@ test.describe("AC-18 Manager work orders, maintenance, and inspections", () => {
     }
     await page.getByRole("button", { name: "Complete" }).click();
     await waitForWorkspace(page);
-    await expect(page.getByText("completed")).toBeVisible();
+    await expect(page.getByText("Completed")).toBeVisible();
 
     await page.goto(`/agreements/${agreement.id}`);
     await waitForWorkspace(page);
     await page.getByRole("button", { name: "Inspections" }).click();
-    await expect(page.getByRole("link", { name: /move_in/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /move_out/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Move-in inspection/ }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Move-out inspection/ }).first()).toBeVisible();
 
     void addUtcDays;
   });

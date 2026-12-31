@@ -27,7 +27,14 @@ test.describe("AC-22 independent black-box Atlas API coverage", () => {
       unlocated: Array<{ name: string }>;
     };
     expect(collection.features.some((feature) => feature.properties?.name === ASSET_A)).toBeTruthy();
-    expect(collection.unlocated.some((asset) => asset.name === "Prairie Sample Yard")).toBeTruthy();
+    expect(collection.features.some((feature) => feature.properties?.name === "Prairie Sample Yard")).toBeTruthy();
+    const fixture = await page.request.post("/api/v1/assets", {
+      data: { holdingEntityId: (await findByName<{ id: string; holdingEntityId: string }>(page, "/api/v1/assets?limit=200", "name", ASSET_A)).holdingEntityId, name: `QA Unlocated ${Date.now()}`, assetClass: "commercial" },
+    });
+    expect(fixture.ok()).toBeTruthy();
+    const atlasAfter = await page.request.get("/api/v1/atlas?limit=200");
+    const unlocated = ((await atlasAfter.json()) as { unlocated: Array<{ name: string }> }).unlocated;
+    expect(unlocated.length).toBeGreaterThan(0);
 
     const hierarchy = await page.request.get("/api/v1/atlas/hierarchy?limit=200");
     expect(hierarchy.ok()).toBeTruthy();

@@ -3,6 +3,7 @@ import { api, type Page } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
+import { centsToInput, formatDate, formatMoney, inputToCents } from "../../format";
 
 export function PayBillDrawer({
   open, expense, onClose, onSaved,
@@ -10,15 +11,15 @@ export function PayBillDrawer({
   const [step, setStep] = useState(0);
   const [amount, setAmount] = useState("0");
   const [preview, setPreview] = useState<any>(null);
-  useEffect(() => { setStep(0); setAmount(String(expense?.openCents ?? 0)); setPreview(null); }, [expense?.id, open]);
+  useEffect(() => { setStep(0); setAmount(centsToInput(expense?.openCents ?? 0)); setPreview(null); }, [expense?.id, open]);
   return (
     <Drawer title="Pay bill" open={open} onClose={onClose}>
       <Stepper steps={["Payment", "Review"]} current={step}>
         {step === 0 ? (
           <div className="stack">
-            <label>Amount (cents)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             <button type="button" onClick={async () => {
-              setPreview(await api.post(`/api/v1/ledger/expenses/${expense.id}/payments/preview`, { amountCents: Number(amount) }));
+              setPreview(await api.post(`/api/v1/ledger/expenses/${expense.id}/payments/preview`, { amountCents: inputToCents(amount) }));
               setStep(1);
             }}>Review</button>
           </div>
@@ -27,7 +28,7 @@ export function PayBillDrawer({
             <ReviewLines lines={preview?.lines} />
             <button className="primary" type="button" onClick={async () => {
               await api.postFinancial(`/api/v1/ledger/expenses/${expense.id}/payments`, {
-                amountCents: Number(amount), paymentDate: today(), method: "bank_transfer",
+                amountCents: inputToCents(amount), paymentDate: today(), method: "bank_transfer",
               });
               onSaved(); onClose();
             }}>Post</button>
@@ -109,7 +110,7 @@ export function CsvImportDrawer({
           <div className="stack">
             <p>{preview?.rows?.length ?? 0} rows previewed. Duplicates and invalid rows will be skipped.</p>
             <ul>{preview?.rows?.map((row: any) => (
-              <li key={row.rowNumber}>{row.postedDate} {row.description} {row.amountCents} {row.duplicate ? "(duplicate)" : ""} {row.errors?.join(", ")}</li>
+              <li key={row.rowNumber}>{formatDate(row.postedDate)} {row.description} {formatMoney(row.amountCents, row.currency)} {row.duplicate ? "(duplicate)" : ""} {row.errors?.join(", ")}</li>
             ))}</ul>
             <button className="primary" type="button" onClick={async () => {
               await api.postFinancial(`/api/v1/ledger/bank-accounts/${bankAccountId}/imports`, { csvText: csv, mapping });
@@ -144,7 +145,7 @@ export function MatchSuggestionDrawer({
           <div className="stack">
             <label>Suggested journal line
               <select value={journalLineId} onChange={(e) => setJournalLineId(e.target.value)}>
-                {items.map((item) => <option key={item.journalLineId} value={item.journalLineId}>{item.entryNumber} {item.amountCents}</option>)}
+                {items.map((item) => <option key={item.journalLineId} value={item.journalLineId}>{item.entryNumber} {formatMoney(item.amountCents, item.currency)}</option>)}
               </select>
             </label>
             <button type="button" onClick={() => { if (journalLineId) setStep(1); }}>Review</button>
@@ -188,8 +189,8 @@ export function CreateReconciliationDrawer({
             </label>
             <label>Statement start<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
             <label>Statement end<input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
-            <label>Opening balance (cents)<input value={opening} onChange={(e) => setOpening(e.target.value)} /></label>
-            <label>Closing balance (cents)<input value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
+            <label>Opening balance (CAD)<input value={opening} onChange={(e) => setOpening(e.target.value)} /></label>
+            <label>Closing balance (CAD)<input value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
             <button type="button" onClick={() => { if (bankAccountId) setStep(1); }}>Review</button>
           </div>
         ) : (
@@ -198,7 +199,7 @@ export function CreateReconciliationDrawer({
             <button className="primary" type="button" onClick={async () => {
               const created = await api.postFinancial<{ id: string }>("/api/v1/ledger/reconciliations", {
                 bankAccountId, statementStart: start, statementEnd: end,
-                openingBalanceCents: Number(opening), closingBalanceCents: Number(closing),
+                openingBalanceCents: inputToCents(opening), closingBalanceCents: inputToCents(closing),
               });
               onSaved(created.id); onClose();
             }}>Post</button>
@@ -258,19 +259,19 @@ export function ManualMatchDrawer({
           <div className="stack">
             <label>Statement line
               <select value={statementLineId} onChange={(e) => setStatementLineId(e.target.value)}>
-                {lines.map((line) => <option key={line.id} value={line.id}>{line.postedDate} {line.description} {line.amountCents}</option>)}
+                {lines.map((line) => <option key={line.id} value={line.id}>{formatDate(line.postedDate)} {line.description} {formatMoney(line.amountCents, line.currency)}</option>)}
               </select>
             </label>
             <label>Journal line
               <select value={journalLineId} onChange={(e) => setJournalLineId(e.target.value)}>
-                {journalLines.map((item) => <option key={item.journalLineId} value={item.journalLineId}>{item.entryNumber} {item.postingDate} {item.amountCents}</option>)}
+                {journalLines.map((item) => <option key={item.journalLineId} value={item.journalLineId}>{item.entryNumber} {formatDate(item.postingDate)} {formatMoney(item.amountCents, item.currency)}</option>)}
               </select>
             </label>
             <button type="button" onClick={() => { if (statementLineId && journalLineId) setStep(1); }}>Review</button>
           </div>
         ) : (
           <div className="stack">
-            <p>Match {statement?.postedDate} {statement?.description} {statement?.amountCents} to {journal?.entryNumber} {journal?.amountCents}.</p>
+            <p>Match {formatDate(statement?.postedDate)} {statement?.description} {formatMoney(statement?.amountCents, statement?.currency)} to {journal?.entryNumber} {formatMoney(journal?.amountCents, journal?.currency)}.</p>
             {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {

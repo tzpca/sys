@@ -20,7 +20,7 @@ Actions CI for this repository.
 | `tests/unit/ac5-assets-spaces.test.ts` | Unit | All six space types and recursive nesting work; cycles and cross-asset parents are rejected | `@Code` |
 | `tests/unit/ac6-parties.test.ts` | Unit | Canonical parties keep contextual roles and duplicate detection flags normalized name or email matches | `@Code` |
 | `tests/unit/ac7-agreements.test.ts` | Unit | Agreements reject float money, block overlapping exclusive occupancy including concurrent activation, append immutable versions, and release spaces on termination | `@Code` |
-| `tests/unit/ac8-rent-roll-search.test.ts` | Unit | Rent Roll derives occupied and vacant rows with filters and area, Overview counts all spaces, and search matches party roles only within the actor's visible entities | `@Code` |
+| `tests/unit/ac8-rent-roll-search.test.ts` | Unit | Rent Roll derives occupied and vacant rows with filters and area, Overview counts all spaces, search matches party roles only within the actor's visible entities, and a non-empty query returns only relevant permitted actions | `@Code` |
 | `tests/unit/ac9-frontend-client.test.ts` | Unit | Legacy `public/` is gone, the Vite build output exists, `schema.d.ts` is generated from OpenAPI, the SPA uses the typed `openapi-fetch` client, and bootstrap completion/logout refresh `needsBootstrap` so Sign out shows Sign In | `@Code` |
 | `tests/unit/phase2-helpers.ts` | Unit | Shared helpers for ledger setup, idempotency keys, and synthetic Phase 2 fixtures | `@Code` |
 | `tests/unit/ac-phase2-ledger.test.ts` | Unit | Phase 2 ledger migration, chart of accounts, posting invariants, idempotency, charges/payments/credits, rent roll and aging, expenses, deposits, bank reconciliation, periods, reports, RBAC/scoping, financial audit/search, and the CI commit-identity rule | `@Code` |
@@ -69,6 +69,9 @@ Actions CI for this repository.
 | `tests/e2e/ac21-overview-navigation.spec.ts` | E2E | Overview counts match destination lists with plain-language labels, `Documents (N pending)` never appears, and Back/reload restore Vault filters | `@Test` |
 | `tests/e2e/ac22-vault-ops-layout.spec.ts` | E2E | Triage, Vault, and Operations stay free of runtime errors and horizontal overflow at 1280×800 and 390×844 in light and dark themes; upload and review are keyboard-operable | `@Test` |
 | `tests/e2e/ac25-vault-ops-api.spec.ts` | E2E | Independent black-box API checks for documents config, upload validation, draft/preview invariants, approval, signed file headers, operations, overview, and role denials | `@Test` |
+| `tests/unit/ac-phase4-5-format.test.ts` | Unit | Shared formatters handle money, parsing, labels, dates, timestamps, and local today | `@Code` |
+| `tests/unit/ac-phase4-5-summaries.test.ts` | Unit | Dossier summaries, parent occupancy rollup, and search ranking with retired-space exclusion | `@Code` |
+| `tests/unit/ac-phase4-5-seed.test.ts` | Unit | Relative-date demo seed places both properties on land, balances journals, and stays idempotent | `@Code` |
 
 `npm run test:e2e` starts the built server on a temporary seeded database and runs Chromium tests under `tests/e2e/`. Independent black-box coverage for Phase 1 AC-10 through AC-14, Phase 2 AC-14 through AC-18, Phase 3 AC-13 through AC-22, and Phase 4 AC-15 through AC-22 and AC-25 is owned by `@Test`.
 

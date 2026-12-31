@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { canAckAlerts, canMutateOps } from "../vault/labels";
+import { ActionsMenu } from "../../components/ActionsMenu";
+import { formatDate, formatFrequency, formatMoney, labelFor, localToday } from "../../format";
 import { OperationsCreateDrawer } from "./OperationsCreateDrawer";
 
 type CreateKind = "work-order" | "schedule" | "inspection" | "coi";
@@ -52,8 +54,14 @@ export function OperationsPage({ user }: { user: AuthUser }) {
   }, []);
 
   const openCount = workOrders?.items.filter((item) => item.status === "open" || item.status === "in_progress").length ?? 0;
-  const today = new Date().toISOString().slice(0, 10);
-  const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const today = localToday();
+  const soonDate = new Date();
+  soonDate.setDate(soonDate.getDate() + 30);
+  const soon = localToday(soonDate);
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
+  const visibleAlerts = showAllAlerts ? alerts : alerts.slice(0, 5);
+  const primaryCreate = section === "maintenance" ? "schedule" : section === "inspections" ? "inspection" : section === "insurance" ? "coi" : "work-order";
+  const primaryLabel = primaryCreate === "schedule" ? "New schedule" : primaryCreate === "inspection" ? "New inspection" : primaryCreate === "coi" ? "New insurance certificate" : "New work order";
 
   return (
     <section className="stack">
@@ -70,33 +78,41 @@ export function OperationsPage({ user }: { user: AuthUser }) {
       </div>
       <p><Link to="/operations?section=work-orders">{openCount === 1 ? "1 open work order" : `${openCount} open work orders`}</Link></p>
       {alerts.length ? (
-        <ul>
-          {alerts.map((alert) => (
-            <li key={alert.id}>
-              {alert.label}{" "}
-              {canAckAlerts(user.role) ? <button type="button" onClick={() => api.post(`/api/v1/operations/alerts/${alert.id}/acknowledge`).then(reload)}>Acknowledge</button> : null}
-            </li>
-          ))}
-        </ul>
+        <div className="stack">
+          <ul>
+            {visibleAlerts.map((alert) => (
+              <li key={alert.id}>
+                {alert.label}{" "}
+                {canAckAlerts(user.role) ? <button type="button" onClick={() => api.post(`/api/v1/operations/alerts/${alert.id}/acknowledge`).then(reload)}>Acknowledge</button> : null}
+              </li>
+            ))}
+          </ul>
+          {alerts.length > 5 && !showAllAlerts ? <button type="button" onClick={() => setShowAllAlerts(true)}>Show all ({alerts.length})</button> : null}
+        </div>
       ) : <p>No unacknowledged alerts.</p>}
       {canMutateOps(user.role) ? (
         <div className="row">
-          <button type="button" onClick={() => openCreate("work-order", "work-orders")}>Create work order</button>
-          <button type="button" onClick={() => openCreate("schedule", "maintenance")}>Create schedule</button>
-          <button type="button" onClick={() => openCreate("inspection", "inspections")}>Schedule inspection</button>
-          <button type="button" onClick={() => openCreate("coi", "insurance")}>Add insurance certificate</button>
+          <button type="button" onClick={() => openCreate(primaryCreate, section)}>{primaryLabel}</button>
+          <ActionsMenu label="More actions">
+            {primaryCreate !== "work-order" ? <button type="button" onClick={() => openCreate("work-order", "work-orders")}>New work order</button> : null}
+            {primaryCreate !== "schedule" ? <button type="button" onClick={() => openCreate("schedule", "maintenance")}>New schedule</button> : null}
+            {primaryCreate !== "inspection" ? <button type="button" onClick={() => openCreate("inspection", "inspections")}>New inspection</button> : null}
+            {primaryCreate !== "coi" ? <button type="button" onClick={() => openCreate("coi", "insurance")}>New insurance certificate</button> : null}
+          </ActionsMenu>
         </div>
       ) : null}
 
       {section === "work-orders" ? (
         workOrders ? (
           <DataTable
-            columns={[{ key: "number", label: "Number" }, { key: "title", label: "Title" }, { key: "status", label: "Status" }, { key: "cost", label: "Cost" }]}
+            columns={[{ key: "number", label: "Number" }, { key: "title", label: "Title" }, { key: "location", label: "Location" }, { key: "due", label: "Due date" }, { key: "status", label: "Status" }, { key: "cost", label: "Cost" }]}
             rows={workOrders.items.map((item) => ({
               number: <Link to={`/operations/work-orders/${item.id}`}>{item.number}</Link>,
               title: item.title,
-              status: item.status,
-              cost: `Estimate ${item.estimatedCostCents ?? "—"} · Actual ${item.actualCostCents}`,
+              location: item.spaceCode ? `${item.spaceCode} ${item.spaceName ?? ""}` : item.assetName ?? "—",
+              due: formatDate(item.dueDate),
+              status: labelFor(item.status),
+              cost: `Estimate ${formatMoney(item.estimatedCostCents, item.currency)} · Actual ${formatMoney(item.actualCostCents, item.currency)}`,
             }))}
           />
         ) : <p>Loading work orders…</p>
@@ -119,8 +135,8 @@ export function OperationsPage({ user }: { user: AuthUser }) {
               columns={[{ key: "title", label: "Title" }, { key: "next", label: "Next due" }, { key: "state", label: "State" }]}
               rows={schedules.items.map((item) => ({
                 title: <Link to={`/operations/maintenance/${item.id}`}>{item.title}</Link>,
-                next: item.nextDueDate,
-                state: item.state,
+                next: formatDate(item.nextDueDate),
+                state: `${labelFor(item.state)} · ${formatFrequency(item.frequency, Number(item.interval ?? 1))}`,
               }))}
             />
           ) : <p>Loading schedules…</p>}
@@ -132,9 +148,9 @@ export function OperationsPage({ user }: { user: AuthUser }) {
           <DataTable
             columns={[{ key: "type", label: "Type" }, { key: "status", label: "Status" }, { key: "date", label: "Scheduled" }]}
             rows={inspections.items.map((item) => ({
-              type: <Link to={`/operations/inspections/${item.id}`}>{item.type}</Link>,
-              status: item.status,
-              date: item.scheduledDate ?? "—",
+              type: <Link to={`/operations/inspections/${item.id}`}>{item.type === "move_in" ? "Move-in inspection" : item.type === "move_out" ? "Move-out inspection" : labelFor(item.type)}</Link>,
+              status: labelFor(item.status),
+              date: formatDate(item.scheduledDate),
             }))}
           />
         ) : <p>Loading inspections…</p>
@@ -149,7 +165,7 @@ export function OperationsPage({ user }: { user: AuthUser }) {
           <h2>Later</h2>
           <DateGroup items={(dates?.items ?? []).filter((item) => item.dueDate > soon)} />
           <h2>Certificates of insurance</h2>
-          <ul>{cois?.items.map((item) => <li key={item.id}><Link to={`/operations/coi/${item.id}`}>{item.policyNumber}</Link> · {item.status} · expires {item.expiryDate}</li>)}</ul>
+          <ul>{cois?.items.map((item) => <li key={item.id}><Link to={`/operations/coi/${item.id}`}>{item.policyNumber}</Link> · {labelFor(item.status)} · expires {formatDate(item.expiryDate)}</li>)}</ul>
         </div>
       ) : null}
 
@@ -172,7 +188,9 @@ function DateGroup({ items }: { items: any[] }) {
   return (
     <ul>
       {items.map((item) => (
-        <li key={item.id}>{item.reason} · {item.title} · {item.dueDate} · {item.source === "custom" ? "Custom date" : item.reason}</li>
+        <li key={item.id}>
+          {item.reason ?? item.title} · {item.source === "custom" || item.type === "custom" ? "Custom date" : labelFor(item.type)} · {formatDate(item.dueDate)} · {item.title} · {labelFor(item.status)}
+        </li>
       ))}
     </ul>
   );

@@ -181,7 +181,8 @@ export async function fillExtractedDetails(
     await page.getByLabel("Reference").fill(details.reference);
   }
   if (details.amountCents) {
-    await page.getByLabel("Amount (cents)").fill(details.amountCents);
+    const cents = Number(details.amountCents);
+    await page.getByLabel("Amount (CAD)").fill(`${Math.trunc(cents / 100)}.${String(Math.abs(cents % 100)).padStart(2, "0")}`);
   }
 }
 

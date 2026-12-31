@@ -111,8 +111,10 @@ test.describe("AC-15 Manager triage upload, draft, approve, and reject", () => {
     await waitForWorkspace(page);
     await waitForTriageFile(page.request, rejectName);
     await openTriageReview(page, rejectName);
-    await page.getByLabel("Reject reason").fill("Synthetic QA rejection");
-    await page.getByRole("button", { name: "Reject file" }).click();
+    await page.getByRole("button", { name: "Reject" }).click();
+    await page.locator(".drawer").getByLabel("Reject reason").fill("Synthetic QA rejection");
+    await page.locator(".drawer").getByRole("button", { name: "Review" }).click();
+    await page.locator(".drawer").getByRole("button", { name: "Reject" }).click();
     await waitForWorkspace(page);
 
     await openVault(page, "rejected");

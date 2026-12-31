@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Page } from "../../api/client";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
+import { formatMoney } from "../../format";
 
 export function CreateBankEntryDrawer({
   open, statementLineId, bankAccountId, entityId, onClose, onSaved,
@@ -55,8 +56,8 @@ export function CreateBankEntryDrawer({
                 {previewLines.map((line) => (
                   <tr key={line.account}>
                     <td>{line.account}</td>
-                    <td>{line.debitCents}</td>
-                    <td>{line.creditCents}</td>
+                    <td className="num">{formatMoney(line.debitCents)}</td>
+                    <td className="num">{formatMoney(line.creditCents)}</td>
                   </tr>
                 ))}
               </tbody>

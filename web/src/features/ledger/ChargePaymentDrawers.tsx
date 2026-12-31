@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Page } from "../../api/client";
+import { formatMoney, inputToCents, labelFor } from "../../format";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
@@ -41,9 +42,10 @@ export function PostChargeDrawer({
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<any>(null);
+  const [error, setError] = useState("");
   useEffect(() => {
     setStep(0); setChargeType("rent"); setServiceStart(today()); setServiceEnd(today()); setDueDate(today());
-    setAmount(""); setReason(""); setPreview(null);
+    setAmount(""); setReason(""); setPreview(null); setError("");
   }, [agreementId, open]);
   return (
     <Drawer title="Post Charge" open={open} onClose={onClose}>
@@ -52,32 +54,43 @@ export function PostChargeDrawer({
           <div className="stack">
             <label>Charge type
               <select value={chargeType} onChange={(e) => setChargeType(e.target.value)}>
-                {["rent", "parking", "storage", "late_fee", "other", "deposit_due"].map((item) => <option key={item}>{item}</option>)}
+                {["rent", "parking", "storage", "late_fee", "other", "deposit_due"].map((item) => <option key={item} value={item}>{labelFor(item)}</option>)}
               </select>
             </label>
             <label>Service start<input type="date" value={serviceStart} onChange={(e) => setServiceStart(e.target.value)} /></label>
             <label>Service end<input type="date" value={serviceEnd} onChange={(e) => setServiceEnd(e.target.value)} /></label>
             <label>Due date<input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
-            <label>Amount override (cents)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>Amount override (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             <label>Override reason<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+            {error ? <p role="alert">{error}</p> : null}
             <button type="button" onClick={async () => {
-              const body: any = { agreementId, chargeType, serviceStart, serviceEnd, dueDate };
-              if (amount) body.amountCents = Number(amount);
-              if (reason) body.overrideReason = reason;
-              setPreview(await api.post("/api/v1/ledger/charges/preview", body));
-              setStep(1);
+              try {
+                const body: any = { agreementId, chargeType, serviceStart, serviceEnd, dueDate };
+                if (amount) body.amountCents = inputToCents(amount);
+                if (reason) body.overrideReason = reason;
+                setPreview(await api.post("/api/v1/ledger/charges/preview", body));
+                setError("");
+                setStep(1);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Preview failed");
+              }
             }}>Review</button>
           </div>
         ) : (
           <div className="stack">
-            <p>Amount {preview?.amountCents} cents{preview?.cpiRateMissing ? " (CPI rate missing)" : ""}.</p>
+            <p>Amount {formatMoney(preview?.amountCents)}{preview?.cpiRateMissing ? " (CPI rate missing)" : ""}.</p>
             <ReviewLines lines={preview?.lines} />
+            {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
-              const body: any = { agreementId, chargeType, serviceStart, serviceEnd, dueDate };
-              if (amount) body.amountCents = Number(amount);
-              if (reason) body.overrideReason = reason;
-              const created = await api.postFinancial<{ id: string }>("/api/v1/ledger/charges", body);
-              onSaved(created.id); onClose();
+              try {
+                const body: any = { agreementId, chargeType, serviceStart, serviceEnd, dueDate };
+                if (amount) body.amountCents = inputToCents(amount);
+                if (reason) body.overrideReason = reason;
+                const created = await api.postFinancial<{ id: string }>("/api/v1/ledger/charges", body);
+                onSaved(created.id); onClose();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Post failed");
+              }
             }}>Post</button>
           </div>
         )}
@@ -109,34 +122,34 @@ export function LogPaymentDrawer({
     }
   }, [agreementId, partyId, open]);
   const allocations = charges
-    .map((charge) => ({ chargeId: charge.id, amountCents: Number(allocs[charge.id] ?? 0) }))
+    .map((charge) => ({ chargeId: charge.id, amountCents: inputToCents(allocs[charge.id] ?? "0") }))
     .filter((item) => item.amountCents > 0);
   const allocated = allocations.reduce((sum, item) => sum + item.amountCents, 0);
-  const remainder = Number(amount) - allocated;
+  const remainder = inputToCents(amount || "0") - allocated;
   return (
     <Drawer title="Log Payment" open={open} onClose={onClose}>
       <Stepper steps={["Payment", "Review"]} current={step}>
         {step === 0 ? (
           <div className="stack">
-            <label>Amount (cents)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
             <label>Method
               <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                {["cheque", "cash", "e_transfer", "bank_transfer", "card", "other"].map((item) => <option key={item}>{item}</option>)}
+                {["cheque", "cash", "e_transfer", "bank_transfer", "card", "other"].map((item) => <option key={item} value={item}>{labelFor(item)}</option>)}
               </select>
             </label>
             <label>Reference / cheque number<input value={reference} onChange={(e) => setReference(e.target.value)} /></label>
             {charges.map((charge) => (
-              <label key={charge.id}>Allocate to {charge.chargeType} ({charge.openCents} open)
+              <label key={charge.id}>Allocate to {labelFor(charge.chargeType)} ({formatMoney(charge.openCents, charge.currency)} open)
                 <input value={allocs[charge.id] ?? "0"} onChange={(e) => setAllocs((current) => ({ ...current, [charge.id]: e.target.value }))} />
               </label>
             ))}
-            <p>Unapplied credit remainder: {remainder} cents</p>
+            <p>Unapplied credit remainder: {formatMoney(remainder)}</p>
             {error ? <p role="alert">{error}</p> : null}
             <button type="button" onClick={async () => {
               try {
                 setPreview(await api.post("/api/v1/ledger/payments/preview", {
-                  partyId, agreementId, amountCents: Number(amount), paymentDate: date, method, reference, allocations,
+                  partyId, agreementId, amountCents: inputToCents(amount), paymentDate: date, method, reference, allocations,
                 }));
                 setError("");
                 setStep(1);
@@ -148,12 +161,12 @@ export function LogPaymentDrawer({
         ) : (
           <div className="stack">
             <ReviewLines lines={preview?.lines} />
-            <p>Allocated {allocated} cents. Unapplied credit {remainder} cents.</p>
+            <p>Allocated {formatMoney(allocated)}. Unapplied credit {formatMoney(remainder)}.</p>
             {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {
                 const created = await api.postFinancial<{ id: string }>("/api/v1/ledger/payments", {
-                  partyId, agreementId, amountCents: Number(amount), paymentDate: date, method, reference, allocations,
+                  partyId, agreementId, amountCents: inputToCents(amount), paymentDate: date, method, reference, allocations,
                 });
                 onSaved(created.id); onClose();
               } catch (err) {
@@ -185,7 +198,7 @@ export function AllocatePaymentDrawer({
     }
   }, [agreementId, open, paymentId]);
   const allocations = charges
-    .map((charge) => ({ chargeId: charge.id, amountCents: Number(allocs[charge.id] ?? 0) }))
+    .map((charge) => ({ chargeId: charge.id, amountCents: inputToCents(allocs[charge.id] ?? "0") }))
     .filter((item) => item.amountCents > 0);
   return (
     <Drawer title="Allocate payment" open={open} onClose={onClose}>
@@ -193,7 +206,7 @@ export function AllocatePaymentDrawer({
         {step === 0 ? (
           <div className="stack">
             {charges.map((charge) => (
-              <label key={charge.id}>Allocate to {charge.chargeType} ({charge.openCents} open)
+              <label key={charge.id}>Allocate to {labelFor(charge.chargeType)} ({formatMoney(charge.openCents, charge.currency)} open)
                 <input value={allocs[charge.id] ?? "0"} onChange={(e) => setAllocs((current) => ({ ...current, [charge.id]: e.target.value }))} />
               </label>
             ))}
@@ -201,7 +214,7 @@ export function AllocatePaymentDrawer({
           </div>
         ) : (
           <div className="stack">
-            <p>Allocate {allocations.reduce((sum, item) => sum + item.amountCents, 0)} cents across {allocations.length} charges.</p>
+            <p>Allocate {formatMoney(allocations.reduce((sum, item) => sum + item.amountCents, 0))} across {allocations.length} charges.</p>
             {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {
@@ -249,7 +262,7 @@ export function RecordExpenseDrawer({
                 {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
               </select>
             </label>
-            <label>Amount (cents)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
             <label>Paid now
               <select value={paidNow ? "yes" : "no"} onChange={(e) => setPaidNow(e.target.value === "yes")}>
@@ -260,7 +273,7 @@ export function RecordExpenseDrawer({
             {!paidNow ? <label>Due date<input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label> : null}
             <button type="button" onClick={async () => {
               setPreview(await api.post("/api/v1/ledger/expenses/preview", {
-                holdingEntityId: entityId, accountId, amountCents: Number(amount), expenseDate: date, paidNow, dueDate,
+                holdingEntityId: entityId, accountId, amountCents: inputToCents(amount), expenseDate: date, paidNow, dueDate,
               }));
               setStep(1);
             }}>Review</button>
@@ -270,7 +283,7 @@ export function RecordExpenseDrawer({
             <ReviewLines lines={preview?.lines} />
             <button className="primary" type="button" onClick={async () => {
               const created = await api.postFinancial<{ id: string }>("/api/v1/ledger/expenses", {
-                holdingEntityId: entityId, accountId, amountCents: Number(amount), expenseDate: date, paidNow, dueDate,
+                holdingEntityId: entityId, accountId, amountCents: inputToCents(amount), expenseDate: date, paidNow, dueDate,
               });
               onSaved(created.id); onClose();
             }}>Post</button>

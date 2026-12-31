@@ -46,6 +46,9 @@ async function mapInspection(db: DbAdapter, row: Record<string, unknown>) {
     holdingEntityId: row.holding_entity_id,
     type: row.type,
     agreementId: row.agreement_id,
+    agreementCode: row.agreement_id
+      ? (await db.get<{ code: string }>("SELECT code FROM agreements WHERE id = ?", [row.agreement_id]))?.code ?? null
+      : null,
     assetId: row.asset_id,
     scheduledDate: row.scheduled_date,
     completedDate: row.completed_date,

@@ -1,6 +1,7 @@
 import { migrate } from "../db/migrate.js";
 import { openDatabase } from "../db/open.js";
 import { newId, nowIso, normalizeText } from "../ids.js";
+import { todayUtc } from "../clock.js";
 import { hashPassword } from "../modules/auth/password.js";
 import type { Role } from "../modules/auth/rbac.js";
 
@@ -23,7 +24,7 @@ async function insertUser(
   return id;
 }
 
-async function main(): Promise<void> {
+export async function runSeed(): Promise<void> {
   const db = openDatabase();
   await migrate(db);
   const existing = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM holding_entities");
@@ -58,12 +59,12 @@ async function main(): Promise<void> {
   await db.run(
     `INSERT INTO assets (id, holding_entity_id, name, address, asset_class, currency, notes, status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, 'CAD', ?, 'active', ?, ?)`,
-    [assetA, entityA, "Harbor Sample Campus", "Sample Campus North", "mixed", "Synthetic asset", now, now],
+    [assetA, entityA, "Harbor Sample Campus", "North Oakville, Ontario", "mixed", "Synthetic asset", now, now],
   );
   await db.run(
     `INSERT INTO assets (id, holding_entity_id, name, address, asset_class, currency, notes, status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, 'CAD', ?, 'active', ?, ?)`,
-    [assetB, entityB, "Prairie Sample Yard", "Sample Campus South", "industrial", "Synthetic asset", now, now],
+    [assetB, entityB, "Prairie Sample Yard", "Mississauga, Ontario", "industrial", "Synthetic asset", now, now],
   );
 
   const building = newId();
@@ -84,32 +85,41 @@ async function main(): Promise<void> {
     [storage, assetB, null, "ST-1", "Sample Storage Bay", "storage", 600],
     [industrial, assetB, null, "IND-1", "Sample Industrial Bay", "industrial", 8000],
   ];
-  const campusPin = JSON.stringify({ type: "Point", coordinates: [12.34, 56.78] });
+  const campusPin = JSON.stringify({ type: "Point", coordinates: [-79.7000, 43.4900] });
   const campusBoundary = JSON.stringify({
     type: "Polygon",
-    coordinates: [[[12.339, 56.779], [12.342, 56.779], [12.342, 56.781], [12.339, 56.781], [12.339, 56.779]]],
+    coordinates: [[[-79.7015, 43.4890], [-79.6985, 43.4890], [-79.6985, 43.4910], [-79.7015, 43.4910], [-79.7015, 43.4890]]],
   });
   const suiteBoundary = JSON.stringify({
     type: "Polygon",
-    coordinates: [[[12.3394, 56.7794], [12.3404, 56.7794], [12.3404, 56.7802], [12.3394, 56.7802], [12.3394, 56.7794]]],
+    coordinates: [[[-79.7012, 43.4893], [-79.7002, 43.4893], [-79.7002, 43.4901], [-79.7012, 43.4901], [-79.7012, 43.4893]]],
   });
   const stallBoundary = JSON.stringify({
     type: "Polygon",
-    coordinates: [[[12.3406, 56.7794], [12.3412, 56.7794], [12.3412, 56.7800], [12.3406, 56.7800], [12.3406, 56.7794]]],
+    coordinates: [[[-79.7000, 43.4893], [-79.6994, 43.4893], [-79.6994, 43.4899], [-79.7000, 43.4899], [-79.7000, 43.4893]]],
   });
+  const yardPin = JSON.stringify({ type: "Point", coordinates: [-79.6600, 43.6100] });
+  const yardBoundary = JSON.stringify({
+    type: "Polygon",
+    coordinates: [[[-79.6620, 43.6090], [-79.6580, 43.6090], [-79.6580, 43.6110], [-79.6620, 43.6110], [-79.6620, 43.6090]]],
+  });
+  const seededOn = todayUtc();
+  const spatialFrom = firstOfMonthOffset(seededOn, -24);
+  const agrStart = firstOfMonthOffset(seededOn, -6);
+  const agrEnd = lastOfMonthOffset(seededOn, 6);
   await db.run(
     `INSERT INTO asset_spatial_versions (
       id, asset_id, version_number, pin_geojson, boundary_geojson, effective_from, effective_to,
       actor_user_id, reason, created_at
-    ) VALUES (?, ?, 1, ?, ?, '2025-01-01', NULL, NULL, 'seed', ?)`,
-    [newId(), assetA, campusPin, campusBoundary, now],
+    ) VALUES (?, ?, 1, ?, ?, ?, NULL, NULL, 'seed', ?)`,
+    [newId(), assetA, campusPin, campusBoundary, spatialFrom, now],
   );
   await db.run(
     `INSERT INTO asset_spatial_versions (
       id, asset_id, version_number, pin_geojson, boundary_geojson, effective_from, effective_to,
       actor_user_id, reason, created_at
-    ) VALUES (?, ?, 1, NULL, NULL, '2025-01-01', NULL, NULL, 'seed', ?)`,
-    [newId(), assetB, now],
+    ) VALUES (?, ?, 1, ?, ?, ?, NULL, NULL, 'seed', ?)`,
+    [newId(), assetB, yardPin, yardBoundary, spatialFrom, now],
   );
 
   const geometryByCode: Record<string, string | null> = {
@@ -121,16 +131,16 @@ async function main(): Promise<void> {
       `INSERT INTO spaces (
         id, asset_id, parent_space_id, code, name, space_type, area_sq_ft, is_exclusive, status,
         effective_from, effective_to, geometry_geojson, floorplan_overlay_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'active', '2025-01-01', NULL, ?, NULL, ?, ?)`,
-      [id, assetId, parent, code, name, type, area, geometryByCode[code] ?? null, now, now],
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, NULL, ?, NULL, ?, ?)`,
+      [id, assetId, parent, code, name, type, area, spatialFrom, geometryByCode[code] ?? null, now, now],
     );
     await db.run(
       `INSERT INTO space_spatial_versions (
         id, space_id, version_number, parent_space_id, area_sq_ft, is_exclusive, geometry_geojson,
         floorplan_id, floorplan_geometry_json, effective_from, effective_to, change_kind, operation_id,
         actor_user_id, reason, created_at
-      ) VALUES (?, ?, 1, ?, ?, 1, ?, NULL, NULL, '2025-01-01', NULL, 'initial', NULL, NULL, 'seed', ?)`,
-      [newId(), id, parent, area, geometryByCode[code] ?? null, now],
+      ) VALUES (?, ?, 1, ?, ?, 1, ?, NULL, NULL, ?, NULL, 'initial', NULL, NULL, 'seed', ?)`,
+      [newId(), id, parent, area, geometryByCode[code] ?? null, spatialFrom, now],
     );
   }
 
@@ -142,8 +152,8 @@ async function main(): Promise<void> {
     `INSERT INTO spaces (
       id, asset_id, parent_space_id, code, name, space_type, area_sq_ft, is_exclusive, status,
       effective_from, effective_to, geometry_geojson, floorplan_overlay_json, created_at, updated_at
-    ) VALUES (?, ?, ?, 'SPL-OLD', 'Sample Split Original', 'storage', 600, 1, 'retired', '2025-01-01', ?, NULL, NULL, ?, ?)`,
-    [retiredId, assetB, null, now.slice(0, 10), now, now],
+    ) VALUES (?, ?, ?, 'SPL-OLD', 'Sample Split Original', 'storage', 600, 1, 'retired', ?, ?, NULL, NULL, ?, ?)`,
+    [retiredId, assetB, null, spatialFrom, seededOn, now, now],
   );
   await db.run(
     `INSERT INTO spaces (
@@ -160,7 +170,7 @@ async function main(): Promise<void> {
     [successorB, assetB, now.slice(0, 10), now, now],
   );
   for (const [spaceId, parent, area, from, kind] of [
-    [retiredId, null, 600, "2025-01-01", "retire"],
+    [retiredId, null, 600, spatialFrom, "retire"],
     [successorA, null, 300, now.slice(0, 10), "split"],
     [successorB, null, 300, now.slice(0, 10), "split"],
   ] as Array<[string, string | null, number, string, string]>) {
@@ -232,16 +242,16 @@ async function main(): Promise<void> {
     `INSERT INTO agreements (
       id, holding_entity_id, code, status, current_version_number, start_date, end_date,
       move_out_date, termination_reason, created_at, updated_at
-    ) VALUES (?, ?, 'AGR-0001', 'active', 1, '2026-01-01', '2026-12-31', NULL, NULL, ?, ?)`,
-    [agreementId, entityA, now, now],
+    ) VALUES (?, ?, 'AGR-0001', 'active', 1, ?, ?, NULL, NULL, ?, ?)`,
+    [agreementId, entityA, agrStart, agrEnd, now, now],
   );
   await db.run(
     `INSERT INTO agreement_versions (
       id, agreement_id, version_number, change_type, effective_date, start_date, end_date,
       base_rent_cents, currency, deposit_cents, escalation_type, escalation_value_json,
       nnn_cam_clauses_json, notes, created_by, created_at
-    ) VALUES (?, ?, 1, 'initial', '2026-01-01', '2026-01-01', '2026-12-31', 250000, 'CAD', 250000, 'fixed_percent', ?, ?, 'Synthetic lease', ?, ?)`,
-    [newId(), agreementId, JSON.stringify({ percentBps: 300 }), JSON.stringify({ cam: true }), actorId, now],
+    ) VALUES (?, ?, 1, 'initial', ?, ?, ?, 250000, 'CAD', 250000, 'fixed_percent', ?, ?, 'Synthetic lease', ?, ?)`,
+    [newId(), agreementId, agrStart, agrStart, agrEnd, JSON.stringify({ percentBps: 300 }), JSON.stringify({ cam: true }), actorId, now],
   );
   await db.run("INSERT INTO agreement_spaces (agreement_id, space_id) VALUES (?, ?)", [agreementId, suite]);
   const suiteVersion = await db.get<{ id: string }>(
@@ -299,6 +309,57 @@ async function main(): Promise<void> {
     [newId(), agreementId, actorId, now],
   );
 
+  const extraAgreements: Array<[string, string, string, string, number]> = [
+    ["AGR-0002", residence, entityA, occupant, 180000],
+    ["AGR-0003", stall, entityA, occupant, 15000],
+    ["AGR-0004", industrial, entityB, occupant, 320000],
+    ["AGR-0005", storage, entityB, occupant, 45000],
+  ];
+  await db.run(
+    "INSERT INTO party_roles (id, party_id, role, holding_entity_id, notes, created_at) VALUES (?, ?, 'occupant', ?, NULL, ?)",
+    [newId(), occupant, entityB, now],
+  );
+  for (const [code, spaceId, entityId, partyId, rent] of extraAgreements) {
+    const extraId = newId();
+    await db.run(
+      `INSERT INTO agreements (
+        id, holding_entity_id, code, status, current_version_number, start_date, end_date,
+        move_out_date, termination_reason, created_at, updated_at
+      ) VALUES (?, ?, ?, 'active', 1, ?, ?, NULL, NULL, ?, ?)`,
+      [extraId, entityId, code, agrStart, agrEnd, now, now],
+    );
+    await db.run(
+      `INSERT INTO agreement_versions (
+        id, agreement_id, version_number, change_type, effective_date, start_date, end_date,
+        base_rent_cents, currency, deposit_cents, escalation_type, escalation_value_json,
+        nnn_cam_clauses_json, notes, created_by, created_at
+      ) VALUES (?, ?, 1, 'initial', ?, ?, ?, ?, 'CAD', ?, 'none', NULL, NULL, 'Synthetic lease', ?, ?)`,
+      [newId(), extraId, agrStart, agrStart, agrEnd, rent, rent, actorId, now],
+    );
+    await db.run("INSERT INTO agreement_spaces (agreement_id, space_id) VALUES (?, ?)", [extraId, spaceId]);
+    await db.run("INSERT INTO agreement_parties (agreement_id, party_id, role) VALUES (?, ?, 'occupant')", [extraId, partyId]);
+  }
+  const historicalId = newId();
+  const histEnd = addDays(seededOn, -40);
+  const histStart = firstOfMonthOffset(histEnd, -6);
+  await db.run(
+    `INSERT INTO agreements (
+      id, holding_entity_id, code, status, current_version_number, start_date, end_date,
+      move_out_date, termination_reason, created_at, updated_at
+    ) VALUES (?, ?, 'AGR-0000', 'terminated', 1, ?, ?, ?, 'Ended sample term', ?, ?)`,
+    [historicalId, entityA, histStart, histEnd, histEnd, now, now],
+  );
+  await db.run(
+    `INSERT INTO agreement_versions (
+      id, agreement_id, version_number, change_type, effective_date, start_date, end_date,
+      base_rent_cents, currency, deposit_cents, escalation_type, escalation_value_json,
+      nnn_cam_clauses_json, notes, created_by, created_at
+    ) VALUES (?, ?, 1, 'initial', ?, ?, ?, 90000, 'CAD', 90000, 'none', NULL, NULL, 'Historical sample lease', ?, ?)`,
+    [newId(), historicalId, histStart, histStart, histEnd, actorId, now],
+  );
+  await db.run("INSERT INTO agreement_spaces (agreement_id, space_id) VALUES (?, ?)", [historicalId, land]);
+  await db.run("INSERT INTO agreement_parties (agreement_id, party_id, role) VALUES (?, ?, 'occupant')", [historicalId, occupant]);
+
   if (actorId) {
     const { ensureBook } = await import("../modules/ledger/books.js");
     const { postCharge } = await import("../modules/ledger/charges.js");
@@ -316,8 +377,17 @@ async function main(): Promise<void> {
       scopes: { holdingEntityIds: [], directHoldingEntityIds: [], portfolioIds: [] },
     };
     await db.transaction(async (tx) => {
-      await ensureBook(tx, actor, entityA, "CAD", "seed", "2026-01-01");
+      await ensureBook(tx, actor, entityA, "CAD", "seed", firstOfMonthOffset(seededOn, -6));
     });
+    for (let offset = -5; offset <= 0; offset += 1) {
+      const start = firstOfMonthOffset(seededOn, offset);
+      await db.run(
+        `INSERT INTO accounting_periods (
+          id, holding_entity_id, start_date, end_date, status, closed_by, closed_at, reopened_by, reopened_at, reopen_reason, created_at
+        ) VALUES (?, ?, ?, ?, 'open', NULL, NULL, NULL, NULL, NULL, ?)`,
+        [newId(), entityA, start, lastOfMonthOffset(seededOn, offset), now],
+      );
+    }
     const seedKey = async (id: string) => {
       await db.run(
         `INSERT INTO idempotency_keys (id, actor_user_id, route, key, request_hash, response_status, response_json, created_at)
@@ -329,21 +399,56 @@ async function main(): Promise<void> {
     await seedKey("seed-pay");
     await seedKey("seed-exp");
     await seedKey("seed-dep");
+    await seedKey("seed-charge-partial");
+    await seedKey("seed-charge-unpaid");
+    await seedKey("seed-aging-15");
+    await seedKey("seed-aging-45");
+    await seedKey("seed-aging-75");
+    await seedKey("seed-aging-120");
+    await seedKey("seed-pay-partial");
     const charge = await db.transaction(async (tx) =>
       postCharge(tx, actor, {
         agreementId,
         chargeType: "rent",
-        serviceStart: "2026-01-01",
-        serviceEnd: "2026-01-31",
-        dueDate: "2026-01-01",
+        serviceStart: firstOfMonthOffset(seededOn, 0),
+        serviceEnd: lastOfMonthOffset(seededOn, 0),
+        dueDate: firstOfMonthOffset(seededOn, 0),
       }, "seed", "seed-charge"),
     );
+    const unpaid = await db.transaction(async (tx) =>
+      postCharge(tx, actor, {
+        agreementId,
+        chargeType: "other",
+        amountCents: 40000,
+        serviceStart: firstOfMonthOffset(seededOn, 0),
+        serviceEnd: lastOfMonthOffset(seededOn, 0),
+        dueDate: seededOn,
+      }, "seed", "seed-charge-unpaid"),
+    );
+    void unpaid;
+    for (const [key, days, amount] of [
+      ["seed-aging-15", 15, 30000],
+      ["seed-aging-45", 45, 35000],
+      ["seed-aging-75", 75, 36000],
+      ["seed-aging-120", 120, 37000],
+    ] as Array<[string, number, number]>) {
+      await db.transaction(async (tx) =>
+        postCharge(tx, actor, {
+          agreementId,
+          chargeType: "other",
+          amountCents: amount,
+          serviceStart: addDays(seededOn, -days),
+          serviceEnd: addDays(seededOn, -days),
+          dueDate: addDays(seededOn, -days),
+        }, "seed", key),
+      );
+    }
     await db.transaction(async (tx) =>
       postPayment(tx, actor, {
         partyId: occupant,
         agreementId,
         amountCents: 100000,
-        paymentDate: "2026-01-10",
+        paymentDate: seededOn,
         method: "cheque",
         reference: "CHK-DEMO",
         allocations: [{ chargeId: String(charge.id), amountCents: 100000 }],
@@ -361,13 +466,13 @@ async function main(): Promise<void> {
           vendorPartyId: vendor,
           accountId: repairs.id,
           amountCents: 25000,
-          expenseDate: "2026-01-12",
+          expenseDate: seededOn,
           paidNow: true,
         }, "seed", "seed-exp"),
       );
     }
     await db.transaction(async (tx) =>
-      receiveDeposit(tx, actor, { agreementId, amountCents: 250000, receiptDate: "2026-01-02", partyId: occupant }, "seed", "seed-dep"),
+      receiveDeposit(tx, actor, { agreementId, amountCents: 250000, receiptDate: agrStart, partyId: occupant }, "seed", "seed-dep"),
     );
     const cash = await db.get<{ id: string }>(
       `SELECT a.id FROM ledger_accounts a JOIN ledger_books b ON b.id = a.book_id
@@ -380,7 +485,7 @@ async function main(): Promise<void> {
       );
       await db.transaction(async (tx) =>
         commitImport(tx, actor, String(bank.id), {
-          csvText: "date,description,amount,reference\n2026-01-10,Sample cheque deposit,1000.00,CHK-DEMO",
+          csvText: `date,description,amount,reference\n${seededOn},Sample cheque deposit,1000.00,CHK-DEMO\n${seededOn},Unmatched sample debit,-25.00,UNMATCH-1`,
           mapping: { date: "date", description: "description", amount: "amount", reference: "reference" },
         }, "seed"),
       );
@@ -388,9 +493,11 @@ async function main(): Promise<void> {
   }
 
   const { storageIsAvailable, getStorageAdapter, newObjectKey } = await import("../modules/vault/storage.js");
-  const { todayUtc } = await import("../clock.js");
   const today = todayUtc();
   const woOpen = newId();
+  const woProgress = newId();
+  const woDone = newId();
+  const woOverdue = newId();
   await db.run(
     `INSERT INTO work_orders (
       id, holding_entity_id, number, asset_id, space_id, title, description, category, priority,
@@ -398,6 +505,30 @@ async function main(): Promise<void> {
       cancel_reason, maintenance_schedule_id, occurrence_date, inspection_id, version, created_at, updated_at
     ) VALUES (?, ?, 'WO-000001', ?, ?, 'Sample lobby latch', 'Synthetic work order', 'repair', 'normal', NULL, NULL, ?, 15000, 'CAD', 'open', NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
     [woOpen, entityA, assetA, suite, today, now, now],
+  );
+  await db.run(
+    `INSERT INTO work_orders (
+      id, holding_entity_id, number, asset_id, space_id, title, description, category, priority,
+      assignee_user_id, vendor_party_id, due_date, estimated_cost_cents, currency, status, completion_notes,
+      cancel_reason, maintenance_schedule_id, occurrence_date, inspection_id, version, created_at, updated_at
+    ) VALUES (?, ?, 'WO-000002', ?, ?, 'Sample HVAC check', 'Synthetic work order', 'repair', 'normal', NULL, NULL, ?, 22000, 'CAD', 'in_progress', NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
+    [woProgress, entityA, assetA, suite, today, now, now],
+  );
+  await db.run(
+    `INSERT INTO work_orders (
+      id, holding_entity_id, number, asset_id, space_id, title, description, category, priority,
+      assignee_user_id, vendor_party_id, due_date, estimated_cost_cents, currency, status, completion_notes,
+      cancel_reason, maintenance_schedule_id, occurrence_date, inspection_id, version, created_at, updated_at
+    ) VALUES (?, ?, 'WO-000003', ?, ?, 'Sample completed repair', 'Synthetic work order', 'repair', 'normal', NULL, NULL, ?, 18000, 'CAD', 'completed', 'Done', NULL, NULL, NULL, NULL, 1, ?, ?)`,
+    [woDone, entityA, assetA, suite, addDays(today, -10), now, now],
+  );
+  await db.run(
+    `INSERT INTO work_orders (
+      id, holding_entity_id, number, asset_id, space_id, title, description, category, priority,
+      assignee_user_id, vendor_party_id, due_date, estimated_cost_cents, currency, status, completion_notes,
+      cancel_reason, maintenance_schedule_id, occurrence_date, inspection_id, version, created_at, updated_at
+    ) VALUES (?, ?, 'WO-000004', ?, ?, 'Sample overdue latch', 'Synthetic work order', 'repair', 'high', NULL, NULL, ?, NULL, 'CAD', 'open', NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
+    [woOverdue, entityA, assetA, suite, addDays(today, -5), now, now],
   );
   const scheduleId = newId();
   await db.run(
@@ -418,6 +549,29 @@ async function main(): Promise<void> {
       supersedes_coi_id, superseded_by_coi_id, version, created_at, updated_at
     ) VALUES (?, ?, ?, 'Sample Holder', ?, ?, NULL, 'Sample Mutual', 'POL-DEMO-7', 'general', 100000000, 'CAD', ?, ?, NULL, NULL, NULL, 1, ?, ?)`,
     [coiSoon, entityA, occupant, assetA, suite, today, expirySoon.toISOString().slice(0, 10), now, now],
+  );
+  await db.run(
+    `INSERT INTO cois (
+      id, holding_entity_id, insured_party_id, holder_name, asset_id, space_id, agreement_id, insurer, policy_number,
+      coverage_type, coverage_amount_cents, currency, effective_date, expiry_date, vault_document_id,
+      supersedes_coi_id, superseded_by_coi_id, version, created_at, updated_at
+    ) VALUES (?, ?, ?, 'Sample Holder', ?, ?, NULL, 'Sample Mutual', 'POL-DEMO-CURRENT', 'general', 100000000, 'CAD', ?, ?, NULL, NULL, NULL, 1, ?, ?)`,
+    [newId(), entityA, occupant, assetA, suite, addDays(today, -60), addDays(today, 120), now, now],
+  );
+  await db.run(
+    `INSERT INTO cois (
+      id, holding_entity_id, insured_party_id, holder_name, asset_id, space_id, agreement_id, insurer, policy_number,
+      coverage_type, coverage_amount_cents, currency, effective_date, expiry_date, vault_document_id,
+      supersedes_coi_id, superseded_by_coi_id, version, created_at, updated_at
+    ) VALUES (?, ?, ?, 'Sample Holder', ?, ?, NULL, 'Sample Mutual', 'POL-DEMO-OLD', 'general', 100000000, 'CAD', ?, ?, NULL, NULL, NULL, 1, ?, ?)`,
+    [newId(), entityA, occupant, assetA, suite, addDays(today, -400), addDays(today, -10), now, now],
+  );
+  await db.run(
+    `INSERT INTO inspections (
+      id, holding_entity_id, type, agreement_id, asset_id, scheduled_date, completed_date, inspector_user_id,
+      status, compare_to_inspection_id, revision_of_inspection_id, revision_reason, cancel_reason, version, created_at, updated_at
+    ) VALUES (?, ?, 'move_in', ?, ?, ?, NULL, NULL, 'scheduled', NULL, NULL, NULL, NULL, 1, ?, ?)`,
+    [newId(), entityA, agreementId, assetA, today, now, now],
   );
   await db.run(
     `INSERT INTO critical_dates (
@@ -446,13 +600,52 @@ async function main(): Promise<void> {
       ) VALUES (?, ?, ?, NULL, 'receipt', 'receipt', 'financial', 'manual', 'awaiting_review', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
       [triageId, entityA, fileId, now, now],
     );
+    const fileId2 = newId();
+    const key2 = newObjectKey();
+    const stored2 = await getStorageAdapter().put(key2, pdf);
+    await db.run(
+      `INSERT INTO stored_files (
+        id, holding_entity_id, storage_adapter, object_key, original_filename, content_type, byte_size, sha256,
+        encryption_alg, encryption_key_id, page_count, width_px, height_px, uploaded_by, created_at
+      ) VALUES (?, ?, ?, ?, 'sample-invoice.pdf', 'application/pdf', ?, ?, 'AES-256-GCM', ?, 1, NULL, NULL, NULL, ?)`,
+      [fileId2, entityA, getStorageAdapter().name, key2, stored2.byteSize, stored2.sha256, stored2.keyId, now],
+    );
+    await db.run(
+      `INSERT INTO triage_items (
+        id, holding_entity_id, stored_file_id, uploaded_by, detected_category, selected_category, sensitivity,
+        extraction_state, review_state, draft_json, suggested_links_json, rejection_reason, vault_document_id,
+        replacement_for_document_id, suggested_target_json, version, created_at, updated_at
+      ) VALUES (?, ?, ?, NULL, 'vendor_invoice', 'vendor_invoice', 'financial', 'extracted', 'awaiting_review', NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?)`,
+      [newId(), entityA, fileId2, now, now],
+    );
   }
 
   await db.close();
   console.log("Synthetic demo data loaded");
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : "Seed failed");
-  process.exit(1);
-});
+function firstOfMonthOffset(iso: string, months: number): string {
+  const [year, month] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + months, 1));
+  return date.toISOString().slice(0, 10);
+}
+
+function lastOfMonthOffset(iso: string, months: number): string {
+  const [year, month] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month + months, 0));
+  return date.toISOString().slice(0, 10);
+}
+
+function addDays(iso: string, days: number): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+const entry = process.argv[1] ?? "";
+if (entry.endsWith("seed.js") || entry.endsWith("seed.ts")) {
+  runSeed().catch((error) => {
+    console.error(error instanceof Error ? error.message : "Seed failed");
+    process.exit(1);
+  });
+}

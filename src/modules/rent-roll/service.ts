@@ -5,6 +5,7 @@ import { entityFilterSql } from "../../scope.js";
 import { requireCapability } from "../auth/rbac.js";
 import type { AuthUser } from "../auth/types.js";
 import { occupancyStatus } from "../atlas/occupancy-lineage.js";
+import { displayOccupancy, occupancyMatchesFilter } from "../atlas/rollups.js";
 import { inHalfOpen, utcToday } from "../atlas/dates.js";
 
 export interface RentRollFilters {
@@ -58,9 +59,9 @@ export async function deriveRentRoll(
     if (!inHalfOpen(String(space.effective_from), (space.effective_to as string | null) ?? null, asOfLayout)) {
       continue;
     }
-    const status = await occupancyStatus(db, String(space.id), asOfLayout);
-    const occupancy = status === "vacant" ? "vacant" : "occupied";
-    if (filters.occupancy && filters.occupancy !== "all" && filters.occupancy !== occupancy) {
+    const display = await displayOccupancy(db, String(space.id), asOfLayout);
+    const occupancy = display.occupancy === "notice" ? "occupied" : display.occupancy;
+    if (filters.occupancy && filters.occupancy !== "all" && !occupancyMatchesFilter(display.occupancy, filters.occupancy) && filters.occupancy !== occupancy) {
       continue;
     }
     const agreement = await db.get<Record<string, unknown>>(
@@ -108,7 +109,10 @@ export async function deriveRentRoll(
       assetName: space.asset_name,
       holdingEntityId: space.holding_entity_id,
       holdingEntityName: space.entity_name,
-      occupancy,
+      occupancy: display.occupancy,
+      occupiedDescendants: display.occupiedDescendants,
+      totalDescendants: display.totalDescendants,
+      tenantSummary: display.tenantSummary,
       agreementId: agreement?.id ?? null,
       agreementCode: agreement?.code ?? null,
       startDate: agreement?.start_date ?? null,

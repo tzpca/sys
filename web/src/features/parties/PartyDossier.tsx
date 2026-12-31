@@ -5,7 +5,8 @@ import { ActionsMenu } from "../../components/ActionsMenu";
 import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
-import { canMutate } from "../../format";
+import { EmptyState, LoadingState } from "../../components/LoadState";
+import { canMutate, formatDate, formatMoney, labelFor } from "../../format";
 import { EditPartyDrawer } from "../assets/EditDrawers";
 import { PartyFinancialsPanel } from "../ledger/FinancialPanels";
 import { DocumentsPanel } from "../vault/DocumentsPanel";
@@ -14,6 +15,7 @@ import { UploadDrawer } from "../vault/UploadDrawer";
 export function PartyDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
   const [data, setData] = useState<any>(null);
+  const [summary, setSummary] = useState<any>(null);
   const [tab, setTab] = useState("Profile");
   const [activity, setActivity] = useState<any[]>([]);
   const [editOpen, setEditOpen] = useState(false);
@@ -21,20 +23,20 @@ export function PartyDossier({ user }: { user: AuthUser }) {
   async function reload() {
     if (!id) return;
     setData(await api.get(`/api/v1/parties/${id}`));
+    setSummary(await api.get(`/api/v1/parties/${id}/summary`).catch(() => null));
     const feed = await api.get<{ items: any[] }>(`/api/v1/activity?targetType=party&targetId=${id}`);
     setActivity(feed.items);
   }
   useEffect(() => { reload().catch(() => undefined); }, [id]);
-  if (!data) return <p>Loading…</p>;
+  if (!data) return <LoadingState />;
   return (
     <section className="stack">
       <Breadcrumbs items={[{ label: "Parties", to: "/parties" }, { label: data.displayName }]} />
-      <p><Link to={`/assets/atlas?select=party:${data.id}`}>View on map</Link></p>
       <DossierHeader title={data.displayName} status={data.kind} kpis={[
         { label: "Roles", value: String(data.roles?.length ?? 0) },
         { label: "Agreements", value: String(data.agreements?.length ?? 0) },
         { label: "Email", value: data.email ?? "—" },
-      ]} actions={canMutate(user.role) ? (
+      ]} mapAction={<Link className="button" to={`/assets/atlas?select=party:${data.id}`}>View on map</Link>} actions={canMutate(user.role) ? (
         <ActionsMenu>
           <button type="button" onClick={() => setEditOpen(true)}>Edit Party</button>
         </ActionsMenu>
@@ -46,25 +48,37 @@ export function PartyDossier({ user }: { user: AuthUser }) {
       </div>
       {tab === "Profile" ? (
         <div className="stack">
+          <p>Party kind: {labelFor(data.kind)}</p>
           <p>Phone: {data.phone ?? "None"}</p>
           <p>Address: {data.address ?? "None"}</p>
+          <p>Current spaces: {(summary?.currentSpaces ?? []).map((space: any) => <Link key={space.id} to={`/spaces/${space.id}`}>{space.code} {space.name} </Link>)}</p>
+          <p>Balance: {summary?.balancesByCurrency ? Object.entries(summary.balancesByCurrency).map(([currency, cents]) => formatMoney(Number(cents), currency)).join(" · ") || "—" : "—"}</p>
         </div>
       ) : null}
       {tab === "Roles & Agreements" ? (
-        <div>
-          <ul>{data.roles?.map((role: any) => <li key={role.id}>{role.role}</li>)}</ul>
-          <ul>{data.agreements?.map((item: any) => (
-            <li key={`${item.id}-${item.role}`}>
-              <Link to={`/agreements/${item.id}`}>{item.code}</Link> ({item.status}, {item.role})
-            </li>
-          ))}</ul>
+        <div className="stack">
+          <ul>{data.roles?.map((role: any) => <li key={role.id}>{labelFor(role.role)}</li>)}</ul>
+          <h2>Current</h2>
+          {(summary?.agreements?.current ?? []).length === 0 ? <EmptyState>No agreements recorded for this party.</EmptyState> : (
+            <ul>{(summary?.agreements?.current ?? []).map((item: any) => (
+              <li key={`${item.id}-${item.role}`}>
+                <Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.role)} · {formatDate(item.startDate)} – {formatDate(item.endDate)} · {formatMoney(item.rentCents, item.currency)}
+              </li>
+            ))}</ul>
+          )}
+          <h2>Historical</h2>
+          {(summary?.agreements?.historical ?? []).length === 0 ? <EmptyState>No historical agreements recorded for this party.</EmptyState> : (
+            <ul>{(summary?.agreements?.historical ?? []).map((item: any) => (
+              <li key={`${item.id}-${item.role}`}><Link to={`/agreements/${item.id}`}>{item.code}</Link> · {labelFor(item.status)}</li>
+            ))}</ul>
+          )}
         </div>
       ) : null}
-      {tab === "Financials" && id ? <PartyFinancialsPanel partyId={id} /> : null}
-      {tab === "Work Orders" ? <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul> : null}
+      {tab === "Financials" && id ? <PartyFinancialsPanel partyId={id} summary={summary} /> : null}
+      {tab === "Work Orders" ? ((data.operations?.workOrders ?? []).length === 0 ? <EmptyState>No work orders for this party.</EmptyState> : <ul>{data.operations?.workOrders?.map((item: any) => <li key={item.id}><Link to={`/operations/work-orders/${item.id}`}>{item.number} {item.title}</Link></li>)}</ul>) : null}
       {tab === "COIs & Docs" ? (
         <div className="stack">
-          <ul>{data.operations?.cois?.map((item: any) => <li key={item.id}><Link to={`/operations/coi/${item.id}`}>{item.policyNumber}</Link> · {item.status}</li>)}</ul>
+          <ul>{data.operations?.cois?.map((item: any) => <li key={item.id}><Link to={`/operations/coi/${item.id}`}>{item.policyNumber}</Link> · {labelFor(item.status)}</li>)}</ul>
           <DocumentsPanel documents={data.documents} pendingTriageCount={data.pendingTriageCount} pendingLabel="party" role={user.role} onUpload={() => setUploadOpen(true)} />
         </div>
       ) : null}

@@ -4,6 +4,7 @@ import { readVaultListSearch, vaultListSearchParams } from "../../../../src/modu
 import { api, type AuthUser, type Page } from "../../api/client";
 import { DataTable } from "../../components/DataTable";
 import { canReviewTriage, canUpload, extractionLabel, reviewLabel } from "./labels";
+import { formatDate, formatTimestamp, labelFor } from "../../format";
 import { DuplicateWarning } from "./DuplicateWarning";
 import { UploadDrawer } from "./UploadDrawer";
 
@@ -91,11 +92,11 @@ export function VaultPage({ user }: { user: AuthUser }) {
               <p>One or more uploaded files match an existing file. Open the existing file or reject the duplicate.</p>
             ) : null}
             <DataTable
-              columns={[{ key: "file", label: "File" }, { key: "state", label: "Status" }, { key: "open", label: "Review" }]}
+              columns={[{ key: "file", label: "File" }, { key: "state", label: "Status" }, { key: "uploaded", label: "Uploaded" }, { key: "open", label: "Review" }]}
               rows={triage.items.map((item) => ({
                 file: (
                   <div>
-                    {item.fileName ?? item.id}
+                    {item.fileName ?? "Untitled file"}
                     <DuplicateWarning
                       duplicates={item.duplicates}
                       onReject={() => {
@@ -104,8 +105,9 @@ export function VaultPage({ user }: { user: AuthUser }) {
                     />
                   </div>
                 ),
-                state: `${extractionLabel(item.extractionState)} · ${reviewLabel(item.reviewState)}`,
-                open: <Link to={`/vault/triage/${item.id}`} onClick={() => writeParams({ selected: item.id })}>Review this file</Link>,
+                state: item.extractionState === "failed" || item.extractionState === "manual" ? "Needs manual entry" : reviewLabel(item.reviewState) === "Ready for review" ? "Ready for review" : extractionLabel(item.extractionState),
+                uploaded: formatTimestamp(item.createdAt ?? item.uploadedAt),
+                open: <Link to={`/vault/triage/${item.id}`} aria-label={`Review this file ${item.fileName ?? "Untitled file"}`} onClick={() => writeParams({ selected: item.id })}>Review this file</Link>,
               }))}
             />
           </div>
@@ -116,7 +118,7 @@ export function VaultPage({ user }: { user: AuthUser }) {
           <DataTable
             columns={[{ key: "file", label: "File" }, { key: "reason", label: "Reason" }, { key: "open", label: "Open" }]}
             rows={rejected.items.map((item) => ({
-              file: item.fileName ?? item.id,
+              file: item.fileName ?? "Untitled file",
               reason: item.rejectionReason ?? "—",
               open: <Link to={`/vault/triage/${item.id}`}>Open rejected file</Link>,
             }))}
@@ -144,13 +146,13 @@ export function VaultPage({ user }: { user: AuthUser }) {
                 columns={[{ key: "title", label: "Title" }, { key: "category", label: "Category" }, { key: "date", label: "Date" }]}
                 rows={docs.items.map((item) => ({
                   title: <Link to={`/vault/documents/${item.id}`} onClick={() => writeParams({ selected: item.id, section: "vault" })}>{item.title}</Link>,
-                  category: item.category,
-                  date: item.documentDate ?? item.approvedAt,
+                  category: labelFor(item.category),
+                  date: item.documentDate ? formatDate(item.documentDate) : formatTimestamp(item.approvedAt),
                 }))}
               />
             )
           ) : <p>Loading vault…</p>}
-          {selected ? <p className="muted">Selected document: {docs?.items.find((item) => item.id === selected)?.title ?? selected}</p> : null}
+          {selected ? <p className="muted">Selected document: {docs?.items.find((item) => item.id === selected)?.title ?? "Untitled file"}</p> : null}
         </div>
       ) : null}
       <UploadDrawer open={uploadOpen} onClose={() => { setUploadOpen(false); void reload(); }} />

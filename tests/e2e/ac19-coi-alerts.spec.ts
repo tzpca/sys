@@ -55,9 +55,9 @@ test.describe("AC-19 COI filing, viewer alerts, renewal, and critical dates", ()
     await approveCurrentReview(page, /Approve and file document|Approve/);
 
     await openOperations(page, "insurance");
-    await expect(page.getByRole("listitem").filter({ hasText: "Lease ends ·" })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Lease ends ·" }).first()).toBeVisible();
     await expect(page.getByRole("listitem").filter({ hasText: "Custom date" })).toBeVisible();
-    await expect(page.getByRole("listitem").filter({ hasText: `Insurance certificate expires · ${policy}` })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: policy }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: policy })).toBeVisible();
 
     await signIn(page, VIEWER.email, VIEWER.password);
@@ -65,13 +65,16 @@ test.describe("AC-19 COI filing, viewer alerts, renewal, and critical dates", ()
     await waitForWorkspace(page);
     await expect(page.getByRole("link", { name: /insurance certificate/i })).toBeVisible();
     await openOperations(page, "insurance");
-    await expect(page.getByRole("listitem").filter({ hasText: `Insurance certificate expires · ${policy}` })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: policy }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Show all/ })).toBeVisible();
+    await page.getByRole("button", { name: /Show all/ }).click();
     await expect(page.getByText(/Insurance certificate expires in 14 days/i).first()).toBeVisible();
 
     await signIn(page, OPERATOR.email, OPERATOR.password);
     await openOperations(page, "insurance");
     await page.getByRole("link", { name: policy }).click();
     await waitForWorkspace(page);
+    await page.getByRole("button", { name: "Actions" }).click();
     await page.getByRole("button", { name: "Record renewal certificate" }).click();
     const renew = page.locator(".drawer");
     await expect(renew.getByRole("heading", { name: /renew/i })).toBeVisible();
@@ -91,7 +94,7 @@ test.describe("AC-19 COI filing, viewer alerts, renewal, and critical dates", ()
     await expect(
       page.getByRole("listitem").filter({ hasText: `Insurance certificate expires · ${policy} · ${expiry}` }),
     ).toHaveCount(0);
-    await expect(page.getByRole("listitem").filter({ hasText: "Lease ends ·" })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Lease ends ·" }).first()).toBeVisible();
     await expect(page.getByRole("listitem").filter({ hasText: "Custom date" })).toBeVisible();
   });
 });

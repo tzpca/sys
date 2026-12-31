@@ -93,17 +93,17 @@ test.describe("AC-20 Viewer vault access, accountant inbox, and unauthorized API
     await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 
     await openOperations(page, "work-orders");
-    await expect(page.getByRole("button", { name: "Create work order" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Schedule inspection" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add insurance certificate" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New work order" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New inspection" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New insurance certificate" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
 
     await page.keyboard.press("Control+K");
     await expect(page.getByLabel("Search records")).toBeVisible();
     await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Create work order" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Schedule inspection" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add insurance certificate" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New work order" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New inspection" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New insurance certificate" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     expect((await page.request.get("/api/v1/triage")).status()).toBe(403);

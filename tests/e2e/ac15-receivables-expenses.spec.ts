@@ -33,7 +33,7 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   await postChargeFromPreview(page, { chargeType: "rent" });
   await postChargeFromPreview(page, {
     chargeType: "parking",
-    overrideCents: "50000",
+    overrideCents: "500.00",
     overrideReason: "Synthetic parking charge for QA",
   });
   expect(await journalEntryCount(page)).toBe(before + 2);
@@ -48,13 +48,13 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   await openLedger(page);
   await page.getByRole("button", { name: "Log Payment" }).click();
   const paymentDrawer = page.locator(".drawer");
-  await paymentDrawer.getByLabel("Amount (cents)").fill("320000");
+  await paymentDrawer.getByLabel("Amount (CAD)").fill("3200.00");
   await paymentDrawer.getByLabel("Date").fill(date);
   await paymentDrawer.getByLabel("Method").selectOption("cheque");
   await paymentDrawer.getByLabel("Reference / cheque number").fill(cheque);
 
-  await paymentDrawer.getByLabel(/Allocate to rent/).last().fill("200000");
-  await paymentDrawer.getByLabel(/Allocate to parking/).last().fill("25000");
+  await paymentDrawer.getByLabel(/Allocate to Rent/i).last().fill("2000.00");
+  await paymentDrawer.getByLabel(/Allocate to Parking/i).last().fill("250.00");
 
   await paymentDrawer.getByRole("button", { name: "Review" }).click();
   await expect(paymentDrawer.getByText(/1000/)).toBeVisible();
@@ -65,12 +65,12 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   expect(await journalEntryCount(page)).toBe(before + 2);
 
   await page.getByRole("button", { name: "Log Payment" }).click();
-  await paymentDrawer.getByLabel("Amount (cents)").fill("320000");
+  await paymentDrawer.getByLabel("Amount (CAD)").fill("3200.00");
   await paymentDrawer.getByLabel("Date").fill(date);
   await paymentDrawer.getByLabel("Method").selectOption("cheque");
   await paymentDrawer.getByLabel("Reference / cheque number").fill(cheque);
-  await paymentDrawer.getByLabel(/Allocate to rent/).last().fill("200000");
-  await paymentDrawer.getByLabel(/Allocate to parking/).last().fill("25000");
+  await paymentDrawer.getByLabel(/Allocate to Rent/i).last().fill("2000.00");
+  await paymentDrawer.getByLabel(/Allocate to Parking/i).last().fill("250.00");
   await paymentDrawer.getByRole("button", { name: "Review" }).click();
   await paymentDrawer.getByRole("button", { name: "Post" }).click();
   await expect(paymentDrawer).toBeHidden();
@@ -82,8 +82,8 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   await page.getByRole("button", { name: "Allocate credit" }).click();
   const creditDrawer = page.locator(".drawer");
   await expect(creditDrawer).toBeVisible();
-  await creditDrawer.getByLabel("Amount (cents)").fill("10000");
-  await creditDrawer.getByLabel("Charge id").fill(parkingId);
+  await creditDrawer.getByLabel("Amount (CAD)").fill("100.00");
+  await creditDrawer.getByLabel("Charge").selectOption(parkingId);
   await creditDrawer.getByRole("button", { name: "Review" }).click();
   await expect(creditDrawer.getByText(/2200/)).toBeVisible();
   await expect(creditDrawer.getByText(/1100/)).toBeVisible();
@@ -91,7 +91,7 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
 
   await page.getByRole("button", { name: "Refund credit" }).click();
   await expect(creditDrawer).toBeVisible();
-  await creditDrawer.getByLabel("Amount (cents)").fill("10000");
+  await creditDrawer.getByLabel("Amount (CAD)").fill("100.00");
   await creditDrawer.getByRole("button", { name: "Review" }).click();
   await expect(creditDrawer.getByText(/2200/)).toBeVisible();
   await creditDrawer.getByRole("button", { name: "Post" }).click();
@@ -101,7 +101,7 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   await page.getByRole("button", { name: "Record Expense" }).click();
   const expenseDrawer = page.locator(".drawer");
   await expenseDrawer.getByLabel("Expense account").selectOption({ index: 0 });
-  await expenseDrawer.getByLabel("Amount (cents)").fill("12500");
+  await expenseDrawer.getByLabel("Amount (CAD)").fill("125.00");
   await expenseDrawer.getByLabel("Date").fill(date);
   await expenseDrawer.getByLabel("Paid now").selectOption("yes");
   await expenseDrawer.getByRole("button", { name: "Review" }).click();
@@ -111,7 +111,7 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
 
   await page.getByRole("button", { name: "Record Expense" }).click();
   await expenseDrawer.getByLabel("Expense account").selectOption({ index: 0 });
-  await expenseDrawer.getByLabel("Amount (cents)").fill("12500");
+  await expenseDrawer.getByLabel("Amount (CAD)").fill("125.00");
   await expenseDrawer.getByLabel("Date").fill(date);
   await expenseDrawer.getByLabel("Paid now").selectOption("yes");
   await expenseDrawer.getByRole("button", { name: "Review" }).click();
@@ -121,7 +121,7 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   await openLedger(page);
   await page.getByRole("button", { name: "Record Expense" }).click();
   await expenseDrawer.getByLabel("Expense account").selectOption({ index: 0 });
-  await expenseDrawer.getByLabel("Amount (cents)").fill("8000");
+  await expenseDrawer.getByLabel("Amount (CAD)").fill("80.00");
   await expenseDrawer.getByLabel("Date").fill(date);
   await expenseDrawer.getByLabel("Paid now").selectOption("no");
   await expenseDrawer.getByLabel("Due date").fill(date);
@@ -131,9 +131,9 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   await expect(expenseDrawer).toBeHidden();
 
   await openLedgerTab(page, "Expenses & Payables");
-  await expect(page.getByRole("cell", { name: "paid", exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("cell", { name: "unpaid", exact: true })).toBeVisible();
-  await page.getByRole("row").filter({ hasText: "unpaid" }).getByRole("link").click();
+  await expect(page.getByRole("cell", { name: "Paid", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Unpaid", exact: true })).toBeVisible();
+  await page.getByRole("row").filter({ hasText: "Unpaid" }).getByRole("link").click();
   await waitForWorkspace(page);
   await page.getByRole("button", { name: "Actions" }).click();
   await page.getByRole("button", { name: "Pay bill" }).click();
@@ -143,13 +143,13 @@ test("AC-15 post charge from preview, cancel posts nothing, payment credit, expe
   await expect(billDrawer.getByText(/2000/)).toBeVisible();
   await expect(billDrawer.getByText(/1000/)).toBeVisible();
   await billDrawer.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByText("unpaid")).toBeVisible();
+  await expect(page.getByText("Unpaid")).toBeVisible();
 
   await page.getByRole("button", { name: "Actions" }).click();
   await page.getByRole("button", { name: "Pay bill" }).click();
   await billDrawer.getByRole("button", { name: "Review" }).click();
   await billDrawer.getByRole("button", { name: "Post" }).click();
   await expect(billDrawer).toBeHidden();
-  await expect(page.getByText("paid")).toBeVisible();
+  await expect(page.getByText("Paid")).toBeVisible();
   expect(await journalEntryCount(page)).toBeGreaterThan(afterCancelExpense);
 });

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ConfirmDrawer } from "../../components/ConfirmDrawer";
 
 export function EditMode({
   tool,
@@ -30,39 +31,46 @@ export function EditMode({
   onDiscard: () => void;
 }) {
   const [review, setReview] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   return (
-    <div className="stack atlas-edit">
+    <div className="atlas-edit atlas-edit-toolbar">
       <p className="banner" role="status">Editing map boundaries</p>
-      <div className="row">
-        {["pin", "draw", "reshape", "split", "merge"].map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={tool === item ? "primary" : ""}
-            disabled={item === "reshape" && Boolean(reshapeBlockedReason)}
-            onClick={() => setTool(item)}
-          >
-            {item === "pin" ? "Place pin" : item === "draw" ? "Draw boundary" : item === "reshape" ? "Reshape" : item === "split" ? "Split boundary" : "Merge boundaries"}
-          </button>
-        ))}
-        <button type="button" onClick={onUndo}>Undo</button>
-        <button type="button" onClick={onRedo}>Redo</button>
-      </div>
-      {reshapeBlockedReason ? <p role="status">{reshapeBlockedReason}</p> : null}
+      {["pin", "draw", "reshape", "split", "merge"].map((item) => (
+        <button
+          key={item}
+          type="button"
+          className={tool === item ? "primary" : ""}
+          disabled={item === "reshape" && Boolean(reshapeBlockedReason)}
+          onClick={() => setTool(item)}
+        >
+          {item === "pin" ? "Place pin" : item === "draw" ? "Draw boundary" : item === "reshape" ? "Reshape" : item === "split" ? "Split boundary" : "Merge boundaries"}
+        </button>
+      ))}
+      <button type="button" onClick={onUndo}>Undo</button>
+      <button type="button" onClick={onRedo}>Redo</button>
       <label>Latitude<input value={lat} onChange={(e) => setLat(e.target.value)} /></label>
       <label>Longitude<input value={lng} onChange={(e) => setLng(e.target.value)} /></label>
       {!review ? (
-        <div className="row">
+        <>
           <button type="button" onClick={() => setReview(true)} disabled={!dirty}>Save</button>
-          <button type="button" onClick={onDiscard}>Discard</button>
-        </div>
+          <button type="button" onClick={() => { if (!dirty) onDiscard(); else setDiscardOpen(true); }}>Discard</button>
+        </>
       ) : (
-        <div className="stack">
+        <>
           <p>{summary}</p>
           <button className="primary" type="button" onClick={() => { setReview(false); onSave(); }}>Confirm save</button>
           <button type="button" onClick={() => setReview(false)}>Cancel</button>
-        </div>
+        </>
       )}
+      {reshapeBlockedReason ? <p role="status">{reshapeBlockedReason}</p> : null}
+      <ConfirmDrawer
+        title="Discard changes"
+        open={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        summary="Discard unsaved map changes?"
+        confirmLabel="Discard"
+        onConfirm={onDiscard}
+      />
     </div>
   );
 }

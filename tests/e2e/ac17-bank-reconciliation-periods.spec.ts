@@ -17,7 +17,7 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await page.goto("/ledger");
   await page.getByRole("button", { name: "Log Payment" }).click();
   const paymentDrawer = page.locator(".drawer");
-  await paymentDrawer.getByLabel("Amount (cents)").fill("10000");
+  await paymentDrawer.getByLabel("Amount (CAD)").fill("100.00");
   await paymentDrawer.getByLabel("Date").fill(date);
   await paymentDrawer.getByLabel("Reference / cheque number").fill("CHQ-BANK-1");
   await paymentDrawer.getByRole("button", { name: "Review" }).click();
@@ -28,7 +28,7 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await page.getByRole("button", { name: "Record Expense" }).click();
   const expenseDrawer = page.locator(".drawer");
   await expenseDrawer.getByLabel("Expense account").selectOption({ index: 0 });
-  await expenseDrawer.getByLabel("Amount (cents)").fill("2500");
+  await expenseDrawer.getByLabel("Amount (CAD)").fill("25.00");
   await expenseDrawer.getByLabel("Date").fill(date);
   await expenseDrawer.getByRole("button", { name: "Review" }).click();
   await expenseDrawer.getByRole("button", { name: "Post" }).click();
@@ -79,9 +79,12 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
 
   await page.getByRole("listitem").filter({ hasText: "Synthetic vendor payment" }).getByRole("button", { name: "Manual match" }).click();
   await expect(matchDrawer.getByRole("heading", { name: /Manual match/i })).toBeVisible();
-  await matchDrawer.getByLabel("Statement line").selectOption({ label: `${date} Synthetic vendor payment -2500` });
+  const statementOptions = await matchDrawer.getByLabel("Statement line").locator("option").allTextContents();
+  const vendorLine = statementOptions.find((label) => label.includes("Synthetic vendor payment"));
+  expect(vendorLine, "vendor statement line").toBeTruthy();
+  await matchDrawer.getByLabel("Statement line").selectOption({ label: vendorLine! });
   const journalOptions = await matchDrawer.getByLabel("Journal line").locator("option").allTextContents();
-  const expenseLine = journalOptions.find((label) => label.includes("-2500"));
+  const expenseLine = journalOptions.find((label) => label.includes("-CAD 25.00") || label.includes("CAD 25.00"));
   expect(expenseLine, "manual match journal line").toBeTruthy();
   await matchDrawer.getByLabel("Journal line").selectOption({ label: expenseLine! });
   await matchDrawer.getByRole("button", { name: "Review" }).click();
@@ -114,8 +117,8 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await expect(reconDrawer).toBeVisible();
   await reconDrawer.getByLabel("Statement start").fill(date);
   await reconDrawer.getByLabel("Statement end").fill(date);
-  await reconDrawer.getByLabel("Opening balance (cents)").fill("0");
-  await reconDrawer.getByLabel("Closing balance (cents)").fill("0");
+  await reconDrawer.getByLabel("Opening balance (CAD)").fill("0.00");
+  await reconDrawer.getByLabel("Closing balance (CAD)").fill("0.00");
   await reconDrawer.getByRole("button", { name: "Review" }).click();
   await reconDrawer.getByRole("button", { name: "Post" }).click();
   await expect(reconDrawer).toBeHidden();
@@ -145,8 +148,8 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await expect(reconDrawer).toBeVisible();
   await reconDrawer.getByLabel("Statement start").fill(date);
   await reconDrawer.getByLabel("Statement end").fill(date);
-  await reconDrawer.getByLabel("Opening balance (cents)").fill("0");
-  await reconDrawer.getByLabel("Closing balance (cents)").fill("6000");
+  await reconDrawer.getByLabel("Opening balance (CAD)").fill("0.00");
+  await reconDrawer.getByLabel("Closing balance (CAD)").fill("60.00");
   await reconDrawer.getByRole("button", { name: "Review" }).click();
   await reconDrawer.getByRole("button", { name: "Post" }).click();
   await expect(reconDrawer).toBeHidden();
@@ -161,7 +164,7 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await expect(page.getByText("Difference")).toBeVisible();
   await submitCompleteReconciliation(page);
   await expect(page.locator(".drawer")).toBeHidden();
-  await expect(page.getByText("completed")).toBeVisible();
+  await expect(page.getByText("Completed")).toBeVisible();
   const completed = (await (await page.request.get(`/api/v1/ledger/reconciliations/${balanced!.id}`)).json()) as {
     status: string;
   };
@@ -174,7 +177,7 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await closeDrawer.getByRole("button", { name: "Review" }).click();
   await closeDrawer.getByRole("button", { name: /Close|Post|Confirm/ }).click();
   await expect(closeDrawer).toBeHidden();
-  await expect(page.getByRole("cell", { name: "closed", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Closed", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Reopen" }).click();
   const reopenDrawer = page.locator(".drawer");
@@ -183,5 +186,5 @@ test("AC-17 CSV import, matching, reconciliation balance gate, period close and 
   await reopenDrawer.getByRole("button", { name: "Review" }).click();
   await reopenDrawer.getByRole("button", { name: "Reopen" }).click();
   await expect(reopenDrawer).toBeHidden();
-  await expect(page.getByRole("cell", { name: "open", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Open", exact: true })).toBeVisible();
 });

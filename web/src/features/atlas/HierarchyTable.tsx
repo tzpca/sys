@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { canMutate } from "../../format";
+import { ActionsMenu } from "../../components/ActionsMenu";
+import { canMutate, formatArea, labelFor } from "../../format";
 import { STATUS_ICON, STATUS_LABEL } from "./atlasState";
 
 export function HierarchyTable({
@@ -24,7 +25,7 @@ export function HierarchyTable({
             <th>Record</th>
             <th>Type</th>
             <th>Area</th>
-            <th>Status</th>
+            <th>Occupancy</th>
             <th>Tenant</th>
             <th>Map</th>
             {mutate ? <th>Actions</th> : null}
@@ -47,6 +48,12 @@ export function HierarchyTable({
   );
 }
 
+function occupancyText(space: any): string {
+  const status = space.status === "retired" ? "retired" : space.occupancy ?? space.statusLabel ?? "vacant";
+  const summary = space.tenantSummary ? ` · ${space.tenantSummary}` : "";
+  return `${STATUS_ICON[status] ?? "○"} ${STATUS_LABEL[status] ?? labelFor(status)}${summary}`;
+}
+
 function HierarchyGroup({
   group, highlight, mutate, onSplit, onMerge,
 }: {
@@ -61,28 +68,32 @@ function HierarchyGroup({
       <tr className={highlight === `asset:${group.asset.id}` ? "highlight" : ""}>
         <td><Link to={`/assets/${group.asset.id}`}>{group.asset.name}</Link></td>
         <td>Property</td>
-        <td>—</td>
+        <td>{group.asset.totalAreaSqFt != null ? formatArea(group.asset.totalAreaSqFt) : "Area not recorded"}</td>
         <td>{group.asset.hasLocation ? "Located" : "Without a map location"}</td>
         <td>—</td>
         <td><Link to={`/assets/atlas?select=asset:${group.asset.id}`}>View on map</Link></td>
         {mutate ? <td>—</td> : null}
       </tr>
       {group.spaces.map((space) => {
-        const status = space.statusLabel ?? space.occupancy ?? "vacant";
+        const retired = space.status === "retired";
         return (
           <tr key={space.id} id={`hier-${space.id}`} className={highlight === `space:${space.id}` ? "highlight" : ""}>
             <td>
               <Link to={`/spaces/${space.id}`}>{space.code} {space.name}</Link>
             </td>
-            <td>{space.spaceType}</td>
-            <td>{space.areaSqFt ?? "—"}</td>
-            <td>{STATUS_ICON[status] ?? "○"} {STATUS_LABEL[status] ?? status}</td>
-            <td>{space.tenant ?? "—"}</td>
+            <td>{labelFor(space.spaceType)}</td>
+            <td>{space.totalAreaSqFt != null || space.areaSqFt != null ? formatArea(space.totalAreaSqFt ?? space.areaSqFt) : "Area not recorded"}</td>
+            <td className="nowrap">{occupancyText(space)}</td>
+            <td>{space.tenant ?? space.tenantSummary ?? "—"}</td>
             <td><Link to={`/assets/atlas?select=space:${space.id}`}>View on map</Link></td>
             {mutate ? (
               <td>
-                <button type="button" onClick={() => onSplit?.(space)}>Split space</button>
-                <button type="button" onClick={() => onMerge?.(space)}>Merge with…</button>
+                {!retired ? (
+                  <ActionsMenu>
+                    <button type="button" onClick={() => onSplit?.(space)}>Split space</button>
+                    <button type="button" onClick={() => onMerge?.(space)}>Merge with…</button>
+                  </ActionsMenu>
+                ) : "—"}
               </td>
             ) : null}
           </tr>

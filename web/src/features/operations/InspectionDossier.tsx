@@ -6,6 +6,7 @@ import { ActivityFeed } from "../../components/ActivityFeed";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { DossierHeader } from "../../components/DossierHeader";
 import { canMutateOps } from "../vault/labels";
+import { formatDate, inspectionTitle, labelFor } from "../../format";
 
 export function InspectionDossier({ user }: { user: AuthUser }) {
   const { id } = useParams();
@@ -26,10 +27,10 @@ export function InspectionDossier({ user }: { user: AuthUser }) {
   if (!data) return <p>Loading…</p>;
   return (
     <section className="stack">
-      <Breadcrumbs items={[{ label: "Operations", to: "/operations?section=inspections" }, { label: `${data.type} inspection` }]} />
-      <DossierHeader title={`${data.type} inspection`} status={data.status} kpis={[
-        { label: "Scheduled", value: data.scheduledDate ?? "—" },
-        { label: "Completed", value: data.completedDate ?? "—" },
+      <Breadcrumbs items={[{ label: "Operations", to: "/operations?section=inspections" }, { label: inspectionTitle(data.type) }]} />
+      <DossierHeader title={inspectionTitle(data.type)} status={data.status} kpis={[
+        { label: "Scheduled", value: formatDate(data.scheduledDate) },
+        { label: "Completed", value: formatDate(data.completedDate) },
         { label: "Spaces", value: String(data.spaceIds?.length ?? 0) },
       ]} actions={canMutateOps(user.role) && data.status !== "completed" ? (
         <ActionsMenu>
@@ -37,8 +38,8 @@ export function InspectionDossier({ user }: { user: AuthUser }) {
           <button type="button" onClick={async () => { await api.post(`/api/v1/operations/inspections/${id}/complete`, { expectedVersion: data.version }); await reload(); }}>Complete</button>
         </ActionsMenu>
       ) : null} />
-      <p>Agreement: <Link to={`/agreements/${data.agreementId}`}>{data.agreementId}</Link></p>
-      <ul>{data.items?.map((item: any) => <li key={item.id}>{item.area}: {item.condition} {item.notes ?? ""}</li>)}</ul>
+      <p>Agreement: {data.agreementId ? <Link to={`/agreements/${data.agreementId}`}>{data.agreementCode ?? "Unavailable record"}</Link> : "—"}</p>
+      <ul>{data.items?.map((item: any) => <li key={item.id}>{item.area}: {labelFor(item.condition)} {item.notes ?? ""}</li>)}</ul>
       {comparison ? (
         <div>
           <h2>Comparison with move-in</h2>

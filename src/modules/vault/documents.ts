@@ -12,6 +12,49 @@ import { assertLinkAllowed, insertLink, type LinkInput } from "./links.js";
 import { assertCategoryManageable, categoryVisibleTo, requireVaultView, requireVaultWrite } from "./rbac.js";
 import { uploadTriage } from "./triage.js";
 
+async function linkLabel(db: DbAdapter, targetType: string, targetId: string): Promise<string> {
+  if (targetType === "holding_entity") {
+    return (await db.get<{ legal_name: string }>("SELECT legal_name FROM holding_entities WHERE id = ?", [targetId]))?.legal_name ?? "Unavailable record";
+  }
+  if (targetType === "asset") {
+    return (await db.get<{ name: string }>("SELECT name FROM assets WHERE id = ?", [targetId]))?.name ?? "Unavailable record";
+  }
+  if (targetType === "space") {
+    const space = await db.get<{ code: string; name: string }>("SELECT code, name FROM spaces WHERE id = ?", [targetId]);
+    return space ? `${space.code} ${space.name}` : "Unavailable record";
+  }
+  if (targetType === "party") {
+    return (await db.get<{ display_name: string }>("SELECT display_name FROM parties WHERE id = ?", [targetId]))?.display_name ?? "Unavailable record";
+  }
+  if (targetType === "agreement") {
+    return (await db.get<{ code: string }>("SELECT code FROM agreements WHERE id = ?", [targetId]))?.code ?? "Unavailable record";
+  }
+  if (targetType === "expense") {
+    const expense = await db.get<{ expense_date: string; reference: string | null }>(
+      "SELECT expense_date, reference FROM expenses WHERE id = ?",
+      [targetId],
+    );
+    return expense ? `Expense · ${expense.expense_date} · ${expense.reference ?? "Expense"}` : "Unavailable record";
+  }
+  if (targetType === "payment") {
+    const payment = await db.get<{ payment_date: string; reference: string | null }>(
+      "SELECT payment_date, reference FROM payments WHERE id = ?",
+      [targetId],
+    );
+    return payment ? (payment.reference ? `Payment · ${payment.reference}` : `Payment · ${payment.payment_date}`) : "Unavailable record";
+  }
+  if (targetType === "journal_entry") {
+    return (await db.get<{ entry_number: string }>("SELECT entry_number FROM journal_entries WHERE id = ?", [targetId]))?.entry_number ?? "Unavailable record";
+  }
+  if (targetType === "work_order") {
+    return (await db.get<{ number: string }>("SELECT number FROM work_orders WHERE id = ?", [targetId]))?.number ?? "Unavailable record";
+  }
+  if (targetType === "coi") {
+    return (await db.get<{ policy_number: string }>("SELECT policy_number FROM cois WHERE id = ?", [targetId]))?.policy_number ?? "Unavailable record";
+  }
+  return "Unavailable record";
+}
+
 function mapDocument(row: Record<string, unknown>) {
   return {
     id: row.id,
@@ -137,14 +180,15 @@ export async function getVaultDocument(db: DbAdapter, actor: AuthUser, id: strin
       approvedAt: version.approved_at,
       reason: version.reason,
     })),
-    links: links.map((link) => ({
+    links: await Promise.all(links.map(async (link) => ({
       id: link.id,
       targetType: link.target_type,
       targetId: link.target_id,
+      label: await linkLabel(db, String(link.target_type), String(link.target_id)),
       createdAt: link.created_at,
       removedAt: link.removed_at,
       removeReason: link.remove_reason,
-    })),
+    }))),
     archiveEvents: archive.map((event) => ({
       id: event.id,
       action: event.action,

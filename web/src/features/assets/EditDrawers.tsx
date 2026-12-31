@@ -7,12 +7,14 @@ export function EditEntityDrawer({
 }: { open: boolean; entity: any; onClose: () => void; onSaved: () => void }) {
   const [legalName, setLegalName] = useState(entity?.legalName ?? "");
   const [notes, setNotes] = useState(entity?.notes ?? "");
-  const [splits, setSplits] = useState(JSON.stringify(entity?.ownershipSplits ?? [], null, 2));
+  const [splits, setSplits] = useState<Array<{ name: string; percent: string }>>(
+    (entity?.ownershipSplits ?? []).map((split: any) => ({ name: split.name ?? split.partyName ?? "", percent: String((Number(split.percentBps ?? 0) / 100).toFixed(2)) })),
+  );
   const [review, setReview] = useState(false);
   useEffect(() => {
     setLegalName(entity?.legalName ?? "");
     setNotes(entity?.notes ?? "");
-    setSplits(JSON.stringify(entity?.ownershipSplits ?? [], null, 2));
+    setSplits((entity?.ownershipSplits ?? []).map((split: any) => ({ name: split.name ?? split.partyName ?? "", percent: String((Number(split.percentBps ?? 0) / 100).toFixed(2)) })));
     setReview(false);
   }, [entity?.id, entity?.updatedAt, open]);
   return (
@@ -21,7 +23,14 @@ export function EditEntityDrawer({
         <div className="stack">
           <label>Legal name<input value={legalName} onChange={(e) => setLegalName(e.target.value)} /></label>
           <label>Notes<textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-          <label>Ownership splits JSON<textarea value={splits} onChange={(e) => setSplits(e.target.value)} /></label>
+          {splits.map((split, index) => (
+            <div key={index} className="row">
+              <label>Owner<input value={split.name} onChange={(e) => setSplits(splits.map((item, i) => i === index ? { ...item, name: e.target.value } : item))} /></label>
+              <label>Share<input value={split.percent} onChange={(e) => setSplits(splits.map((item, i) => i === index ? { ...item, percent: e.target.value } : item))} /></label>
+              <button type="button" onClick={() => setSplits(splits.filter((_, i) => i !== index))}>Remove</button>
+            </div>
+          ))}
+          <button type="button" onClick={() => setSplits([...splits, { name: "", percent: "0.00" }])}>Add owner</button>
           <button type="button" onClick={() => setReview(true)}>Review</button>
         </div>
       ) : (
@@ -29,7 +38,7 @@ export function EditEntityDrawer({
           <p>Save changes to {legalName}?</p>
           <button className="primary" type="button" onClick={async () => {
             await api.patch(`/api/v1/entities/${entity.id}`, {
-              legalName, notes, ownershipSplits: JSON.parse(splits),
+              legalName, notes, ownershipSplits: splits.map((split) => ({ name: split.name, percentBps: Math.round(Number(split.percent) * 100) })),
             });
             onSaved(); onClose();
           }}>Save</button>

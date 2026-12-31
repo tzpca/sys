@@ -1,4 +1,5 @@
 import { ReviewLines } from "../ledger/workflowShared";
+import { formatMoney, inputToCents, labelFor } from "../../format";
 
 export function TriagePaymentFields({
   agreements,
@@ -25,8 +26,8 @@ export function TriagePaymentFields({
   onMethod: (value: string) => void;
   onAlloc: (chargeId: string, value: string) => void;
 }) {
-  const allocated = charges.reduce((sum, charge) => sum + Number(allocs[charge.id] ?? 0), 0);
-  const remainder = Number(amountCents || 0) - allocated;
+  const allocated = charges.reduce((sum, charge) => sum + (allocs[charge.id] ? inputToCents(allocs[charge.id]) : 0), 0);
+  const remainder = (amountCents ? inputToCents(amountCents) : 0) - allocated;
   return (
     <div className="stack">
       <label>Agreement
@@ -35,7 +36,7 @@ export function TriagePaymentFields({
           {agreements.map((agreement) => <option key={agreement.id} value={agreement.id}>{agreement.code}</option>)}
         </select>
       </label>
-      <label>Payment date<input value={paymentDate} onChange={(event) => onPaymentDate(event.target.value)} /></label>
+      <label>Payment date<input type="date" value={paymentDate} onChange={(event) => onPaymentDate(event.target.value)} /></label>
       <label>Method
         <select value={method} onChange={(event) => onMethod(event.target.value)}>
           <option value="cheque">Cheque</option>
@@ -51,11 +52,11 @@ export function TriagePaymentFields({
           <p>Open charges for this agreement. Adjust allocations before preview.</p>
           {charges.length === 0 ? <p>No open charges. The payment will remain as unapplied credit.</p> : null}
           {charges.map((charge) => (
-            <label key={charge.id}>Allocate to {charge.chargeType} ({charge.openCents} open)
+            <label key={charge.id}>Allocate to {labelFor(charge.chargeType)} ({formatMoney(charge.openCents, charge.currency)} open)
               <input value={allocs[charge.id] ?? "0"} onChange={(event) => onAlloc(charge.id, event.target.value)} />
             </label>
           ))}
-          <p>Allocated {allocated} cents. Unapplied credit remainder: {remainder} cents.</p>
+          <p>Allocated {formatMoney(allocated)}. Unapplied credit remainder: {formatMoney(remainder)}.</p>
         </>
       ) : <p>Select an agreement to load open charges and allocations.</p>}
     </div>
@@ -101,7 +102,7 @@ export function TriageLedgerPreview({ preview }: { preview: any }) {
     <div className="stack">
       <ReviewLines lines={preview.ledgerPreview?.lines} />
       {preview.ledgerPreview?.allocatedCents != null ? (
-        <p>Allocated {preview.ledgerPreview.allocatedCents} cents. Unapplied credit {preview.ledgerPreview.unappliedCents} cents.</p>
+        <p>Allocated {formatMoney(preview.ledgerPreview.allocatedCents)}. Unapplied credit {formatMoney(preview.ledgerPreview.unappliedCents)}.</p>
       ) : null}
     </div>
   );

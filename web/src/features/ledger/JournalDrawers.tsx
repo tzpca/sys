@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Page } from "../../api/client";
+import { formatMoney, inputToCents } from "../../format";
 import { Drawer } from "../../components/Drawer";
 import { Stepper } from "../../components/Stepper";
 import { ReviewLines, today } from "./workflowShared";
@@ -12,14 +13,14 @@ export function OpeningBalanceDrawer({
   const [debit, setDebit] = useState("0");
   const [preview, setPreview] = useState<any>(null);
   useEffect(() => { setStep(0); setCode("1000"); setDebit("0"); setPreview(null); }, [entityId, open]);
-  const payload = { holdingEntityId: entityId, asOfDate: today(), balances: [{ code, debitCents: Number(debit), creditCents: 0 }] };
+  const payload = { holdingEntityId: entityId, asOfDate: today(), balances: [{ code, debitCents: inputToCents(debit), creditCents: 0 }] };
   return (
     <Drawer title="Opening balances" open={open} onClose={onClose}>
       <Stepper steps={["Balances", "Review"]} current={step}>
         {step === 0 ? (
           <div className="stack">
             <label>Account code<input value={code} onChange={(e) => setCode(e.target.value)} /></label>
-            <label>Debit (cents)<input value={debit} onChange={(e) => setDebit(e.target.value)} /></label>
+            <label>Debit (CAD)<input value={debit} onChange={(e) => setDebit(e.target.value)} /></label>
             <button type="button" onClick={async () => {
               setPreview(await api.post("/api/v1/ledger/opening-balances/preview", payload));
               setStep(1);
@@ -63,8 +64,8 @@ export function ManualEntryDrawer({
     postingDate: today(),
     memo: "Manual journal entry",
     lines: [
-      { accountId: debitAccount, debitCents: Number(amount), creditCents: 0 },
-      { accountId: creditAccount, debitCents: 0, creditCents: Number(amount) },
+      { accountId: debitAccount, debitCents: inputToCents(amount), creditCents: 0 },
+      { accountId: creditAccount, debitCents: 0, creditCents: inputToCents(amount) },
     ],
   };
   return (
@@ -82,7 +83,7 @@ export function ManualEntryDrawer({
                 {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
               </select>
             </label>
-            <label>Amount (cents)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             <button type="button" onClick={async () => {
               setPreview(await api.post("/api/v1/ledger/entries/preview", payload));
               setStep(1);
@@ -141,7 +142,7 @@ export function AdjustEntryDrawer({
                 {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} {account.name}</option>)}
               </select>
             </label>
-            <label>Amount (cents)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>Amount (CAD)<input value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             <label>Posting date<input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} /></label>
             <button type="button" onClick={() => { if (reason.trim() && debitAccount && creditAccount && postingDate) setStep(1); }}>Review</button>
           </div>
@@ -149,16 +150,16 @@ export function AdjustEntryDrawer({
           <div className="stack">
             <p>Reason: {reason}</p>
             <p>Posting date: {postingDate}</p>
-            <p>Debit {debit?.code} {debit?.name}: {amount} cents</p>
-            <p>Credit {credit?.code} {credit?.name}: {amount} cents</p>
+            <p>Debit {debit?.code} {debit?.name}: {formatMoney(inputToCents(amount || "0"))}</p>
+            <p>Credit {credit?.code} {credit?.name}: {formatMoney(inputToCents(amount || "0"))}</p>
             {error ? <p role="alert">{error}</p> : null}
             <button className="primary" type="button" onClick={async () => {
               try {
                 const created = await api.postFinancial<{ id: string }>(`/api/v1/ledger/entries/${entryId}/adjust`, {
                   reason, postingDate,
                   lines: [
-                    { accountId: debitAccount, debitCents: Number(amount), creditCents: 0 },
-                    { accountId: creditAccount, debitCents: 0, creditCents: Number(amount) },
+                    { accountId: debitAccount, debitCents: inputToCents(amount), creditCents: 0 },
+                    { accountId: creditAccount, debitCents: 0, creditCents: inputToCents(amount) },
                   ],
                 });
                 onSaved(created.id); onClose();

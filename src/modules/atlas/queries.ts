@@ -10,6 +10,7 @@ import { bboxIntersects, parseOptionalGeometry, type GeoJson } from "./geometry.
 import { utcToday, inHalfOpen } from "./dates.js";
 import { ancestorIds, listPredecessors, listSuccessors } from "./lineage.js";
 import { occupancyStatus } from "./occupancy-lineage.js";
+import { assetAreaSqFt, displayOccupancy, occupancyMatchesFilter, rollupAreaSqFt } from "./rollups.js";
 import { assetVersionAsOf, listAssetVersions, listSpaceVersions, spaceVersionAsOf } from "./versions.js";
 
 export interface AtlasFilters {
@@ -100,8 +101,9 @@ export async function atlasFeatures(db: DbAdapter, actor: AuthUser, page: PageQu
     let assetStatus: "occupied" | "vacant" | "notice" = "vacant";
     for (const space of layoutSpaces) {
       if (filters.spaceType && space.space_type !== filters.spaceType) continue;
-      const status = await occupancyStatus(db, String(space.id), asOf);
-      if (status === "occupied" || status === "notice") {
+      const display = await displayOccupancy(db, String(space.id), asOf);
+      const status = display.occupancy;
+      if (status === "occupied" || status === "notice" || status === "partially_occupied") {
         assetStatus = status === "notice" ? "notice" : "occupied";
       }
       const spaceVersion = await spaceVersionAsOf(db, String(space.id), asOf);
@@ -111,10 +113,10 @@ export async function atlasFeatures(db: DbAdapter, actor: AuthUser, page: PageQu
       } catch {
         geometry = null;
       }
-      const tenant = await tenantName(db, String(space.id), asOf);
+      const tenant = display.directTenant ?? display.tenantSummary ?? (await tenantName(db, String(space.id), asOf));
       const hay = `${asset.name} ${space.code} ${space.name} ${tenant ?? ""}`.toLowerCase();
       if (filters.q && !hay.includes(filters.q.toLowerCase())) continue;
-      if (filters.occupancy && filters.occupancy !== "all" && filters.occupancy !== status) continue;
+      if (!occupancyMatchesFilter(status, filters.occupancy) && filters.occupancy !== status) continue;
       if (bbox && geometry && !bboxIntersects(geometry, bbox) && pin && !bboxIntersects(pin, bbox)) continue;
       features.push({
         type: "Feature",
@@ -128,7 +130,12 @@ export async function atlasFeatures(db: DbAdapter, actor: AuthUser, page: PageQu
           name: space.name,
           spaceType: space.space_type,
           areaSqFt: space.area_sq_ft,
+          totalAreaSqFt: await rollupAreaSqFt(db, String(space.id), asOf),
           status,
+          occupancy: status,
+          occupiedDescendants: display.occupiedDescendants,
+          totalDescendants: display.totalDescendants,
+          tenantSummary: display.tenantSummary,
           retired: space.status === "retired",
           tenant,
           hasLocation: Boolean(geometry || pin || boundary),
@@ -156,6 +163,8 @@ export async function atlasFeatures(db: DbAdapter, actor: AuthUser, page: PageQu
         name: asset.name,
         holdingEntityId: asset.holding_entity_id,
         status: assetStatus,
+        occupancy: assetStatus,
+        totalAreaSqFt: await assetAreaSqFt(db, String(asset.id), asOf),
         hasLocation: located,
         currency: asset.currency,
       },
@@ -192,9 +201,10 @@ export async function atlasHierarchy(db: DbAdapter, actor: AuthUser, filters: At
     for (const space of spaces) {
       if (!inHalfOpen(String(space.effective_from), (space.effective_to as string | null) ?? null, asOf)) continue;
       if (filters.spaceType && space.space_type !== filters.spaceType) continue;
-      const status = await occupancyStatus(db, String(space.id), asOf);
-      if (filters.occupancy && filters.occupancy !== "all" && filters.occupancy !== status) continue;
-      const tenant = await tenantName(db, String(space.id), asOf);
+      const display = await displayOccupancy(db, String(space.id), asOf);
+      const status = display.occupancy;
+      if (!occupancyMatchesFilter(status, filters.occupancy) && filters.occupancy !== status) continue;
+      const tenant = display.directTenant ?? display.tenantSummary ?? (await tenantName(db, String(space.id), asOf));
       if (filters.q) {
         const hay = `${asset.name} ${space.code} ${space.name} ${tenant ?? ""}`.toLowerCase();
         if (!hay.includes(filters.q.toLowerCase())) continue;
@@ -203,12 +213,28 @@ export async function atlasHierarchy(db: DbAdapter, actor: AuthUser, filters: At
         ...mapSpace(space),
         statusLabel: space.status === "retired" ? "retired" : status,
         occupancy: status,
+        occupiedDescendants: display.occupiedDescendants,
+        totalDescendants: display.totalDescendants,
+        tenantSummary: display.tenantSummary,
+        totalAreaSqFt: await rollupAreaSqFt(db, String(space.id), asOf),
         tenant,
         parentSpaceId: space.parent_space_id,
       });
     }
+    const roots = rows.filter((space) => !space.parentSpaceId && space.status !== "retired");
+    const occupiedRoots = roots.filter((space) => space.occupancy !== "vacant").length;
+    const assetOccupancy = roots.length === 0 || occupiedRoots === 0
+      ? "vacant"
+      : occupiedRoots === roots.length
+        ? "occupied"
+        : "partially_occupied";
     items.push({
-      asset: { ...mapAsset(asset), hasLocation: Boolean(version?.pin || version?.boundary) },
+      asset: {
+        ...mapAsset(asset),
+        hasLocation: Boolean(version?.pin || version?.boundary),
+        totalAreaSqFt: await assetAreaSqFt(db, String(asset.id), asOf),
+        occupancy: assetOccupancy,
+      },
       spaces: rows,
     });
   }

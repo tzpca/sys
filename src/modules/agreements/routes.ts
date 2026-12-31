@@ -6,6 +6,7 @@ import type { AuthUser } from "../auth/types.js";
 import { getAgreement, listAgreements } from "./read.js";
 import { amendAgreementSchema, createAgreementSchema, terminateAgreementSchema } from "./schemas.js";
 import { activateAgreement, amendAgreement, createAgreement, terminateAgreement } from "./write.js";
+import { agreementSummary } from "../dossiers/summaries.js";
 
 function actor(request: { user: AuthUser | null }): AuthUser {
   if (!request.user) {
@@ -32,6 +33,11 @@ export async function registerAgreementRoutes(app: FastifyInstance, db: DbAdapte
   app.get("/api/v1/agreements/:id", async (request) => {
     const { id } = request.params as { id: string };
     return getAgreement(db, actor(request), id);
+  });
+
+  app.get("/api/v1/agreements/:id/summary", async (request) => {
+    const { id } = request.params as { id: string };
+    return agreementSummary(db, actor(request), id);
   });
 
   app.post("/api/v1/agreements/:id/activate", async (request) => {
