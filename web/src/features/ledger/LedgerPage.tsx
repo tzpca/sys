@@ -314,6 +314,7 @@ export function LedgerPage({ user }: { user: AuthUser }) {
       <CreateBankEntryDrawer
         open={Boolean(createLine)}
         statementLineId={createLine}
+        bankAccountId={statementLines.find((line) => line.id === createLine)?.bankAccountId ?? banks[0]?.id ?? ""}
         entityId={entityId}
         onClose={() => setCreateLine("")}
         onSaved={(id) => navigate(`/ledger/entries/${id}`)}

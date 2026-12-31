@@ -312,6 +312,7 @@ export function BankAccountDossier({ user }: { user: AuthUser }) {
       <CreateBankEntryDrawer
         open={Boolean(createLine)}
         statementLineId={createLine}
+        bankAccountId={data.id}
         entityId={data.holdingEntityId}
         onClose={() => setCreateLine("")}
         onSaved={(entryId) => navigate(`/ledger/entries/${entryId}`)}

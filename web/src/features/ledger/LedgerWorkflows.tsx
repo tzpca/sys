@@ -6,8 +6,8 @@ export {
   BankAccountDrawer,
   CsvImportDrawer,
   MatchSuggestionDrawer,
-  CreateBankEntryDrawer,
   CreateReconciliationDrawer,
   ManualMatchDrawer,
   CreatePeriodDrawer,
 } from "./BankDrawers";
+export { CreateBankEntryDrawer } from "./BankEntryDrawer";
