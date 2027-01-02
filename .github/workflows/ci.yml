@@ -15,59 +15,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      code_changed: ${{ steps.filter.outputs.code_changed }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Detect changes outside specs/ and Markdown files
-        id: filter
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          set -uo pipefail
-          emit() {
-            echo "code_changed=$1" >> "$GITHUB_OUTPUT"
-            echo "code_changed=$1 ($2)"
-          }
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            base="$PR_BASE_SHA"
-          else
-            base="$PUSH_BEFORE_SHA"
-          fi
-          # Missing base, new branch (all-zero before) or unavailable commit: run everything.
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
-            || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            emit true "no usable base commit"
-            exit 0
-          fi
-          list="$(mktemp)"
-          # --no-renames lists both sides of a rename, so code renamed into specs/ still counts.
-          if ! git diff --no-renames --name-only -z "$base"...HEAD > "$list"; then
-            emit true "git diff failed"
-            exit 0
-          fi
-          echo "Changed files:"
-          tr '\0' '\n' < "$list" | sed 's/^/  /'
-          # NUL-delimited names keep spaces and special characters intact.
-          grep -zEqv '(^specs/|\.md$)' "$list"
-          case $? in
-            0) emit true "non-Markdown change outside specs/" ;;
-            1) emit false "only specs/ or Markdown files changed" ;;
-            *) emit true "file filter failed" ;;
-          esac
+  guardrails:
+    uses: tzpca/.github/.github/workflows/guardrails.yml@main
 
   build-and-test:
-    needs: [changes]
-    if: needs.changes.outputs.code_changed == 'true'
+    needs: [guardrails]
+    if: needs.guardrails.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -102,8 +55,8 @@ jobs:
           fi
 
   postgres-test:
-    needs: [changes]
-    if: needs.changes.outputs.code_changed == 'true'
+    needs: [guardrails]
+    if: needs.guardrails.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -148,76 +101,3 @@ jobs:
 
       - name: PostgreSQL unit and integration tests
         run: npm run test:postgres
-
-  secret-and-pii-check:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Scan tracked files for secrets and personal information
-        shell: bash
-        run: |
-          set -euo pipefail
-          status=0
-          files=$(git ls-files | grep -vE '(^|/)(package-lock\.json|.*\.min\.js)$' || true)
-          scan() {
-            local label="$1" pattern="$2"
-            local hits
-            hits=$(printf '%s\n' "$files" | xargs -r grep -nEI -- "$pattern" 2>/dev/null || true)
-            if [ -n "$hits" ]; then
-              echo "::error::$label found (values hidden). Review these locations:"
-              printf '%s\n' "$hits" | cut -d: -f1,2 | sed 's/^/  /'
-              status=1
-            else
-              echo "OK: no $label"
-            fi
-          }
-          scan "private key" '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-          scan "GitHub token" '(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})'
-          scan "cloud access key" 'AKIA[0-9A-Z]{16}'
-          scan "generic secret assignment" '(api[_-]?key|secret|password|token)["'"'"']?\s*[:=]\s*["'"'"'][A-Za-z0-9_\-]{16,}'
-          # Personal email addresses: consumer mailbox providers (fails the job).
-          personal_domains='gmail\.com|googlemail\.com|hotmail\.[a-z.]+|outlook\.[a-z.]+|live\.[a-z.]+|msn\.com|yahoo\.[a-z.]+|ymail\.com|icloud\.com|me\.com|mac\.com|aol\.com|proton\.me|protonmail\.com|pm\.me|gmx\.[a-z.]+|mail\.com|yandex\.[a-z.]+|zoho\.com|fastmail\.[a-z.]+'
-          emails=$(printf '%s\n' "$files" | xargs -r grep -nEIo -- '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' 2>/dev/null || true)
-          personal=$(printf '%s\n' "$emails" | grep -iE "@($personal_domains)$" || true)
-          if [ -n "$personal" ]; then
-            echo "::error::Personal email addresses found (values hidden). Remove them from these locations:"
-            printf '%s\n' "$personal" | cut -d: -f1,2 | sed 's/^/  /'
-            status=1
-          else
-            echo "OK: no personal email addresses"
-          fi
-          # Other non-noreply, non-example addresses: warn only (may be legitimate project contacts).
-          others=$(printf '%s\n' "$emails" \
-            | grep -vE '@(users\.noreply\.github\.com|example\.(com|org|net))$' \
-            | grep -viE "@($personal_domains)$" || true)
-          if [ -n "$others" ]; then
-            echo "::warning::Other email addresses found (values hidden). Confirm none are personal:"
-            printf '%s\n' "$others" | cut -d: -f1,2 | sed 's/^/  /'
-          fi
-          # North American phone numbers.
-          scan "phone number" '(^|[^0-9])(\+?1[ .-]?)?\(?[2-9][0-9]{2}\)?[ .-][0-9]{3}[ .-][0-9]{4}([^0-9]|$)'
-          exit $status
-
-      - name: Check commit identity uses the noreply address
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
-          else
-            range="-1 HEAD"
-          fi
-          # Authors must use *@users.noreply.github.com.
-          # Committers may also be exactly noreply@github.com (GitHub squash-merge).
-          bad_authors=$(git log $range --format='%h %ae' | grep -v 'users\.noreply\.github\.com$' || true)
-          bad_committers=$(git log $range --format='%h %ce' | grep -vE 'users\.noreply\.github\.com$|^[0-9a-f]+ noreply@github\.com$' || true)
-          if [ -n "$bad_authors" ] || [ -n "$bad_committers" ]; then
-            echo "::error::Commits whose author or committer email is not a noreply address (SHAs only):"
-            printf '%s\n%s\n' "$bad_authors" "$bad_committers" | awk 'NF {print "  " $1}' | sort -u
-            exit 1
-          fi
-          echo "OK: commit emails use a noreply address"
