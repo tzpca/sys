@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { addUtcDays, firstOfUtcMonthOffset, utcToday } from "../date-helpers";
 import { ensureOwnerAdmin, uniqueLabel } from "./helpers";
-import { openPeriodDate, setupLedger } from "./ledger-helpers";
+import { setupLedger } from "./ledger-helpers";
 import {
   approveCurrentReview,
   continueReview,
   fillExtractedDetails,
   openTriageReview,
-  pdfFile,
   uploadViaApi,
 } from "./vault-helpers";
 import { prepareDesktop } from "./phase45-helpers";
@@ -17,6 +17,11 @@ test.describe("Phase 4.5 AC-4 currency input stores integer cents and reports st
     await prepareDesktop(page);
     await setupLedger(page);
     await ensureOwnerAdmin(page);
+    const today = utcToday();
+    const periodStart = firstOfUtcMonthOffset(today, 0);
+    const startDate = addUtcDays(today, -30);
+    const endDate = addUtcDays(today, 180);
+    const amendDate = addUtcDays(today, -20);
 
     const entityName = uniqueLabel("QA Money Entity");
     const assetName = uniqueLabel("QA Money Asset");
@@ -63,8 +68,8 @@ test.describe("Phase 4.5 AC-4 currency input stores integer cents and reports st
     await stepper.getByRole("button", { name: "Next" }).click();
     await stepper.locator("label").filter({ hasText: new RegExp(`^${partyName}`) }).locator("select").selectOption("occupant");
     await stepper.getByRole("button", { name: "Next" }).click();
-    await stepper.getByLabel("Start date").fill("2026-06-01");
-    await stepper.getByLabel("End date").fill("2027-05-31");
+    await stepper.getByLabel("Start date").fill(startDate);
+    await stepper.getByLabel("End date").fill(endDate);
     await stepper.getByLabel("Base rent (CAD)").fill("1,500.00");
     await stepper.getByLabel("Deposit (CAD)").fill("1,500.00");
     await stepper.getByRole("button", { name: "Review" }).click();
@@ -80,7 +85,7 @@ test.describe("Phase 4.5 AC-4 currency input stores integer cents and reports st
     await page.getByRole("button", { name: "Actions" }).click();
     await page.getByRole("button", { name: "Renew or Escalate" }).click();
     await page.locator(".drawer").getByRole("button", { name: "Next" }).click();
-    await page.locator(".drawer").getByLabel("Effective date").fill("2026-07-01");
+    await page.locator(".drawer").getByLabel("Effective date").fill(amendDate);
     await page.locator(".drawer").locator("label").filter({ hasText: /^Amendment type/ }).locator("select").selectOption("escalation");
     await page.locator(".drawer").getByLabel("Updated rent (CAD)").fill("1,500.00");
     await page.locator(".drawer").getByLabel("Reason").fill("QA money amend");
@@ -101,13 +106,13 @@ test.describe("Phase 4.5 AC-4 currency input stores integer cents and reports st
     if (await setupEntity.count()) {
       await setupEntity.selectOption({ label: entityName });
     }
-    await setup.getByLabel("First period start").fill("2026-12-01");
+    await setup.getByLabel("First period start").fill(periodStart);
     await setup.getByRole("button", { name: "Review" }).click();
     await setup.getByRole("button", { name: /Save|Post|Set up/ }).click();
     await expect(setup).toBeHidden();
     await page.reload();
     await page.getByLabel("Holding Entity").selectOption({ label: entityName });
-    const date = "2026-12-31";
+    const date = today;
     await page.getByRole("button", { name: "Post Charge" }).click();
     const charge = page.locator(".drawer");
     await charge.getByLabel("Charge type").selectOption("rent").catch(() => undefined);

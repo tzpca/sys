@@ -8,6 +8,7 @@ import {
   ensureOwnerAdmin,
   findByName,
 } from "./helpers";
+import { utcToday } from "../date-helpers";
 import { mockAtlasTiles } from "./atlas-helpers";
 
 test.describe("AC-17 bi-directional Atlas navigation and URL state", () => {
@@ -83,15 +84,16 @@ test.describe("AC-17 bi-directional Atlas navigation and URL state", () => {
     await expect(page.getByRole("heading", { name: "Without a map location" })).toBeVisible();
     await expect(page.getByRole("list").getByRole("link", { name: unlocatedName }).first()).toBeVisible();
 
-    const shared = `/assets/atlas?select=space:${space.id}&occupancy=occupied&asOf=2026-12-31&layer=street`;
+    const asOf = utcToday();
+    const shared = `/assets/atlas?select=space:${space.id}&occupancy=occupied&asOf=${asOf}&layer=street`;
     await page.goto(shared);
     await expect(page.getByLabel("Occupancy")).toHaveValue("occupied");
-    await expect(page.getByLabel("As of")).toHaveValue("2026-12-31");
+    await expect(page.getByLabel("As of")).toHaveValue(asOf);
     await expect(page.locator(".highlight")).toContainText("STE-100");
     await expect(page.getByRole("link", { name: "Open dossier" }).first()).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/occupancy=occupied/);
-    await expect(page).toHaveURL(/asOf=2026-12-31/);
+    await expect(page).toHaveURL(new RegExp(`asOf=${asOf}`));
     await expect(page).toHaveURL(new RegExp(`select=space:${space.id}`));
     await expect(page.getByLabel("Occupancy")).toHaveValue("occupied");
     await expect(page.locator(".highlight")).toContainText("STE-100");

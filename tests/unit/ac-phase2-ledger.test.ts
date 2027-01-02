@@ -564,10 +564,21 @@ describe("AC-13 audit, search, and typed client", () => {
 
 describe("AC-19 CI commit identity", () => {
   it("accepts squash-merge committer noreply@github.com and rejects it as an author", () => {
-    const workflow = readFileSync(join(projectRoot(), ".github", "workflows", "ci.yml"), "utf8");
-    assert.match(workflow, /noreply@github\.com/);
-    assert.match(workflow, /bad_authors=/);
-    assert.match(workflow, /bad_committers=/);
+    const workflow = parseYaml(readFileSync(join(projectRoot(), ".github", "workflows", "ci.yml"), "utf8")) as {
+      jobs: Record<string, { uses?: string; needs?: string | string[]; if?: unknown }>;
+    };
+    const guardrails = workflow.jobs.guardrails;
+    assert.ok(guardrails, "jobs.guardrails");
+    assert.equal(guardrails.uses, "tzpca/.github/.github/workflows/guardrails.yml@main");
+    assert.notEqual(guardrails.if, false);
+    assert.notEqual(guardrails.if, "false");
+    const needsGuardrails = (jobName: string) => {
+      const needs = workflow.jobs[jobName]?.needs;
+      const list = Array.isArray(needs) ? needs : needs ? [needs] : [];
+      assert.equal(list.includes("guardrails"), true, `${jobName} depends on guardrails`);
+    };
+    needsGuardrails("build-and-test");
+    needsGuardrails("postgres-test");
     const authorOk = (email: string) => /users\.noreply\.github\.com$/.test(email);
     const committerOk = (email: string) => /users\.noreply\.github\.com$/.test(email) || email === "noreply@github.com";
     assert.equal(authorOk("370948749+tzpca@users.noreply.github.com"), true);

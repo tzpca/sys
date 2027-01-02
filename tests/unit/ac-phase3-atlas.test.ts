@@ -7,6 +7,7 @@ import { migrate } from "../../src/db/migrate.js";
 import { openApiYamlPath } from "../../src/paths.js";
 import { publicAtlasConfig } from "../../src/modules/atlas/config.js";
 import { setAtlasInjectedFailure } from "../../src/modules/atlas/split-merge.js";
+import { utcToday } from "../date-helpers.js";
 import {
   ADMIN_PASSWORD,
   bootstrapAdmin,
@@ -282,12 +283,12 @@ describe("AC-4 as-of layout and footprints", () => {
 describe("AC-5 occupancy continuity and double leasing", () => {
   it("blocks occupied splits by default and continues occupancy when allowed", async () => {
     const { app, db, cookie, seeded } = await setup();
+    const today = utcToday();
     const agreement = await json(app, "POST", "/api/v1/agreements", {
       holdingEntityId: seeded.entityA.id,
       spaceIds: [seeded.space.id],
       parties: [{ partyId: seeded.party.id, role: "occupant" }],
       startDate: "2026-01-01",
-      endDate: "2026-12-31",
       baseRentCents: 100000,
       depositCents: 0,
       activate: true,
@@ -309,13 +310,11 @@ describe("AC-5 occupancy continuity and double leasing", () => {
     }, idem(cookie));
     assert.equal(continued.status, 200, JSON.stringify(continued.body));
     const successorId = continued.body.successors[0].id;
-    const today = new Date().toISOString().slice(0, 10);
     const lease = await json(app, "POST", "/api/v1/agreements", {
       holdingEntityId: seeded.entityA.id,
       spaceIds: [successorId],
       parties: [{ partyId: seeded.party.id, role: "occupant" }],
       startDate: today,
-      endDate: "2027-12-31",
       baseRentCents: 90000,
       depositCents: 0,
       activate: true,
@@ -622,7 +621,6 @@ describe("Cycle 1 review fixes", () => {
       spaceIds: [seeded.space.id],
       parties: [{ partyId: seeded.party.id, role: "occupant" }],
       startDate: "2026-01-01",
-      endDate: "2026-12-31",
       baseRentCents: 100000,
       depositCents: 0,
       activate: true,

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { utcToday } from "../date-helpers";
 import { ensureOwnerAdmin, uniqueLabel } from "./helpers";
 import {
   createAsset,
@@ -49,7 +50,7 @@ test.describe("Phase 4.5 AC-8 split stepper and preview", () => {
           ]],
         },
         expectedVersions: { [source.id]: source.spatialVersion ?? 1 },
-        effectiveDate: "2026-12-31",
+        effectiveDate: utcToday(),
         reason: "QA split preview geometry",
       },
     });
@@ -131,7 +132,6 @@ test.describe("Phase 4.5 AC-8 split stepper and preview", () => {
         spaceIds: [leased.id],
         parties: [{ partyId: party.id, role: "occupant" }],
         startDate: "2026-06-01",
-        endDate: "2027-05-31",
         baseRentCents: 100000,
         depositCents: 100000,
         activate: true,

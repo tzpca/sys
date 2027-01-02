@@ -20,7 +20,6 @@ describe("AC-8 Live rent roll and scoped search", () => {
         spaceIds: [seeded.space.id],
         parties: [{ partyId: seeded.party.id, role: "occupant" }],
         startDate: "2026-01-01",
-        endDate: "2026-12-31",
         baseRentCents: 125000,
         depositCents: 50000,
         activate: true,

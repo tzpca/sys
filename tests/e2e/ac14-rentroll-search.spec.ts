@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addUtcDays, utcToday } from "../date-helpers";
 import {
   ACCOUNTANT,
   AGREEMENT_A,
@@ -82,6 +83,11 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
 
   test("updates rent roll immediately after activate, amend, and terminate", async ({ page }) => {
     await ensureOwnerAdmin(page);
+    const today = utcToday();
+    const startDate = addUtcDays(today, -30);
+    const endDate = addUtcDays(today, 180);
+    const amendDate = addUtcDays(today, -20);
+    const moveOutDate = addUtcDays(today, -10);
     const entityName = uniqueLabel("QA Roll Entity");
     const assetName = uniqueLabel("QA Roll Asset");
     const partyName = uniqueLabel("QA Roll Party");
@@ -132,8 +138,8 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
         holdingEntityId: entity.id,
         spaceIds: [space.id],
         parties: [{ partyId: party.id, role: "occupant" }],
-        startDate: "2026-06-01",
-        endDate: "2027-05-31",
+        startDate,
+        endDate,
         baseRentCents: 140000,
         depositCents: 140000,
         activate: true,
@@ -149,7 +155,7 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
 
     const amended = await page.request.post(`/api/v1/agreements/${agreement.id}/amend`, {
       data: {
-        effectiveDate: "2026-07-01",
+        effectiveDate: amendDate,
         changeType: "escalation",
         baseRentCents: 150000,
         reason: "QA rent roll amend",
@@ -161,7 +167,7 @@ test.describe("AC-14 live rent roll, command bar, and responsive layout", () => 
     await expect(page.getByRole("row", { name: new RegExp(spaceCode) })).toContainText("CAD 1,500.00");
 
     const terminated = await page.request.post(`/api/v1/agreements/${agreement.id}/terminate`, {
-      data: { moveOutDate: "2026-08-01", reason: "QA rent roll terminate" },
+      data: { moveOutDate, reason: "QA rent roll terminate" },
     });
     expect(terminated.ok(), await terminated.text()).toBeTruthy();
     await openRentRoll(page);
