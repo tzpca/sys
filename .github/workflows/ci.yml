@@ -15,7 +15,59 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.filter.outputs.code_changed }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changes outside specs/ and Markdown files
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -uo pipefail
+          emit() {
+            echo "code_changed=$1" >> "$GITHUB_OUTPUT"
+            echo "code_changed=$1 ($2)"
+          }
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+          else
+            base="$PUSH_BEFORE_SHA"
+          fi
+          # Missing base, new branch (all-zero before) or unavailable commit: run everything.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            emit true "no usable base commit"
+            exit 0
+          fi
+          list="$(mktemp)"
+          # --no-renames lists both sides of a rename, so code renamed into specs/ still counts.
+          if ! git diff --no-renames --name-only -z "$base"...HEAD > "$list"; then
+            emit true "git diff failed"
+            exit 0
+          fi
+          echo "Changed files:"
+          tr '\0' '\n' < "$list" | sed 's/^/  /'
+          # NUL-delimited names keep spaces and special characters intact.
+          grep -zEqv '(^specs/|\.md$)' "$list"
+          case $? in
+            0) emit true "non-Markdown change outside specs/" ;;
+            1) emit false "only specs/ or Markdown files changed" ;;
+            *) emit true "file filter failed" ;;
+          esac
+
   build-and-test:
+    needs: [changes]
+    if: needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -50,6 +102,8 @@ jobs:
           fi
 
   postgres-test:
+    needs: [changes]
+    if: needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
