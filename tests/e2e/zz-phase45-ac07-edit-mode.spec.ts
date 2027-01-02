@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { utcToday } from "../date-helpers";
 import { OPERATOR, ensureOwnerAdmin, ensureRoleUsers, signIn, uniqueLabel } from "./helpers";
 import {
   createAsset,
@@ -92,6 +93,9 @@ test.describe("Phase 4.5 AC-7 compact Edit Mode", () => {
     await page.getByRole("button", { name: "Confirm save" }).click();
     await expect(page.getByText("Editing map boundaries")).toHaveCount(0);
 
+    const currentSpace = (await (await page.request.get(`/api/v1/spaces/${space.id}`)).json()) as {
+      spatialVersion?: number;
+    };
     const hole = await page.request.post(`/api/v1/spaces/${space.id}/geometry`, {
       headers: { "Idempotency-Key": `qa-${Date.now()}` },
       data: {
@@ -114,24 +118,19 @@ test.describe("Phase 4.5 AC-7 compact Edit Mode", () => {
             ],
           ],
         },
-        expectedVersions: { [space.id]: 1 },
-        effectiveDate: "2026-12-31",
+        expectedVersions: { [space.id]: currentSpace.spatialVersion ?? 1 },
+        effectiveDate: utcToday(),
         reason: "QA holed polygon fixture",
       },
     });
-    if (hole.ok()) {
-      await page.goto(`/assets/atlas?select=space:${space.id}`);
-      await enterEditMode(page);
-      const reshape = page.getByRole("button", { name: "Reshape" });
-      if (await reshape.isEnabled()) {
-        await reshape.click();
-      }
-      await expect(reshape).toBeDisabled();
-      await expect(page.getByText(/hole|MultiPolygon|cannot reshape|not supported|remaining parts/i).first()).toBeVisible();
-    } else {
-      await page.goto(`/assets/atlas?select=asset:${asset.id}`);
-      await enterEditMode(page);
-      await expect(page.getByRole("button", { name: "Reshape" })).toBeVisible();
+    expect(hole.ok(), await hole.text()).toBeTruthy();
+    await page.goto(`/assets/atlas?select=space:${space.id}`);
+    await enterEditMode(page);
+    const reshape = page.getByRole("button", { name: "Reshape" });
+    if (await reshape.isEnabled()) {
+      await reshape.click();
     }
+    await expect(reshape).toBeDisabled();
+    await expect(page.getByText(/hole|MultiPolygon|cannot reshape|not supported|remaining parts/i).first()).toBeVisible();
   });
 });

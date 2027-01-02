@@ -138,7 +138,6 @@ async function createIsolatedFixture(
       spaceIds: [leased.id],
       parties: [{ partyId: party.id, role: "occupant" }],
       startDate: "2026-01-01",
-      endDate: "2027-12-31",
       baseRentCents: RENT_CENTS,
       depositCents: DEPOSIT_CENTS,
       activate: true,

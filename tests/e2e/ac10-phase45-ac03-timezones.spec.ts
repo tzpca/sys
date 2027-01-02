@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { firstOfUtcMonthOffset, formatUtcDate, lastOfUtcMonthOffset, utcToday } from "../date-helpers";
 import { AGREEMENT_A, findByName } from "./helpers";
 import { DESKTOP, openSignedInContext } from "./phase45-helpers";
 
@@ -15,6 +16,11 @@ test.describe("Phase 4.5 AC-3 local timestamps and date-only values", () => {
     browser,
   }) => {
     test.setTimeout(90000);
+    const today = utcToday();
+    const expectedStart = firstOfUtcMonthOffset(today, -6);
+    const expectedEnd = lastOfUtcMonthOffset(today, 6);
+    const expectedStartLabel = formatUtcDate(expectedStart);
+    const expectedEndLabel = formatUtcDate(expectedEnd);
     const toronto = await openSignedInContext(browser, "America/Toronto");
     const tokyo = await openSignedInContext(browser, "Asia/Tokyo");
     try {
@@ -58,12 +64,12 @@ test.describe("Phase 4.5 AC-3 local timestamps and date-only values", () => {
       await tokyo.page.goto(`/agreements/${agreement.id}`);
       const torontoTerms = await toronto.page.locator("body").innerText();
       const tokyoTerms = await tokyo.page.locator("body").innerText();
-      expect(torontoTerms).toContain("Jun 1, 2026");
-      expect(tokyoTerms).toContain("Jun 1, 2026");
-      expect(torontoTerms).toContain("Jun 30, 2027");
-      expect(tokyoTerms).toContain("Jun 30, 2027");
-      expect(detail.startDate).toBe("2026-06-01");
-      expect(detail.endDate).toBe("2027-06-30");
+      expect(torontoTerms).toContain(expectedStartLabel);
+      expect(tokyoTerms).toContain(expectedStartLabel);
+      expect(torontoTerms).toContain(expectedEndLabel);
+      expect(tokyoTerms).toContain(expectedEndLabel);
+      expect(detail.startDate).toBe(expectedStart);
+      expect(detail.endDate).toBe(expectedEnd);
 
       await toronto.page.goto("/ledger");
       await toronto.page.getByRole("button", { name: "Journal", exact: true }).click();

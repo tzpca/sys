@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { addUtcDays, utcToday } from "../date-helpers.js";
 import { bootstrapAdmin, createTestApp, json, seedPortfolio } from "./helpers.js";
 
 describe("AC-7 Versioned agreements and lifecycle", () => {
@@ -7,6 +8,13 @@ describe("AC-7 Versioned agreements and lifecycle", () => {
     const { app, db } = await createTestApp();
     const { cookie } = await bootstrapAdmin(app);
     const seeded = await seedPortfolio(app, cookie);
+    const today = utcToday();
+    const startDate = addUtcDays(today, -30);
+    const endDate = addUtcDays(today, 180);
+    const overlapStart = addUtcDays(today, -20);
+    const overlapEnd = addUtcDays(today, 30);
+    const amendDate = addUtcDays(today, -20);
+    const moveOutDate = addUtcDays(today, -10);
 
     const floatRent = await json(
       app,
@@ -16,8 +24,8 @@ describe("AC-7 Versioned agreements and lifecycle", () => {
         holdingEntityId: seeded.entityA.id,
         spaceIds: [seeded.space.id],
         parties: [{ partyId: seeded.party.id, role: "occupant" }],
-        startDate: "2026-01-01",
-        endDate: "2026-12-31",
+        startDate,
+        endDate,
         baseRentCents: 1000.5,
         depositCents: 1000,
         currency: "CAD",
@@ -34,8 +42,8 @@ describe("AC-7 Versioned agreements and lifecycle", () => {
         holdingEntityId: seeded.entityA.id,
         spaceIds: [seeded.space.id],
         parties: [{ partyId: seeded.party.id, role: "occupant" }],
-        startDate: "2026-01-01",
-        endDate: "2026-12-31",
+        startDate,
+        endDate,
         baseRentCents: 125000,
         depositCents: 125000,
         currency: "CAD",
@@ -59,8 +67,8 @@ describe("AC-7 Versioned agreements and lifecycle", () => {
         holdingEntityId: seeded.entityA.id,
         spaceIds: [seeded.space.id],
         parties: [{ partyId: seeded.party.id, role: "occupant" }],
-        startDate: "2026-06-01",
-        endDate: "2026-08-01",
+        startDate: overlapStart,
+        endDate: overlapEnd,
         baseRentCents: 90000,
         depositCents: 90000,
         activate: true,
@@ -74,7 +82,7 @@ describe("AC-7 Versioned agreements and lifecycle", () => {
       "POST",
       `/api/v1/agreements/${draft.body.id}/amend`,
       {
-        effectiveDate: "2026-07-01",
+        effectiveDate: amendDate,
         changeType: "escalation",
         baseRentCents: 130000,
         reason: "Annual step",
@@ -93,7 +101,7 @@ describe("AC-7 Versioned agreements and lifecycle", () => {
       app,
       "POST",
       `/api/v1/agreements/${draft.body.id}/terminate`,
-      { moveOutDate: "2026-09-01", reason: "Move-out" },
+      { moveOutDate, reason: "Move-out" },
       { cookie },
     );
     assert.equal(ended.status, 200);

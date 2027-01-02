@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addUtcDays, utcToday } from "../date-helpers";
 import {
   assertDossierReadOnly,
   drawer,
@@ -23,6 +24,12 @@ test.describe("AC-13 guided drawers and lifecycle steppers", () => {
     page,
   }) => {
     await ensureOwnerAdmin(page);
+    const today = utcToday();
+    const startDate = addUtcDays(today, -30);
+    const endDate = addUtcDays(today, 180);
+    const amendDate = addUtcDays(today, -20);
+    const renewedEndDate = addUtcDays(today, 365);
+    const moveOutDate = addUtcDays(today, -10);
 
     const entityName = uniqueLabel("QA Lifecycle Entity");
     const assetName = uniqueLabel("QA Lifecycle Asset");
@@ -129,8 +136,8 @@ test.describe("AC-13 guided drawers and lifecycle steppers", () => {
     await expect(page.getByRole("dialog", { name: "Create Agreement / Move-In" }).getByText("Parties")).toBeVisible();
     await drawer(page).locator("label").filter({ hasText: new RegExp(`^${partyName}`) }).locator("select").selectOption("occupant");
     await drawer(page).getByRole("button", { name: "Next" }).click();
-    await drawer(page).getByLabel("Start date").fill("2026-05-01");
-    await drawer(page).getByLabel("End date").fill("2027-04-30");
+    await drawer(page).getByLabel("Start date").fill(startDate);
+    await drawer(page).getByLabel("End date").fill(endDate);
     await drawer(page).getByLabel("Base rent (CAD)").fill("1600.00");
     await drawer(page).getByLabel("Deposit (CAD)").fill("1600.00");
     await drawer(page).getByRole("button", { name: "Review" }).click();
@@ -148,10 +155,10 @@ test.describe("AC-13 guided drawers and lifecycle steppers", () => {
     await openAgreementAction(page, "Renew or Escalate");
     await expect(page.getByText("Current terms")).toBeVisible();
     await drawer(page).getByRole("button", { name: "Next" }).click();
-    await drawer(page).getByLabel("Effective date").fill("2026-07-01");
+    await drawer(page).getByLabel("Effective date").fill(amendDate);
     await drawer(page).locator("label").filter({ hasText: /^Amendment type/ }).locator("select").selectOption("escalation");
     await drawer(page).getByLabel("Updated rent (CAD)").fill("1750.00");
-    await drawer(page).getByLabel("Renewed end date").fill("2027-10-31");
+    await drawer(page).getByLabel("Renewed end date").fill(renewedEndDate);
     await drawer(page).getByLabel("Reason").fill("QA lifecycle escalation");
     await drawer(page).getByRole("button", { name: "Review" }).click();
     await expect(page.getByText(/Before CAD 1,600.00 → after CAD 1,750.00/)).toBeVisible();
@@ -164,7 +171,7 @@ test.describe("AC-13 guided drawers and lifecycle steppers", () => {
     await assertDossierReadOnly(page);
 
     await openAgreementAction(page, "End Agreement");
-    await drawer(page).getByLabel("Move-out date").fill("2026-11-15");
+    await drawer(page).getByLabel("Move-out date").fill(moveOutDate);
     await drawer(page).getByLabel("Reason").fill("QA lifecycle move-out");
     await drawer(page).getByRole("button", { name: "Review" }).click();
     await expect(page.getByText(/released unless another active agreement covers them/)).toBeVisible();
