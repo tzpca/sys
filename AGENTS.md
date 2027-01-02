@@ -44,15 +44,18 @@ Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH` (default `data/sys-
 
 ## Rules for this project
 
-- Follow the v2 build workflow: full features through `@Code Planner`, trivial
-  edits on the fast path.
+- Follow the v2 build workflow in `tzpca/agent-config/workflows/build-workflow.md`. The
+  full path uses a frozen spec and independent QA by `@Test`. The fast path (copy/doc
+  tweaks, CI/config tweaks, test-only fixes, small single-concern bugfixes) goes Project
+  Manager → Code → Code Planner, with no spec and no `@Test`.
 - Code and permanent tests are the sole source of truth for what this project
   does. A feature spec is the source of truth only while its change is in
   flight. Keep `DESIGN.md` a compact (~1-page) guardrail document; update it
   in place only when architecture, constraints or hard-to-reverse decisions
   change.
-- `specs/` holds only active, unmerged work. `@Code Planner` writes each spec
-  once and freezes it at one commit SHA; delete the spec on merge.
+- `specs/` holds only active, unmerged full-path work. `@Code Planner` writes each spec
+  once and freezes it at one commit SHA; delete the spec on merge. Fast-path changes use
+  the intake Issue and have no spec file.
 - Track tasks, bugs and blockers in GitHub Issues; use the uniform handoff
   envelope and closed `state` list in
   `tzpca/agent-config/standards/handoffs.md`.
@@ -63,7 +66,9 @@ Runtime configuration: `SYS_HOST`, `SYS_PORT`, `SYS_DB_PATH` (default `data/sys-
 
 ## Release
 
-- Merge requires CI pass, `@Code Planner` review and independent QA PASS from
-  `@Test`.
+- Merge requires green CI and `@Code Planner` review. The full path also requires independent QA
+  PASS from `@Test`; the fast path does not.
+- On the full path, `@Test` must not re-run suites that CI already passed on the exact PR head SHA;
+  its independent QA covers checks that CI does not cover.
 - Production deployments require the Owner's approval, requested through the
   Project Manager.
